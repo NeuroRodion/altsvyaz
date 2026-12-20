@@ -155,6 +155,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
     <nav class="nav-links">
       <a href="#about">Возможности</a>
       <a href="#pro">PRO</a>
+      <a href="#support">Поддержка</a>
       <a href="https://github.com/NeuroRodion/altsvyaz">GitHub</a>
     </nav>
   </div>
@@ -165,6 +166,11 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
   <div class="wrap hero-grid">
     <div>
       <div class="hero-badge">🚀 Нативный Android-мессенджер с ИИ</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <span style="display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#0B1220;font-weight:900;font-size:15px;padding:0 8px">16+</span>
+        <span style="color:var(--muted);font-size:13px">Возрастной рейтинг: для пользователей от 16 лет</span>
+      </div>
+      <h1>Общайтесь с людьми.<br><span class="grad">ИИ в каждом чате.</span></h1>
       <h1>Общайтесь с людьми.<br><span class="grad">ИИ в каждом чате.</span></h1>
       <p class="hero-sub">АльтСвязь — быстрый мессенджер по уникальному @username: личные переписки, общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для PRO.</p>
       <div class="cta">
@@ -261,9 +267,50 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
       <a onclick="openModal('privacy')">Политика конфиденциальности</a>
       <a href="https://github.com/NeuroRodion/altsvyaz">GitHub</a>
     </div>
-    <div class="copy">© 2026 АльтСвязь · ИП (самозанятый)</div>
+    <div class="copy">© 2026 АльтСвязь · Самозанятый</div>
   </div>
 </footer>
+
+<!-- SUPPORT -->
+<section class="section" id="support" style="padding:40px 0">
+  <div class="wrap">
+    <div class="pro-block reveal" style="padding:36px 32px">
+      <div class="pro-grid" style="gap:28px">
+        <div class="pro-left">
+          <h2 style="font-size:26px">🛟 Поддержка и помощь</h2>
+          <p style="color:var(--muted);font-size:15.5px;margin-top:12px">Вопрос по приложению, подписке PRO или сообщение неприятного пользователя? Напишите нам — ответим в рабочее время.</p>
+          <ul class="pro-perks" style="margin:16px 0 0">
+            <li class="perk"><span class="g">✓</span> Ответ в течение 24 часов</li>
+            <li class="perk"><span class="g">✓</span> Помощь с @username, PRO и ИИ</li>
+            <li class="perk"><span class="g">✓</span> Модерация жалоб на сообщения</li>
+          </ul>
+        </div>
+        <div class="pro-card" style="padding:22px">
+          <div class="field">
+            <label>Тема обращения</label>
+            <select id="suppTopic" style="width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(59,130,246,.3);background:#0B1220;color:#fff;font-size:15px;outline:none">
+              <option value="Вопрос по приложению">Вопрос по приложению</option>
+              <option value="Проблема с подпиской PRO">Проблема с подпиской PRO</option>
+              <option value="Жалоба на пользователя">Жалоба на пользователя</option>
+              <option value="Идея и предложение">Идея и предложение</option>
+              <option value="Другое">Другое</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Ваш @username (необязательно)</label>
+            <input id="suppUser" placeholder="например, rodion_2026" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>Текст обращения</label>
+            <textarea id="suppText" rows="4" style="width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(59,130,246,.3);background:#0B1220;color:#fff;font-size:15px;outline:none;resize:vertical" placeholder="Опишите, чем можем помочь…"></textarea>
+          </div>
+          <button class="btn btn-gold btn-pay" onclick="sendSupport()">🛟 Отправить обращение</button>
+          <div class="check-status" id="suppStatus"><span class="hint">Мы отвечаем в рабочее время</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- Modals -->
 <div class="modal" id="modal">
@@ -326,6 +373,24 @@ function pay(){
       else{ document.getElementById('proCheck').innerHTML='<span class="fail">'+(d.error||'Ошибка')+'</span>'; }
     })
     .catch(function(){ btn.style.opacity=1; btn.textContent='👑 Оплатить через ЮKassa'; document.getElementById('proCheck').innerHTML='<span class="fail">Сервер недоступен</span>'; });
+}
+
+// 🛟 Поддержка: форма обращения с сайта (без регистрации, если @username не указан).
+function sendSupport(){
+  var st=document.getElementById('suppStatus');
+  var topic=document.getElementById('suppTopic').value;
+  var u=document.getElementById('suppUser').value.trim().toLowerCase();
+  var text=document.getElementById('suppText').value.trim();
+  if(!text){ st.innerHTML='<span class="fail">Опишите, чем можем помочь</span>'; return; }
+  st.innerHTML='<span class="busy">Отправляем…</span>';
+  fetch(API+'/api/support/send',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({topic:topic,text:(u?'['+u+'] ': '')+text})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.ok){ document.getElementById('suppText').value=''; st.innerHTML='<span class="ok">✓ Обращение отправлено. Ответим в рабочее время!</span>'; }
+      else{ st.innerHTML='<span class="fail">'+(d.error||'Не удалось отправить')+'</span>'; }
+    })
+    .catch(function(){ st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
 }
 
 // Modals
