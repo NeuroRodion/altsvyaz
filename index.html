@@ -138,6 +138,13 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
 .modal-card p,.modal-card li{color:var(--muted);font-size:14px;line-height:1.7;margin-bottom:10px}
 .modal-close{position:sticky;float:right;top:0;background:var(--gold);border:none;width:34px;height:34px;border-radius:50%;color:#0B1220;font-size:18px;font-weight:800;cursor:pointer}
 
+/* Screenshot showcase */
+.showcase-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;margin-top:34px}
+.shot{background:linear-gradient(170deg,#101A2E,#0B1220);border:1px solid rgba(251,191,36,.16);border-radius:22px;padding:14px 14px 18px;text-align:center;transition:transform .25s,box-shadow .25s}
+.shot:hover{transform:translate3d(0,-6px,0);box-shadow:0 20px 44px rgba(251,191,36,.22);border-color:rgba(251,191,36,.35)}
+.shot img{width:100%;border-radius:14px;border:1px solid rgba(59,130,246,.25);display:block}
+.shot b{display:block;font-size:13.5px;color:#fff;margin-top:12px}
+.shot span{font-size:12px;color:var(--muted);display:block;margin-top:3px;line-height:1.4}
 @media(max-width:860px){
  .hero-grid{grid-template-columns:1fr;gap:46px}
  .pro-grid{grid-template-columns:1fr}
@@ -155,6 +162,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
     <nav class="nav-links">
       <a href="#about">Возможности</a>
       <a href="#pro">PRO</a>
+      <a href="#showcase">Скриншоты</a>
       <a href="#support">Поддержка</a>
       <a href="https://github.com/NeuroRodion/altsvyaz">GitHub</a>
     </nav>
@@ -254,6 +262,23 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
           <button class="btn btn-gold btn-pay" id="payBtn" onclick="pay()">👑 Оплатить через ЮKassa</button>
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENSHOTS -->
+<section class="section" id="showcase" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-title reveal">
+      <h2>Карточный дизайн уровня Truba / Telegram</h2>
+      <p>1080×1920 · нативные экраны Android · без «веб-магазина»</p>
+    </div>
+    <div class="showcase-grid reveal">
+      <div class="shot"><img src="rustore-promo/01_chats.png" alt="Общайтесь по @username"><b>Общайтесь по @username</b><span>Личные переписки и общий чат</span></div>
+      <div class="shot"><img src="rustore-promo/02_ai_in_chat.png" alt="Умный ИИ"><b>Умный ИИ в каждом чате</b><span>Ответ, перевод, идеи — мгновенно</span></div>
+      <div class="shot"><img src="rustore-promo/03_voice.png" alt="Голосовой ввод"><b>Голосовой ввод в 1 касание</b><span>Диктуйте — ИИ поймёт и ответит</span></div>
+      <div class="shot"><img src="rustore-promo/04_privacy.png" alt="Защита входа"><b>Защита входа · 16+</b><span>Авторизация через MAX и модерация</span></div>
+      <div class="shot"><img src="rustore-promo/05_speed.png" alt="Нативный Android"><b>Нативный Android · 60 FPS</b><span>Запуск за 0,1 секунды</span></div>
     </div>
   </div>
 </section>
