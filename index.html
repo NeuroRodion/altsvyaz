@@ -145,9 +145,56 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
  .nav-links{display:none}
  .plans{grid-template-columns:1fr}
 }
+
+/* ==== Новогодняя неоновая подсветка и снежинки ==== */
+@keyframes xmasShift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes neonPulse{0%,100%{opacity:.58}50%{opacity:.9}}
+@keyframes btnNeon{
+  0%,100%{box-shadow:0 0 22px rgba(26,109,255,.55),0 0 46px rgba(56,189,248,.25)}
+  30%{box-shadow:0 0 22px rgba(56,189,248,.55),0 0 46px rgba(16,185,129,.25)}
+  55%{box-shadow:0 0 22px rgba(168,85,247,.55),0 0 46px rgba(245,158,11,.22)}
+  80%{box-shadow:0 0 22px rgba(245,158,11,.55),0 0 46px rgba(26,109,255,.25)}
+}
+@keyframes cardNeon{
+  0%,100%{box-shadow:0 0 24px rgba(26,109,255,.20),0 10px 30px rgba(0,0,0,.25)}
+  33%{box-shadow:0 0 24px rgba(16,185,129,.20),0 10px 30px rgba(0,0,0,.25)}
+  66%{box-shadow:0 0 24px rgba(168,85,247,.22),0 10px 30px rgba(0,0,0,.25)}
+}
+@keyframes bulbTwinkle{0%,100%{opacity:.45;transform:translateY(0) scale(.86)}50%{opacity:1;transform:translateY(4px) scale(1.16)}}
+@keyframes snowFall{0%{transform:translate3d(0,-10vh,0) rotate(0deg);opacity:0}10%{opacity:.8}90%{opacity:.65}100%{transform:translate3d(28px,112vh,0) rotate(360deg);opacity:0}}
+
+.phone-wrap{isolation:isolate}
+.phone-wrap::before{
+  content:"";position:absolute;inset:-20px -30px;border-radius:70px;
+  background:linear-gradient(120deg,#1A6DFF,#38BDF8,#10B981,#A855F7,#F59E0B,#1A6DFF);
+  background-size:300% 300%;filter:blur(28px);z-index:-1;pointer-events:none;
+  animation:xmasShift 7s linear infinite,neonPulse 2.8s ease-in-out infinite;
+}
+.phone{box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 46px rgba(26,109,255,.45),0 0 80px rgba(168,85,247,.18)!important;border-color:rgba(246,196,83,.55)!important}
+.btn{position:relative}
+.cta .btn,.btn-pay{animation:btnNeon 6s ease-in-out infinite}
+.card{animation:cardNeon 6s ease-in-out infinite}
+.card::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;
+  background:linear-gradient(120deg,#1A6DFF,#38BDF8,#10B981,#A855F7,#F59E0B,#1A6DFF);
+  background-size:300% 300%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;opacity:.72;pointer-events:none;
+  animation:xmasShift 6s linear infinite;
+}
+.pro-block{box-shadow:0 30px 80px rgba(0,0,0,.4),0 0 44px rgba(26,109,255,.25),0 0 70px rgba(245,158,11,.14)}
+
+.xmas-garland{position:fixed;top:0;left:0;width:100%;height:20px;z-index:200;display:flex;justify-content:space-around;align-items:flex-start;pointer-events:none;overflow:hidden}
+.xmas-garland::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,rgba(26,109,255,.55),rgba(56,189,248,.55),rgba(16,185,129,.55),rgba(168,85,247,.55),rgba(245,158,11,.55))}
+.xmas-garland i{display:block;width:10px;height:14px;border-radius:50% 50% 55% 55%;margin-top:1px;background:var(--c,#38BDF8);box-shadow:0 0 8px var(--c,#38BDF8),0 0 18px var(--c,#38BDF8);animation:bulbTwinkle var(--t,2.4s) ease-in-out infinite;animation-delay:var(--d,0s)}
+.xmas-snow{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+.xmas-snow span{position:absolute;top:-9vh;color:#fff;text-shadow:0 0 8px rgba(56,189,248,.8);font-size:var(--s,22px);line-height:1;animation:snowFall var(--t,15s) linear infinite;animation-delay:var(--d,0s);opacity:.7;user-select:none}
+@media (prefers-reduced-motion:reduce){.phone-wrap::before,.cta .btn,.btn-pay,.card,.card::before,.xmas-garland i,.xmas-snow span{animation-duration:12s!important}}
 </style>
 </head>
 <body>
+<div class="xmas-garland" aria-hidden="true"><i style="--c:#1A6DFF;--d:0.0s;--t:1.9s"></i><i style="--c:#38BDF8;--d:0.12s;--t:2.12s"></i><i style="--c:#10B981;--d:0.24s;--t:2.34s"></i><i style="--c:#A855F7;--d:0.36s;--t:2.56s"></i><i style="--c:#F59E0B;--d:0.48s;--t:2.78s"></i><i style="--c:#F472B6;--d:0.6s;--t:1.9s"></i><i style="--c:#1A6DFF;--d:0.72s;--t:2.12s"></i><i style="--c:#38BDF8;--d:0.84s;--t:2.34s"></i><i style="--c:#10B981;--d:0.96s;--t:2.56s"></i><i style="--c:#A855F7;--d:1.08s;--t:2.78s"></i><i style="--c:#F59E0B;--d:1.2s;--t:1.9s"></i><i style="--c:#F472B6;--d:1.32s;--t:2.12s"></i><i style="--c:#1A6DFF;--d:1.44s;--t:2.34s"></i><i style="--c:#38BDF8;--d:1.56s;--t:2.56s"></i><i style="--c:#10B981;--d:1.68s;--t:2.78s"></i><i style="--c:#A855F7;--d:1.8s;--t:1.9s"></i><i style="--c:#F59E0B;--d:1.92s;--t:2.12s"></i><i style="--c:#F472B6;--d:2.04s;--t:2.34s"></i><i style="--c:#1A6DFF;--d:2.16s;--t:2.56s"></i><i style="--c:#38BDF8;--d:2.28s;--t:2.78s"></i></div>
+<div class="xmas-snow" aria-hidden="true"><span style="left:6%;--s:26px;--t:15s;--d:0s">❄</span><span style="left:16%;--s:18px;--t:19s;--d:2.5s">❄</span><span style="left:28%;--s:30px;--t:17s;--d:5.5s">❄</span><span style="left:39%;--s:20px;--t:21s;--d:1.2s">❄</span><span style="left:50%;--s:26px;--t:14s;--d:7s">❄</span><span style="left:61%;--s:16px;--t:18s;--d:3.3s">❄</span><span style="left:72%;--s:32px;--t:16s;--d:6.2s">❄</span><span style="left:83%;--s:20px;--t:20s;--d:0.8s">❄</span><span style="left:92%;--s:24px;--t:13s;--d:4.4s">❄</span><span style="left:47%;--s:14px;--t:23s;--d:8.2s">❄</span></div>
+
 
 <header>
   <div class="wrap nav">
