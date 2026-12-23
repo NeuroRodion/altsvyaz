@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>АльтСвязь — настоящий мессенджер с ИИ</title>
 <meta name="description" content="АльтСвязь — быстрый нативный Android-мессенджер: общение по @username, ИИ-напарник, голосовой ввод и режим «Невидимка».">
-<link rel="icon" href="icon_1024.png">
+<link rel="icon" href="favicon.png" type="image/png"><link rel="apple-touch-icon" href="icon.png">
 <style>
 :root{
   --space:#090D1A; --space2:#0B1220; --sapphire:#1E40AF; --sapphire-l:#3B82F6;
@@ -173,7 +173,8 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
       <h1>Общайтесь с людьми.<br><span class="grad">ИИ в каждом чате.</span></h1>
       <p class="hero-sub">АльтСвязь — быстрый мессенджер по уникальному @username: личные переписки, общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для PRO.</p>
       <div class="cta">
-        <a class="btn btn-gold" href="https://github.com/NeuroRodion/altsvyaz/releases/latest/download/AltSvyaz_RuStore.apk">📱 Скачать для Android (.apk)</a>
+        <a class="btn btn-gold" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk">📱 Скачать для Android (.apk)</a>
+        <a class="btn btn-ghost" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk">⬇️ Скачать версию для сайта (.apk)</a>
         <a class="btn btn-ghost" href="#pro">👑 Подключить PRO</a>
       </div>
       <div class="hero-stats">
@@ -212,8 +213,12 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
     <div class="features">
       <div class="card reveal"><div class="ico">💬</div><h3>Общение по @username</h3><p>Уникальный юзернейм у каждого. Находите людей и общайтесь 1-на-1 без номеров и телефонных книг.</p></div>
       <div class="card reveal"><div class="ico">✨</div><h3>ИИ прямо в чате</h3><p>Карманный ИИ-напарник отвечает на вопросы, помогает писать и думать — быстрее и умнее.</p></div>
-      <div class="card reveal"><div class="ico">🎤</div><h3>Голосовой ввод</h3><p>Нажмите «🎤» и говорите — Android распознает речь и отправит её ИИ. Руками ничего не печатаете.</p></div>
+      <div class="card reveal"><div class="ico">🎤</div><h3>Голосовые сообщения</h3><p>Записывайте голосовые прямо в чате: таймер записи, отправка и воспроизведение с прогресс-баром.</p></div>
       <div class="card reveal"><div class="ico">🙈</div><h3>Режим «Невидимка»</h3><p>PRO-пользователи могут скрывать статус просмотра и оставаться незаметными в общем чате.</p></div>
+      <div class="card reveal"><div class="ico">📸</div><h3>Истории на 24 часа</h3><p>Делитесь фото с подписью — история живёт сутки и показывается кружками над списком чатов.</p></div>
+      <div class="card reveal"><div class="ico">🎵</div><h3>Фирменный звук сообщений</h3><p>Мелодичный сигнал при новых сообщениях, как в любимых мессенджерах. Звук можно отключить для каждого чата.</p></div>
+      <div class="card reveal"><div class="ico">✅</div><h3>Синяя галочка</h3><p>Автоматическая проверка личности по коду ALTSVYAZ-XXXX и совпадению имени — подтверждённый профиль получает галочку.</p></div>
+      <div class="card reveal"><div class="ico">🟢</div><h3>Живой статус «в сети»</h3><p>Зелёная точка и статус «в сети» или «был(а) только что» — всегда видно, на связи ли собеседник.</p></div>
     </div>
   </div>
 </section>
@@ -228,6 +233,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
           <p style="color:var(--muted);font-size:16px">Снимите все ограничения и откройте максимум возможностей.</p>
           <ul class="pro-perks">
             <li class="perk"><span class="g">✓</span> Золотой бейдж у вашего @username в чатах</li>
+            <li class="perk"><span class="g">✓</span> Истории на 24 часа — фото с подписью для друзей</li>
             <li class="perk"><span class="g">✓</span> Режим «Невидимка» для приватности</li>
             <li class="perk"><span class="g">✓</span> Доступ к мощным моделям DeepSeek / Gemini</li>
           </ul>
@@ -243,12 +249,12 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
             <div class="plan sel" data-plan="pro30" onclick="pickPlan(this)">
               <b>👑 PRO · 30 дней</b>
               <span class="price">199 ₽</span>
-              <small>Бейдж + Невидимка + DeepSeek/Gemini</small>
+              <small>Бейдж + Истории + Невидимка + DeepSeek/Gemini</small>
             </div>
             <div class="plan" data-plan="promax" onclick="pickPlan(this)">
               <b>🚀 ИИ-Максимум</b>
               <span class="price">490 ₽</span>
-              <small>Весь PRO + 200 ИИ-запросов</small>
+              <small>Весь PRO + Истории + Невидимка + 200 ИИ-запросов</small>
             </div>
           </div>
           <button class="btn btn-gold btn-pay" id="payBtn" onclick="pay()">👑 Оплатить через ЮKassa</button>
