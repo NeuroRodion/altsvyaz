@@ -121,6 +121,32 @@ h1 .grad{background:linear-gradient(120deg,#FBBF24,#F59E0B);-webkit-background-c
 .btn-pay{width:100%;justify-content:center;font-size:16px;padding:16px}
 .pro-secure{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;margin-top:14px}
 
+/* Современный блок «АльтСвязь Премиум» */
+.premium-shell{position:relative;border-radius:28px;overflow:hidden;padding:40px;background:linear-gradient(150deg,#111C33 0%,#152A5C 55%,#1E40AF 130%);border:1px solid rgba(251,191,36,.38);box-shadow:0 30px 80px rgba(0,0,0,.4),0 0 44px rgba(26,109,255,.22)}
+.premium-shell::before{content:"";position:absolute;inset:-40%;background:radial-gradient(circle at 78% 12%,rgba(251,191,36,.18),transparent 46%),radial-gradient(circle at 8% 90%,rgba(59,130,246,.22),transparent 48%);pointer-events:none}
+.premium-head{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:26px}
+.premium-kicker{display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(251,191,36,.14);border:1px solid rgba(251,191,36,.35);color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:12px}
+.premium-head h2{font-size:clamp(26px,3.4vw,36px);font-weight:900;margin-bottom:8px;color:#fff}
+.premium-head p{color:var(--muted);font-size:15.5px;max-width:520px}
+.prem-tabs{display:flex;gap:8px;padding:6px;border-radius:16px;background:rgba(11,18,32,.65);border:1px solid rgba(59,130,246,.25)}
+.prem-tab{padding:11px 22px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--muted);font-weight:800;font-size:14.5px;cursor:pointer;transition:all .2s ease;white-space:nowrap}
+.prem-tab:hover{color:#fff}
+.prem-tab.active{background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#0B1220;box-shadow:0 8px 22px rgba(251,191,36,.28)}
+.premium-body{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1.15fr;gap:32px;align-items:start}
+.premium-body .pro-perks{margin:0;padding:22px;border-radius:20px;background:rgba(11,18,32,.55);border:1px solid rgba(59,130,246,.2)}
+.premium-pay{background:rgba(11,18,32,.72);border:1px solid rgba(251,191,36,.28);border-radius:22px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.32)}
+.premium-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.premium-plans .plan{padding:16px 14px;border-radius:16px;border:1px solid rgba(59,130,246,.25);cursor:pointer;background:rgba(13,22,44,.55);transition:border .2s,transform .15s,box-shadow .2s;position:relative}
+.premium-plans .plan:hover{transform:translateY(-2px);border-color:rgba(251,191,36,.55)}
+.premium-plans .plan.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 12px 26px rgba(251,191,36,.16);background:rgba(251,191,36,.06)}
+.premium-plans .plan .term{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;font-weight:600}
+.premium-plans .plan b{display:block;font-size:15px;color:#fff;margin-bottom:6px}
+.premium-plans .plan .price{font-size:23px;font-weight:900;color:var(--gold);display:block}
+.premium-plans .plan .per{font-size:12px;color:var(--muted);display:block;margin-top:5px}
+.premium-note{margin-top:14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.55}
+.premium-status-btn{width:100%;margin-top:10px}
+.premium-pay .btn-pay{margin-top:0}
+
 /* Footer */
 footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:40px}
 .foot-inner{display:flex;justify-content:space-between;flex-wrap:wrap;gap:20px;align-items:center}
@@ -144,6 +170,9 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
  .phone-wrap{margin-top:8px}
  .nav-links{display:none}
  .plans{grid-template-columns:1fr}
+ .premium-body{grid-template-columns:1fr}
+ .premium-plans{grid-template-columns:1fr}
+ .premium-shell{padding:26px 20px}
 }
 
 /* ==== Новогодняя неоновая подсветка и снежинки ==== */
@@ -201,8 +230,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
     <div class="logo"><img src="icon.png?v=4" alt="АльтСвязь">Альт<b>Связь</b></div>
     <nav class="nav-links">
       <a href="#about">Возможности</a>
-      <a href="#pro">PRO</a>
-      <a href="#support">Поддержка</a>
+      <a href="#pro">Премиум</a>
       <a href="https://github.com/NeuroRodion/altsvyaz">GitHub</a>
     </nav>
   </div>
@@ -218,12 +246,12 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
         <span style="color:var(--muted);font-size:13px">· Возрастной рейтинг: для пользователей от 18 лет</span>
       </div>
       <h1>Общайтесь с людьми.<br><span class="grad">ИИ в каждом чате.</span></h1>
-      <p class="hero-sub">АльтСвязь — быстрый мессенджер 18+ по уникальному @username: личные переписки со сквозным шифрованием E2EE, аудио- и видеозвонки 1-на-1, «Избранное», общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для PRO.</p>
+      <p class="hero-sub">АльтСвязь — быстрый мессенджер 18+ по уникальному @username: личные переписки со сквозным шифрованием E2EE, аудио- и видеозвонки 1-на-1, «Избранное», общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для Премиума.</p>
       <div class="cta">
         <a class="btn btn-gold" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk">📱 Скачать для Android · 12,1 МБ</a>
         <a class="btn btn-ghost" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk">⬇️ Скачать версию для сайта · 12,1 МБ</a>
         <a class="btn btn-ghost" href="app.html">🍏 Открыть для iPhone (iOS)</a>
-        <a class="btn btn-ghost" href="#pro">👑 Подключить PRO</a>
+        <a class="btn btn-ghost" href="#pro">👑 АльтСвязь Премиум</a>
       </div>
       <div style="margin-top:10px;color:var(--muted);font-size:13px">Версия v1.0 · размер файла 12,1 МБ · E2EE, звонки 1-на-1, «Избранное»</div>
       <div class="hero-stats">
@@ -263,7 +291,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
       <div class="card reveal"><div class="ico">💬</div><h3>Общение по @username</h3><p>Уникальный юзернейм у каждого. Находите людей и общайтесь 1-на-1 без номеров и телефонных книг.</p></div>
       <div class="card reveal"><div class="ico">✨</div><h3>ИИ прямо в чате</h3><p>Карманный ИИ-напарник отвечает на вопросы, помогает писать и думать — быстрее и умнее.</p></div>
       <div class="card reveal"><div class="ico">🎤</div><h3>Голосовые сообщения</h3><p>Записывайте голосовые прямо в чате: таймер записи, отправка и воспроизведение с прогресс-баром.</p></div>
-      <div class="card reveal"><div class="ico">🙈</div><h3>Режим «Невидимка»</h3><p>PRO-пользователи могут скрывать статус просмотра и оставаться незаметными в общем чате.</p></div>
+      <div class="card reveal"><div class="ico">🙈</div><h3>Режим «Невидимка»</h3><p>Пользователи Премиум могут скрывать статус просмотра и оставаться незаметными в общем чате.</p></div>
       <div class="card reveal"><div class="ico">📸</div><h3>Истории на 24 часа</h3><p>Делитесь фото с подписью — история живёт сутки и показывается кружками над списком чатов.</p></div>
       <div class="card reveal"><div class="ico">🎵</div><h3>Фирменный звук сообщений</h3><p>Мелодичный сигнал при новых сообщениях, как в любимых мессенджерах. Звук можно отключить для каждого чата.</p></div>
       <div class="card reveal"><div class="ico">🔐</div><h3>Сквозное шифрование E2EE</h3><p>Личные диалоги защищены шифрованием ECDH + AES-256-GCM прямо на устройствах — переписку видите только вы и собеседник.</p></div>
@@ -277,52 +305,31 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
 
 <!-- ПРЕМИУМ -->
 <section class="section" id="premium">
-  <div class="pro-block reveal" style="padding:0;background:transparent;border:none;box-shadow:none">
-    <div class="pro-block reveal" id="pro" style="margin:0">
-      <div class="pro-grid">
-        <div class="pro-left">
+  <div class="wrap">
+    <div class="premium-shell reveal" id="pro">
+      <div class="premium-head">
+        <div>
+          <span class="premium-kicker">Премиум-подписка</span>
           <h2>👑 АльтСвязь Премиум</h2>
-          <p style="color:var(--muted);font-size:16px">Снимите все ограничения и откройте максимум возможностей.</p>
-          <div style="display:flex;gap:8px;margin:16px 0 4px">
-            <button type="button" class="prem-tab" id="tabPremium" onclick="pickTier('premium')"
-              style="flex:1;padding:10px 14px;border-radius:12px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.18);color:#FDE68A;font-weight:800;font-size:14px;cursor:pointer">Премиум</button>
-            <button type="button" class="prem-tab" id="tabPremiumPlus" onclick="pickTier('premium_plus')"
-              style="flex:1;padding:10px 14px;border-radius:12px;border:1px solid rgba(251,191,36,.3);background:transparent;color:var(--muted);font-weight:800;font-size:14px;cursor:pointer">Премиум+</button>
-          </div>
-          <ul class="pro-perks" id="premPerks">
-            <li class="perk"><span class="g">✓</span> Золотой бейдж у вашего @username в чатах</li>
-            <li class="perk"><span class="g">✓</span> Истории на 24 часа — фото с подписью для друзей</li>
-            <li class="perk"><span class="g">✓</span> Режим «Невидимка» для приватности</li>
-            <li class="perk"><span class="g">✓</span> Доступ к мощным моделям DeepSeek / Gemini</li>
-          </ul>
-          <div class="pro-secure">🔒 Оплата через ЮKassa · самозанятый · безопасно</div>
+          <p>Снимите все ограничения и откройте максимум возможностей мессенджера.</p>
         </div>
-        <div class="pro-card">
-          <div class="field">
-            <label>Ваш @username</label>
-            <input id="proUser" placeholder="например, rodion" autocomplete="off" spellcheck="false">
-            <div class="check-status" id="proCheck"><span class="hint">Введите @username для проверки</span></div>
-          </div>
-          <div class="plans" id="premPlans">
-            <div class="plan sel" data-plan="premium_12" data-period="12m" onclick="pickPlan(this)">
-              <b>👑 Премиум · 12 мес.</b>
-              <span class="price">1790 ₽</span>
-              <small>Все возможности Премиум на год — выгоднее всего</small>
-            </div>
-            <div class="plan" data-plan="premium_3" data-period="3m" onclick="pickPlan(this)">
-              <b>👑 Премиум · 3 мес.</b>
-              <span class="price">590 ₽</span>
-              <small>Все возможности Премиум на 3 месяца</small>
-            </div>
-            <div class="plan" data-plan="premium_1" data-period="1m" onclick="pickPlan(this)">
-              <b>👑 Премиум · 1 мес.</b>
-              <span class="price">249 ₽</span>
-              <small>Все возможности Премиум на 1 месяц</small>
-            </div>
-          </div>
+        <div class="prem-tabs" role="tablist" aria-label="Тариф Премиум">
+          <button type="button" class="prem-tab active" id="tabPremium" role="tab" aria-selected="true" onclick="pickTier('premium')">Премиум</button>
+          <button type="button" class="prem-tab" id="tabPremiumPlus" role="tab" aria-selected="false" onclick="pickTier('premium_plus')">Премиум+</button>
+        </div>
+      </div>
+      <div class="premium-body">
+        <ul class="pro-perks" id="premPerks">
+          <li class="perk"><span class="g">✓</span> Золотой бейдж у вашего @username в чатах</li>
+          <li class="perk"><span class="g">✓</span> Истории на 24 часа — фото с подписью для друзей</li>
+          <li class="perk"><span class="g">✓</span> Режим «Невидимка» для приватности</li>
+          <li class="perk"><span class="g">✓</span> Доступ к мощным моделям DeepSeek / Gemini</li>
+        </ul>
+        <div class="premium-pay">
+          <div class="premium-plans" id="premPlans"></div>
           <button class="btn btn-gold btn-pay" id="payBtn" onclick="pay()">👑 Оплатить через ЮKassa</button>
-          <button type="button" class="btn btn-ghost" id="statusBtn" onclick="refreshStatus()"
-            style="width:100%;margin-top:10px">🔄 Обновить статус</button>
+          <div class="premium-note">🔒 Оплата через ЮKassa · самозанятый · безопасно<br>Статус Премиум включается в мессенджере автоматически сразу после подтверждения платежа ЮKassa.</div>
+          <button type="button" class="btn btn-ghost premium-status-btn" id="statusBtn" onclick="refreshStatus()">🔄 Проверить статус Премиума</button>
           <div class="check-status" id="premStatus" style="margin-top:10px"></div>
         </div>
       </div>
@@ -342,47 +349,6 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
   </div>
 </footer>
 
-<!-- SUPPORT -->
-<section class="section" id="support" style="padding:40px 0">
-  <div class="wrap">
-    <div class="pro-block reveal" style="padding:36px 32px">
-      <div class="pro-grid" style="gap:28px">
-        <div class="pro-left">
-          <h2 style="font-size:26px">🛟 Поддержка и помощь</h2>
-          <p style="color:var(--muted);font-size:15.5px;margin-top:12px">Вопрос по приложению, подписке PRO или сообщение неприятного пользователя? Напишите нам — ответим в рабочее время.</p>
-          <ul class="pro-perks" style="margin:16px 0 0">
-            <li class="perk"><span class="g">✓</span> Ответ в течение 24 часов</li>
-            <li class="perk"><span class="g">✓</span> Помощь с @username, PRO и ИИ</li>
-            <li class="perk"><span class="g">✓</span> Модерация жалоб на сообщения</li>
-          </ul>
-        </div>
-        <div class="pro-card" style="padding:22px">
-          <div class="field">
-            <label>Тема обращения</label>
-            <select id="suppTopic" style="width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(59,130,246,.3);background:#0B1220;color:#fff;font-size:15px;outline:none">
-              <option value="Вопрос по приложению">Вопрос по приложению</option>
-              <option value="Проблема с подпиской PRO">Проблема с подпиской PRO</option>
-              <option value="Жалоба на пользователя">Жалоба на пользователя</option>
-              <option value="Идея и предложение">Идея и предложение</option>
-              <option value="Другое">Другое</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Ваш @username (необязательно)</label>
-            <input id="suppUser" placeholder="например, rodion_2026" autocomplete="off" spellcheck="false">
-          </div>
-          <div class="field">
-            <label>Текст обращения</label>
-            <textarea id="suppText" rows="4" style="width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(59,130,246,.3);background:#0B1220;color:#fff;font-size:15px;outline:none;resize:vertical" placeholder="Опишите, чем можем помочь…"></textarea>
-          </div>
-          <button class="btn btn-gold btn-pay" onclick="sendSupport()">🛟 Отправить обращение</button>
-          <div class="check-status" id="suppStatus"><span class="hint">Мы отвечаем в рабочее время</span></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- Modals -->
 <div class="modal" id="modal">
   <div class="modal-bg" onclick="closeModal()"></div>
@@ -397,7 +363,18 @@ var API = "https://bot-1797772602-2575-neurorodion-dev.bothost.tech";
 var selectedTier = "premium";       // premium | premium_plus
 var selectedPeriod = "12m";         // 12m | 3m | 1m
 var selectedPlan = "premium_12";
-var usernameOk = false;
+
+// Идентификатор активного профиля из мессенджера (localStorage того же домена).
+function identityHeaders(){
+  var h = {"Content-Type": "application/json"};
+  try{
+    var uk = localStorage.getItem("altsvyaz_user_key") || "";
+    var tok = localStorage.getItem("altsvyaz_session_token") || "";
+    if(uk) h["X-User-Key"] = uk;
+    if(tok) h["X-Session-Token"] = tok;
+  }catch(_e){}
+  return h;
+}
 
 var PREMIUM_PLANS = {
   premium: {
@@ -437,15 +414,17 @@ function renderPremiumPlans(){
   if(!box) return;
   var plans = PREMIUM_PLANS[selectedTier] || PREMIUM_PLANS.premium;
   var order = ["12m","3m","1m"];
-  var titles = {premium:"👑 Премиум", premium_plus:"👑 Премиум+"};
+  var periods = { "12m": "12 месяцев", "3m": "3 месяца", "1m": "1 месяц" };
+  var titles = { premium: "👑 Премиум", premium_plus: "👑 Премиум+" };
   var html = "";
   order.forEach(function(p){
     var item = plans[p];
     var sel = p === selectedPeriod ? " sel" : "";
-    html += '<div class="plan'+sel+'" data-plan="'+item.plan+'" data-period="'+p+'" onclick="pickPlan(this)">' +
-      '<b>'+titles[selectedTier]+' · '+(p==="12m"?"12 мес.":(p==="3m"?"3 мес.":"1 мес."))+'</b>' +
+    html += '<div class="plan'+sel+'" data-plan="'+item.plan+'" data-period="'+p+'" onclick="pickPlan(this)" role="button" tabindex="0">' +
+      '<span class="term">'+periods[p]+'</span>' +
+      '<b>'+titles[selectedTier]+'</b>' +
       '<span class="price">'+item.price+'</span>' +
-      '<small>'+item.note+'</small>' +
+      '<span class="per">'+item.note+'</span>' +
       '</div>';
   });
   box.innerHTML = html;
@@ -463,12 +442,10 @@ function pickTier(tier){
   var tabP = document.getElementById('tabPremium');
   var tabPP = document.getElementById('tabPremiumPlus');
   if(tabP && tabPP){
-    tabP.style.background = selectedTier==='premium' ? 'rgba(251,191,36,.18)' : 'transparent';
-    tabP.style.color = selectedTier==='premium' ? '#FDE68A' : 'var(--muted)';
-    tabP.style.borderColor = selectedTier==='premium' ? 'rgba(251,191,36,.55)' : 'rgba(251,191,36,.3)';
-    tabPP.style.background = selectedTier==='premium_plus' ? 'rgba(251,191,36,.18)' : 'transparent';
-    tabPP.style.color = selectedTier==='premium_plus' ? '#FDE68A' : 'var(--muted)';
-    tabPP.style.borderColor = selectedTier==='premium_plus' ? 'rgba(251,191,36,.55)' : 'rgba(251,191,36,.3)';
+    tabP.classList.toggle('active', selectedTier === 'premium');
+    tabPP.classList.toggle('active', selectedTier === 'premium_plus');
+    tabP.setAttribute('aria-selected', selectedTier === 'premium' ? 'true' : 'false');
+    tabPP.setAttribute('aria-selected', selectedTier === 'premium_plus' ? 'true' : 'false');
   }
   renderPremiumPlans();
 }
@@ -478,74 +455,49 @@ function pickPlan(el){
   renderPremiumPlans();
 }
 
-// Живая проверка @username
-var checkTimer=null;
-var proUserEl = document.getElementById('proUser');
-if(proUserEl){
-  proUserEl.addEventListener('input', function(){
-    var u=this.value.trim().toLowerCase().replace(/^@+/,'');
-    var st=document.getElementById('proCheck');
-    clearTimeout(checkTimer);
-    if(!/^[a-z0-9_]{4,20}$/.test(u)){ usernameOk=false; st.innerHTML='<span class="hint">4–20 символов: a-z, 0-9, _</span>'; return; }
-    st.innerHTML='<span class="busy">Проверяем…</span>';
-    checkTimer=setTimeout(function(){ checkUser(u); },450);
-  });
-}
-function checkUser(u){
-  var st=document.getElementById('proCheck');
-  fetch(API+'/api/chat/profile/check?username='+encodeURIComponent(u))
-    .then(function(r){return r.json();})
-    .then(function(d){
-      if(d.exists){ usernameOk=true; st.innerHTML='<span class="ok">✓ Найдено: @'+u+'</span>'; }
-      else{ usernameOk=false; st.innerHTML='<span class="fail">✗ Профиль @'+u+' не найден. Установите его в приложении.</span>'; }
-    })
-    .catch(function(){ st.innerHTML='<span class="fail">Сервер недоступен</span>'; usernameOk=false; });
-}
-
-// Автоподстановка @username из ?u=... (кнопка «Оформить на сайте» в приложении)
-(function(){
-  try{
-    var params = new URLSearchParams(window.location.search);
-    var u = (params.get('u') || '').trim().toLowerCase().replace(/^@+/,'');
-    if(u && proUserEl){
-      proUserEl.value = u;
-      if(/^[a-z0-9_]{4,20}$/.test(u)){ checkUser(u); }
-    }
-  }catch(_e){}
-})();
 renderPremiumPlans();
 
 function pay(){
-  if(!usernameOk){ document.getElementById('proCheck').innerHTML='<span class="fail">Сначала проверьте и подтвердите @username</span>'; return; }
-  var u=document.getElementById('proUser').value.trim().toLowerCase().replace(/^@+/,'');
   var btn=document.getElementById('payBtn');
+  var st=document.getElementById('premStatus');
   btn.textContent='⏳ Создаём платёж…';
   btn.style.opacity=.7;
-  fetch(API+'/api/pro/pay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,plan:selectedPlan})})
+  var payload = { plan: selectedPlan };
+  // Если пользователь уже входил в мессенджер на этом домене — привязываем оплату к его профилю.
+  try{
+    var u = (localStorage.getItem('altsvyaz_username') || '').trim().toLowerCase().replace(/^@+/,'');
+    var uk = (localStorage.getItem('altsvyaz_user_key') || '').trim();
+    if(u) payload.username = u;
+    if(uk) payload.user_key = uk;
+  }catch(_e){}
+  fetch(API+'/api/pro/pay',{method:'POST',headers:identityHeaders(),body:JSON.stringify(payload)})
     .then(function(r){return r.json();})
     .then(function(d){
       btn.style.opacity=1; btn.textContent='👑 Оплатить через ЮKassa';
-      if(d.ok && d.url){ window.location.href=d.url; }
-      else{ document.getElementById('proCheck').innerHTML='<span class="fail">'+(d.error||'Ошибка')+'</span>'; }
+      if(d.ok && d.url){
+        try{
+          if(d.payment_id) localStorage.setItem('altsvyaz_last_payment_id', d.payment_id);
+          localStorage.setItem('altsvyaz_last_plan', selectedPlan);
+        }catch(_e){}
+        window.location.href=d.url;
+      }
+      else{ if(st) st.innerHTML='<span class="fail">'+(d.error||'Ошибка')+'</span>'; }
     })
-    .catch(function(){ btn.style.opacity=1; btn.textContent='👑 Оплатить через ЮKassa'; document.getElementById('proCheck').innerHTML='<span class="fail">Сервер недоступен</span>'; });
+    .catch(function(){ btn.style.opacity=1; btn.textContent='👑 Оплатить через ЮKassa'; if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
 }
 
-// Кнопка «Обновить статус»: проверяет подписку Премиум по @username
+// Кнопка «Проверить статус»: смотрит статус Премиума активного профиля из сессии.
 function refreshStatus(){
   var st = document.getElementById('premStatus');
-  var input = document.getElementById('proUser');
-  var u = input ? input.value.trim().toLowerCase().replace(/^@+/,'') : '';
-  if(!/^[a-z0-9_]{4,20}$/.test(u)){ if(st) st.innerHTML='<span class="fail">Введите корректный @username</span>'; return; }
   if(st) st.innerHTML='<span class="busy">Проверяем статус…</span>';
-  fetch(API+'/api/pro/status?username='+encodeURIComponent(u))
+  fetch(API+'/api/pro/status',{headers:identityHeaders()})
     .then(function(r){return r.json();})
     .then(function(d){
       if(!st) return;
       if(d.ok && d.pro && d.pro.is_pro){
-        st.innerHTML='<span class="ok">✓ Премиум активен'+(d.pro.until?(' до '+d.pro.until):'')+' · @'+u+'</span>';
+        st.innerHTML='<span class="ok">✓ Премиум активен'+(d.pro.until?(' до '+d.pro.until):'')+'</span>';
       } else if(d.ok){
-        st.innerHTML='<span class="hint">Премиум пока не активен для @'+u+'. После оплаты нажмите ещё раз.</span>';
+        st.innerHTML='<span class="hint">Премиум пока не активен. После оплаты статус включится автоматически в мессенджере.</span>';
       } else {
         st.innerHTML='<span class="fail">'+(d.error||'Не удалось проверить статус')+'</span>';
       }
@@ -553,31 +505,37 @@ function refreshStatus(){
     .catch(function(){ if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
 }
 
-// 🛟 Поддержка: форма обращения с сайта (без регистрации, если @username не указан).
-function sendSupport(){
-  var st=document.getElementById('suppStatus');
-  var topic=document.getElementById('suppTopic').value;
-  var u=document.getElementById('suppUser').value.trim().toLowerCase();
-  var text=document.getElementById('suppText').value.trim();
-  if(!text){ st.innerHTML='<span class="fail">Опишите, чем можем помочь</span>'; return; }
-  st.innerHTML='<span class="busy">Отправляем…</span>';
-  fetch(API+'/api/support/send',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({topic:topic,text:(u?'['+u+'] ': '')+text})})
-    .then(function(r){return r.json();})
-    .then(function(d){
-      if(d.ok){ document.getElementById('suppText').value=''; st.innerHTML='<span class="ok">✓ Обращение отправлено. Ответим в рабочее время!</span>'; }
-      else{ st.innerHTML='<span class="fail">'+(d.error||'Не удалось отправить')+'</span>'; }
-    })
-    .catch(function(){ st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
-}
+// Возврат со страницы оплаты ЮKassa: проверяем последний платёж.
+(function(){
+  try{
+    var params = new URLSearchParams(window.location.search);
+    var pid = localStorage.getItem('altsvyaz_last_payment_id') || '';
+    if(!pid || params.get('paid') !== '1') return;
+    var st = document.getElementById('premStatus');
+    if(st) st.innerHTML='<span class="busy">Подтверждаем оплату…</span>';
+    fetch(API+'/api/pro/payment_result?payment_id='+encodeURIComponent(pid),{headers:identityHeaders()})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        if(!st) return;
+        if(d.ok && d.status === 'succeeded'){
+          st.innerHTML='<span class="ok">✓ Оплата подтверждена — Премиум включается в мессенджере автоматически</span>';
+        } else if(d.ok){
+          st.innerHTML='<span class="hint">Платёж ещё обрабатывается. Загляните чуть позже.</span>';
+        } else {
+          st.innerHTML='<span class="fail">'+(d.error||'Не удалось подтвердить платёж')+'</span>';
+        }
+      })
+      .catch(function(){ if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
+  }catch(_e){}
+})();
 
 // Modals
 var CONTENT={
 offer:'<h2>📄 Публичная оферта</h2>'+
  '<p>Настоящий документ является официальным предложением (офертой) ИП (самозанятого) в соответствии со ст. 437 ГК РФ о заключении договора на использование сервиса «АльтСвязь».</p>'+
- '<p><b>1. Предмет.</b> Исполнитель предоставляет Пользователю доступ к мобильному приложению АльтСвязь и облачному сервису обмена сообщениями, общения с ИИ-напарником и оформления подписки PRO через платёжный сервис ЮKassa.</p>'+
+ '<p><b>1. Предмет.</b> Исполнитель предоставляет Пользователю доступ к мобильному приложению АльтСвязь и облачному сервису обмена сообщениями, общения с ИИ-напарником и оформления подписки «АльтСвязь Премиум» через платёжный сервис ЮKassa.</p>'+
  '<p><b>2. Регистрация.</b> Для использования сервиса требуется установить уникальный @username (4–20 символов a-z, 0-9, _). Данные профиля не публикуются третьим лицам.</p>'+
- '<p><b>3. Подписка PRO.</b> Тарифы: «PRO · 30 дней» — 199 ₽, «ИИ-Максимум» — 490 ₽. Оплата разовая или подписочная, безналичным способом через ЮKassa. После успешной оплаты статус активируется на @username пользователя.</p>'+
+ '<p><b>3. Подписка «АльтСвязь Премиум».</b> Тарифы: «Премиум» 1 мес. — 249 ₽, 3 мес. — 590 ₽, 12 мес. — 1790 ₽; «Премиум+» 1 мес. — 399 ₽, 3 мес. — 990 ₽, 12 мес. — 2990 ₽. Оплата безналичным способом через ЮKassa. После подтверждения платежа статус Премиум автоматически активируется в мессенджере на активном профиле пользователя.</p>'+
  '<p><b>4. Права и обязанности.</b> Пользователь обязуется не размещать противоправный контент, спам и не нарушать законодательство РФ. Администрация вправе удалять сообщения и ограничивать доступ при нарушении.</p>'+
  '<p><b>5. Ответственность.</b> Сервис предоставляется «как есть». Исполнитель не несёт ответственности за технические сбои, а также за действия третьих лиц в общем чате.</p>'+
  '<p><b>6. Возврат средств.</b> Возврат за неиспользованную подписку рассматривается в течение 14 дней по обращению через GitHub Issues.</p>'+
