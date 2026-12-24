@@ -13,7 +13,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png?v=4">
 <style>
 :root{
   --bg:#F4F6FA; --surface:#FFFFFF; --surface-2:#EEF3FB; --border:#E2E8F2;
@@ -323,7 +323,8 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 (function(){
 'use strict';
 
-var API = 'https://bot-1797772602-2575-neurorodion-dev.bothost.tech';
+var API_BASE = "https://bot-1797772602-2575-neurorodion-dev.bothost.tech";
+var API = API_BASE;
 var AGE_PREFIX = 'e2ee:v1:';
 var $ = function(s){ return document.querySelector(s); };
 
@@ -571,7 +572,7 @@ function doAuth(){
   var btn = $('#authBtn');
   var old = btn.textContent;
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
-  api('POST', '/api/auth/quick', { username: u, password: p, display_name: dn, age: 25 }).then(function(r){
+  api('POST', '/api/auth/quick', { username: u, password: p, display_name: dn, "age": 25 }).then(function(r){
     btn.disabled = false; btn.textContent = old;
     var d = r.data || {};
     if (!d.ok) { err.textContent = d.error || ('Ошибка входа (HTTP ' + r.status + ')'); return; }
