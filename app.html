@@ -205,7 +205,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 <!-- Возрастная проверка 18+ -->
 <div id="ageScreen" class="screen hidden">
   <div class="card">
-    <div class="logo-badge">A</div>
+    <img src="icon.png?v=4" style="width:72px;height:72px;border-radius:18px;">
     <h1>АльтСвязь</h1>
     <p class="sub">Приложение предназначено для пользователей 18 лет и старше. Подтвердите свой возраст.</p>
     <div class="field">
@@ -225,7 +225,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 <!-- Вход / регистрация -->
 <div id="authScreen" class="screen hidden">
   <div class="card">
-    <div class="logo-badge">A</div>
+    <img src="icon.png?v=4" style="width:72px;height:72px;border-radius:18px;">
     <h1>Вход в АльтСвязь</h1>
     <p class="sub">Введите @username и пароль — новый аккаунт создастся автоматически (18+).</p>
     <div class="field">
@@ -250,7 +250,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 <div id="app" class="hidden">
   <header class="app-header">
     <div class="brand">
-      <div class="mini">A</div>
+      <img src="icon.png?v=4" style="width:72px;height:72px;border-radius:18px;">
       <div style="min-width:0">
         <div class="ttl">АльтСвязь</div>
         <div class="me" id="meLabel">@username</div>
@@ -571,10 +571,10 @@ function doAuth(){
   var btn = $('#authBtn');
   var old = btn.textContent;
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
-  api('POST', '/api/auth/quick', { username: u, password: p, display_name: dn, age: 18 }).then(function(r){
+  api('POST', '/api/auth/quick', { username: u, password: p, display_name: dn, age: 25 }).then(function(r){
     btn.disabled = false; btn.textContent = old;
     var d = r.data || {};
-    if (!d.ok) { err.textContent = d.error || 'Ошибка входа'; return; }
+    if (!d.ok) { err.textContent = d.error || ('Ошибка входа (HTTP ' + r.status + ')'); return; }
     userKey = d.user_key || userKey;
     sessionToken = d.session_token || d.token || '';
     username = d.username || u;
