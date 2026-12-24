@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>АльтСвязь — настоящий мессенджер с ИИ</title>
-<meta name="description" content="АльтСвязь — быстрый нативный Android-мессенджер: общение по @username, знакомства 18+ и общение по интересам, ИИ-напарник, голосовой ввод и режим «Невидимка».">
-<link rel="icon" href="favicon.png" type="image/png"><link rel="apple-touch-icon" href="icon.png">
+<meta name="description" content="АльтСвязь — быстрый нативный Android-мессенджер 18+: общение по @username, сквозное шифрование E2EE, аудио- и видеозвонки 1-на-1, «Избранное», ИИ-напарник и голосовой ввод.">
+<link rel="icon" href="favicon.png?v=4" type="image/png"><link rel="apple-touch-icon" href="icon.png?v=4">
 <style>
 :root{
   --space:#090D1A; --space2:#0B1220; --sapphire:#1E40AF; --sapphire-l:#3B82F6;
@@ -198,7 +198,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
 
 <header>
   <div class="wrap nav">
-    <div class="logo"><img src="icon_1024.png" alt="АльтСвязь">Альт<b>Связь</b></div>
+    <div class="logo"><img src="icon.png?v=4" alt="АльтСвязь">Альт<b>Связь</b></div>
     <nav class="nav-links">
       <a href="#about">Возможности</a>
       <a href="#pro">PRO</a>
@@ -218,12 +218,13 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
         <span style="color:var(--muted);font-size:13px">· Возрастной рейтинг: для пользователей от 18 лет</span>
       </div>
       <h1>Общайтесь с людьми.<br><span class="grad">ИИ в каждом чате.</span></h1>
-      <p class="hero-sub">АльтСвязь — быстрый мессенджер по уникальному @username: личные переписки, общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для PRO.</p>
+      <p class="hero-sub">АльтСвязь — быстрый мессенджер 18+ по уникальному @username: личные переписки со сквозным шифрованием E2EE, аудио- и видеозвонки 1-на-1, «Избранное», общий чат сообщества, карманный ИИ-напарник с голосовым вводом и режим «Невидимка» для PRO.</p>
       <div class="cta">
-        <a class="btn btn-gold" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk">📱 Скачать для Android (.apk)</a>
-        <a class="btn btn-ghost" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk">⬇️ Скачать версию для сайта (.apk)</a>
+        <a class="btn btn-gold" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk">📱 Скачать для Android · 12,1 МБ</a>
+        <a class="btn btn-ghost" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk">⬇️ Скачать версию для сайта · 12,1 МБ</a>
         <a class="btn btn-ghost" href="#pro">👑 Подключить PRO</a>
       </div>
+      <div style="margin-top:10px;color:var(--muted);font-size:13px">Версия v1.0 · размер файла 12,1 МБ · E2EE, звонки 1-на-1, «Избранное»</div>
       <div class="hero-stats">
         <div class="stat"><b>0,1 c</b><span>старт приложения</span></div>
         <div class="stat"><b>60 FPS</b><span>плавная анимация</span></div>
@@ -265,6 +266,8 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
       <div class="card reveal"><div class="ico">📸</div><h3>Истории на 24 часа</h3><p>Делитесь фото с подписью — история живёт сутки и показывается кружками над списком чатов.</p></div>
       <div class="card reveal"><div class="ico">🎵</div><h3>Фирменный звук сообщений</h3><p>Мелодичный сигнал при новых сообщениях, как в любимых мессенджерах. Звук можно отключить для каждого чата.</p></div>
       <div class="card reveal"><div class="ico">🔐</div><h3>Сквозное шифрование E2EE</h3><p>Личные диалоги защищены шифрованием ECDH + AES-256-GCM прямо на устройствах — переписку видите только вы и собеседник.</p></div>
+      <div class="card reveal"><div class="ico">📞</div><h3>Аудио- и видеозвонки 1-на-1</h3><p>Звоните собеседнику прямо из личного чата: аудио- и видеосвязь один на один.</p></div>
+      <div class="card reveal"><div class="ico">⭐</div><h3>«Избранное»</h3><p>Сохраняйте важные сообщения и заметки в отдельном списке — они всегда под рукой.</p></div>
       <div class="card reveal"><div class="ico">🟢</div><h3>Живой статус «в сети»</h3><p>Зелёная точка и статус «в сети» или «был(а) только что» — всегда видно, на связи ли собеседник.</p></div>
       <div class="card reveal"><div class="ico">💞</div><h3>Знакомства 18+ и общение по интересам</h3><p>Находите собеседников и новых знакомых среди совершеннолетних пользователей: общие интересы, тематические чаты и личные диалоги.</p></div>
     </div>
@@ -314,7 +317,7 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
 
 <footer>
   <div class="wrap foot-inner">
-    <div class="logo"><img src="icon_1024.png" alt="АльтСвязь">Альт<b>Связь</b></div>
+    <div class="logo"><img src="icon.png?v=4" alt="АльтСвязь">Альт<b>Связь</b></div>
     <div class="foot-links">
       <a onclick="openModal('offer')">Публичная оферта</a>
       <a onclick="openModal('privacy')">Политика конфиденциальности</a>
