@@ -274,21 +274,27 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
   </div>
 </section>
 
-<!-- PRO -->
-<section class="section" id="pro">
-  <div class="wrap">
-    <div class="pro-block reveal">
+<!-- ПРЕМИУМ -->
+<section class="section" id="premium">
+  <div class="pro-block reveal" style="padding:0;background:transparent;border:none;box-shadow:none">
+    <div class="pro-block reveal" id="pro" style="margin:0">
       <div class="pro-grid">
         <div class="pro-left">
-          <h2>👑 Активировать АльтСвязь PRO</h2>
+          <h2>👑 АльтСвязь Премиум</h2>
           <p style="color:var(--muted);font-size:16px">Снимите все ограничения и откройте максимум возможностей.</p>
-          <ul class="pro-perks">
+          <div style="display:flex;gap:8px;margin:16px 0 4px">
+            <button type="button" class="prem-tab" id="tabPremium" onclick="pickTier('premium')"
+              style="flex:1;padding:10px 14px;border-radius:12px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.18);color:#FDE68A;font-weight:800;font-size:14px;cursor:pointer">Премиум</button>
+            <button type="button" class="prem-tab" id="tabPremiumPlus" onclick="pickTier('premium_plus')"
+              style="flex:1;padding:10px 14px;border-radius:12px;border:1px solid rgba(251,191,36,.3);background:transparent;color:var(--muted);font-weight:800;font-size:14px;cursor:pointer">Премиум+</button>
+          </div>
+          <ul class="pro-perks" id="premPerks">
             <li class="perk"><span class="g">✓</span> Золотой бейдж у вашего @username в чатах</li>
             <li class="perk"><span class="g">✓</span> Истории на 24 часа — фото с подписью для друзей</li>
             <li class="perk"><span class="g">✓</span> Режим «Невидимка» для приватности</li>
             <li class="perk"><span class="g">✓</span> Доступ к мощным моделям DeepSeek / Gemini</li>
           </ul>
-          <div class="pro-secure">🔒 Оплата через ЮKassa · безопасно</div>
+          <div class="pro-secure">🔒 Оплата через ЮKassa · самозанятый · безопасно</div>
         </div>
         <div class="pro-card">
           <div class="field">
@@ -296,19 +302,27 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
             <input id="proUser" placeholder="например, rodion" autocomplete="off" spellcheck="false">
             <div class="check-status" id="proCheck"><span class="hint">Введите @username для проверки</span></div>
           </div>
-          <div class="plans">
-            <div class="plan sel" data-plan="pro30" onclick="pickPlan(this)">
-              <b>👑 PRO · 30 дней</b>
-              <span class="price">199 ₽</span>
-              <small>Бейдж + Истории + Невидимка + DeepSeek/Gemini</small>
+          <div class="plans" id="premPlans">
+            <div class="plan sel" data-plan="premium_12" data-period="12m" onclick="pickPlan(this)">
+              <b>👑 Премиум · 12 мес.</b>
+              <span class="price">1790 ₽</span>
+              <small>Все возможности Премиум на год — выгоднее всего</small>
             </div>
-            <div class="plan" data-plan="promax" onclick="pickPlan(this)">
-              <b>🚀 ИИ-Максимум</b>
-              <span class="price">490 ₽</span>
-              <small>Весь PRO + Истории + Невидимка + 200 ИИ-запросов</small>
+            <div class="plan" data-plan="premium_3" data-period="3m" onclick="pickPlan(this)">
+              <b>👑 Премиум · 3 мес.</b>
+              <span class="price">590 ₽</span>
+              <small>Все возможности Премиум на 3 месяца</small>
+            </div>
+            <div class="plan" data-plan="premium_1" data-period="1m" onclick="pickPlan(this)">
+              <b>👑 Премиум · 1 мес.</b>
+              <span class="price">249 ₽</span>
+              <small>Все возможности Премиум на 1 месяц</small>
             </div>
           </div>
           <button class="btn btn-gold btn-pay" id="payBtn" onclick="pay()">👑 Оплатить через ЮKassa</button>
+          <button type="button" class="btn btn-ghost" id="statusBtn" onclick="refreshStatus()"
+            style="width:100%;margin-top:10px">🔄 Обновить статус</button>
+          <div class="check-status" id="premStatus" style="margin-top:10px"></div>
         </div>
       </div>
     </div>
@@ -379,8 +393,37 @@ footer{border-top:1px solid rgba(251,191,36,.12);padding:40px 0 30px;margin-top:
 
 <script>
 var API = "https://bot-1797772602-2575-neurorodion-dev.bothost.tech";
-var selectedPlan = "pro30";
+var selectedTier = "premium";       // premium | premium_plus
+var selectedPeriod = "12m";         // 12m | 3m | 1m
+var selectedPlan = "premium_12";
 var usernameOk = false;
+
+var PREMIUM_PLANS = {
+  premium: {
+    "12m": { plan: "premium_12", price: "1790 ₽", note: "Все возможности Премиум на год — выгоднее всего" },
+    "3m":  { plan: "premium_3",  price: "590 ₽",  note: "Все возможности Премиум на 3 месяца" },
+    "1m":  { plan: "premium_1",  price: "249 ₽",  note: "Все возможности Премиум на 1 месяц" }
+  },
+  premium_plus: {
+    "12m": { plan: "premium_plus_12", price: "2990 ₽", note: "Премиум + расширенный ИИ на 12 месяцев" },
+    "3m":  { plan: "premium_plus_3",  price: "990 ₽",  note: "Премиум + расширенный ИИ на 3 месяца" },
+    "1m":  { plan: "premium_plus_1",  price: "399 ₽",  note: "Премиум + расширенный ИИ на 1 месяц" }
+  }
+};
+var TIER_PERKS = {
+  premium: [
+    "Золотой бейдж у вашего @username в чатах",
+    "Истории на 24 часа — фото с подписью для друзей",
+    "Режим «Невидимка» для приватности",
+    "Доступ к мощным моделям DeepSeek / Gemini"
+  ],
+  premium_plus: [
+    "Всё из тарифа «Премиум»",
+    "Расширенный лимит ИИ-запросов (до 200 в месяц)",
+    "Приоритетный доступ к новым функциям",
+    "Расширенные ИИ-функции: пересказ и улучшение текста"
+  ]
+};
 
 // Scroll reveal (GPU only)
 var io = new IntersectionObserver(function(es){
@@ -388,22 +431,65 @@ var io = new IntersectionObserver(function(es){
 },{threshold:.12});
 document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});
 
+function renderPremiumPlans(){
+  var box = document.getElementById('premPlans');
+  if(!box) return;
+  var plans = PREMIUM_PLANS[selectedTier] || PREMIUM_PLANS.premium;
+  var order = ["12m","3m","1m"];
+  var titles = {premium:"👑 Премиум", premium_plus:"👑 Премиум+"};
+  var html = "";
+  order.forEach(function(p){
+    var item = plans[p];
+    var sel = p === selectedPeriod ? " sel" : "";
+    html += '<div class="plan'+sel+'" data-plan="'+item.plan+'" data-period="'+p+'" onclick="pickPlan(this)">' +
+      '<b>'+titles[selectedTier]+' · '+(p==="12m"?"12 мес.":(p==="3m"?"3 мес.":"1 мес."))+'</b>' +
+      '<span class="price">'+item.price+'</span>' +
+      '<small>'+item.note+'</small>' +
+      '</div>';
+  });
+  box.innerHTML = html;
+  selectedPlan = plans[selectedPeriod].plan;
+  var perksBox = document.getElementById('premPerks');
+  if(perksBox && TIER_PERKS[selectedTier]){
+    perksBox.innerHTML = TIER_PERKS[selectedTier].map(function(p){
+      return '<li class="perk"><span class="g">✓</span> '+p+'</li>';
+    }).join('');
+  }
+}
+
+function pickTier(tier){
+  selectedTier = (tier === 'premium_plus') ? 'premium_plus' : 'premium';
+  var tabP = document.getElementById('tabPremium');
+  var tabPP = document.getElementById('tabPremiumPlus');
+  if(tabP && tabPP){
+    tabP.style.background = selectedTier==='premium' ? 'rgba(251,191,36,.18)' : 'transparent';
+    tabP.style.color = selectedTier==='premium' ? '#FDE68A' : 'var(--muted)';
+    tabP.style.borderColor = selectedTier==='premium' ? 'rgba(251,191,36,.55)' : 'rgba(251,191,36,.3)';
+    tabPP.style.background = selectedTier==='premium_plus' ? 'rgba(251,191,36,.18)' : 'transparent';
+    tabPP.style.color = selectedTier==='premium_plus' ? '#FDE68A' : 'var(--muted)';
+    tabPP.style.borderColor = selectedTier==='premium_plus' ? 'rgba(251,191,36,.55)' : 'rgba(251,191,36,.3)';
+  }
+  renderPremiumPlans();
+}
+
 function pickPlan(el){
-  document.querySelectorAll('.plan').forEach(function(p){p.classList.remove('sel');});
-  el.classList.add('sel');
-  selectedPlan = el.getAttribute('data-plan');
+  selectedPeriod = el.getAttribute('data-period') || '12m';
+  renderPremiumPlans();
 }
 
 // Живая проверка @username
 var checkTimer=null;
-document.getElementById('proUser').addEventListener('input', function(){
-  var u=this.value.trim().toLowerCase();
-  var st=document.getElementById('proCheck');
-  clearTimeout(checkTimer);
-  if(!/^[a-z0-9_]{4,20}$/.test(u)){ usernameOk=false; st.innerHTML='<span class="hint">4–20 символов: a-z, 0-9, _</span>'; return; }
-  st.innerHTML='<span class="busy">Проверяем…</span>';
-  checkTimer=setTimeout(function(){ checkUser(u); },450);
-});
+var proUserEl = document.getElementById('proUser');
+if(proUserEl){
+  proUserEl.addEventListener('input', function(){
+    var u=this.value.trim().toLowerCase().replace(/^@+/,'');
+    var st=document.getElementById('proCheck');
+    clearTimeout(checkTimer);
+    if(!/^[a-z0-9_]{4,20}$/.test(u)){ usernameOk=false; st.innerHTML='<span class="hint">4–20 символов: a-z, 0-9, _</span>'; return; }
+    st.innerHTML='<span class="busy">Проверяем…</span>';
+    checkTimer=setTimeout(function(){ checkUser(u); },450);
+  });
+}
 function checkUser(u){
   var st=document.getElementById('proCheck');
   fetch(API+'/api/chat/profile/check?username='+encodeURIComponent(u))
@@ -415,9 +501,22 @@ function checkUser(u){
     .catch(function(){ st.innerHTML='<span class="fail">Сервер недоступен</span>'; usernameOk=false; });
 }
 
+// Автоподстановка @username из ?u=... (кнопка «Оформить на сайте» в приложении)
+(function(){
+  try{
+    var params = new URLSearchParams(window.location.search);
+    var u = (params.get('u') || '').trim().toLowerCase().replace(/^@+/,'');
+    if(u && proUserEl){
+      proUserEl.value = u;
+      if(/^[a-z0-9_]{4,20}$/.test(u)){ checkUser(u); }
+    }
+  }catch(_e){}
+})();
+renderPremiumPlans();
+
 function pay(){
   if(!usernameOk){ document.getElementById('proCheck').innerHTML='<span class="fail">Сначала проверьте и подтвердите @username</span>'; return; }
-  var u=document.getElementById('proUser').value.trim().toLowerCase();
+  var u=document.getElementById('proUser').value.trim().toLowerCase().replace(/^@+/,'');
   var btn=document.getElementById('payBtn');
   btn.textContent='⏳ Создаём платёж…';
   btn.style.opacity=.7;
@@ -429,6 +528,28 @@ function pay(){
       else{ document.getElementById('proCheck').innerHTML='<span class="fail">'+(d.error||'Ошибка')+'</span>'; }
     })
     .catch(function(){ btn.style.opacity=1; btn.textContent='👑 Оплатить через ЮKassa'; document.getElementById('proCheck').innerHTML='<span class="fail">Сервер недоступен</span>'; });
+}
+
+// Кнопка «Обновить статус»: проверяет подписку Премиум по @username
+function refreshStatus(){
+  var st = document.getElementById('premStatus');
+  var input = document.getElementById('proUser');
+  var u = input ? input.value.trim().toLowerCase().replace(/^@+/,'') : '';
+  if(!/^[a-z0-9_]{4,20}$/.test(u)){ if(st) st.innerHTML='<span class="fail">Введите корректный @username</span>'; return; }
+  if(st) st.innerHTML='<span class="busy">Проверяем статус…</span>';
+  fetch(API+'/api/pro/status?username='+encodeURIComponent(u))
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(!st) return;
+      if(d.ok && d.pro && d.pro.is_pro){
+        st.innerHTML='<span class="ok">✓ Премиум активен'+(d.pro.until?(' до '+d.pro.until):'')+' · @'+u+'</span>';
+      } else if(d.ok){
+        st.innerHTML='<span class="hint">Премиум пока не активен для @'+u+'. После оплаты нажмите ещё раз.</span>';
+      } else {
+        st.innerHTML='<span class="fail">'+(d.error||'Не удалось проверить статус')+'</span>';
+      }
+    })
+    .catch(function(){ if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
 }
 
 // 🛟 Поддержка: форма обращения с сайта (без регистрации, если @username не указан).
