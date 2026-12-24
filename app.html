@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>АльтСвязь — мессенджер 18+</title>
-<meta name="description" content="АльтСвязь — быстрый мессенджер 18+ с E2EE, общим чатом, «Избранным» и каналом новостей.">
+<meta name="description" content="АльтСвязь — быстрый мессенджер 18+ со сквозным шифрованием E2EE, «Избранным» и каналом новостей.">
 <meta name="theme-color" content="#1A6DFF">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -242,6 +242,16 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
     </div>
     <button type="button" class="btn btn-primary" id="authBtn">Войти / Создать аккаунт</button>
     <div class="err" id="authErr"></div>
+    <button type="button" class="btn" id="linkBtn" style="margin-top:10px;">📱 Подключить по коду с телефона</button>
+    <div id="linkBox" class="hidden" style="margin-top:10px;">
+      <div class="field">
+        <label for="linkCodeInput">6-значный код с телефона</label>
+        <input id="linkCodeInput" class="input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="например, 482913">
+      </div>
+      <button type="button" class="btn btn-primary" id="linkConnectBtn">Подключить устройство</button>
+      <div class="err" id="linkErr"></div>
+      <p class="note" id="linkStatus">На телефоне: Настройки → Устройства и сеансы → «➕ Подключить устройство».</p>
+    </div>
     <p class="note">Приложение строго 18+. Сквозное шифрование E2EE включается автоматически.</p>
   </div>
 </div>
@@ -268,19 +278,6 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
         <button type="button" class="icon-btn" id="refreshChatsBtn" title="Обновить" aria-label="Обновить">↻</button>
       </div>
       <div class="view-scroll" id="chatsList"></div>
-    </section>
-
-    <!-- Общий чат -->
-    <section id="viewRoom" class="view hidden">
-      <div class="view-title">
-        <h2>Общий чат</h2>
-        <button type="button" class="icon-btn" id="refreshRoomBtn" title="Обновить" aria-label="Обновить">↻</button>
-      </div>
-      <div class="messages" id="roomMessages"></div>
-      <div class="composer">
-        <textarea id="roomInput" rows="1" placeholder="Сообщение в общий чат…" maxlength="3000"></textarea>
-        <button type="button" class="send-btn" id="roomSendBtn" aria-label="Отправить">➤</button>
-      </div>
     </section>
 
     <!-- Новости -->
@@ -312,7 +309,6 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 
   <nav class="tabbar">
     <button type="button" class="tab active" data-tab="chats"><span class="ico">💬</span>Чаты</button>
-    <button type="button" class="tab" data-tab="room"><span class="ico">🌐</span>Общий чат</button>
     <button type="button" class="tab" data-tab="news"><span class="ico">📰</span>Новости</button>
   </nav>
 </div>
@@ -326,6 +322,7 @@ main{flex:1;min-height:0;position:relative;overflow:hidden}
 var API_BASE = "https://bot-1798146787-6207-neurorodion-dev.bothost.tech";
 var API = API_BASE;
 var AGE_PREFIX = 'e2ee:v1:';
+var E2EE_V2_PREFIX = 'e2ee:v2:';
 var $ = function(s){ return document.querySelector(s); };
 
 /* ---------- storage ---------- */
@@ -438,6 +435,7 @@ var td = new TextDecoder();
 var e2eePriv = null;
 var e2eePub = '';
 var aesCache = {};
+var e2eeIkmCache = {};
 
 function initE2ee(forcePublish){
   if (!window.crypto || !crypto.subtle) return Promise.resolve(false);
@@ -475,9 +473,9 @@ function initE2ee(forcePublish){
   }).then(function(){ return !!e2eePriv; }).catch(function(){ return !!e2eePriv; });
 }
 
-function aesKeyFor(peerPubB64){
+function e2eeIkmFor(peerPubB64){
   if (!peerPubB64 || !e2eePriv) return Promise.resolve(null);
-  if (aesCache[peerPubB64]) return Promise.resolve(aesCache[peerPubB64]);
+  if (e2eeIkmCache[peerPubB64]) return Promise.resolve(e2eeIkmCache[peerPubB64]);
   return crypto.subtle.importKey('spki', b64.dec(peerPubB64), { name: 'ECDH', namedCurve: 'P-256' }, false, [])
     .then(function(peerKey){
       return crypto.subtle.deriveBits({ name: 'ECDH', public: peerKey }, e2eePriv, 256);
@@ -485,31 +483,69 @@ function aesKeyFor(peerPubB64){
     .then(function(bits){
       return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
     })
-    .then(function(ikm){
-      return crypto.subtle.deriveKey(
-        { name: 'HKDF', hash: 'SHA-256', salt: te.encode('altsvyaz-e2ee-v1'), info: te.encode('altsvyaz-e2ee-v1') },
-        ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
-      );
-    })
-    .then(function(key){ aesCache[peerPubB64] = key; return key; })
+    .then(function(ikm){ e2eeIkmCache[peerPubB64] = ikm; return ikm; })
     .catch(function(){ return null; });
 }
 
+// Устаревший v1 (только чтение)
+function aesKeyFor(peerPubB64){
+  if (!peerPubB64 || !e2eePriv) return Promise.resolve(null);
+  if (aesCache[peerPubB64]) return Promise.resolve(aesCache[peerPubB64]);
+  return e2eeIkmFor(peerPubB64).then(function(ikm){
+    if (!ikm) return null;
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: te.encode('altsvyaz-e2ee-v1'), info: te.encode('altsvyaz-e2ee-v1') },
+      ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }).then(function(key){ if (key) aesCache[peerPubB64] = key; return key; })
+    .catch(function(){ return null; });
+}
+
+// v2: уникальная 16-байтная соль на каждое сообщение
+function aesKeyForV2(peerPubB64, saltBytes){
+  return e2eeIkmFor(peerPubB64).then(function(ikm){
+    if (!ikm) return null;
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: saltBytes, info: te.encode('altsvyaz-e2ee-v2') },
+      ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }).catch(function(){ return null; });
+}
+
+function isE2eeText(text){
+  return !!text && (text.indexOf(E2EE_V2_PREFIX) === 0 || text.indexOf(AGE_PREFIX) === 0);
+}
+
 function e2eeEncrypt(peerPubB64, plaintext){
-  return aesKeyFor(peerPubB64).then(function(key){
+  var salt = crypto.getRandomValues(new Uint8Array(16));
+  return aesKeyForV2(peerPubB64, salt).then(function(key){
     if (!key) throw new Error('Нет ключа E2EE');
     var iv = crypto.getRandomValues(new Uint8Array(12));
     return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, te.encode(plaintext)).then(function(ctBuf){
       var ct = new Uint8Array(ctBuf);
-      var out = new Uint8Array(iv.length + ct.length);
-      out.set(iv, 0); out.set(ct, iv.length);
-      return AGE_PREFIX + b64.enc(out);
+      var out = new Uint8Array(salt.length + iv.length + ct.length);
+      out.set(salt, 0); out.set(iv, salt.length); out.set(ct, salt.length + iv.length);
+      return E2EE_V2_PREFIX + b64.enc(out);
     });
   });
 }
 
 function e2eeDecrypt(peerPubB64, text){
-  if (!text || text.indexOf(AGE_PREFIX) !== 0) return Promise.resolve(text || '');
+  if (!text || !isE2eeText(text)) return Promise.resolve(text || '');
+  if (text.indexOf(E2EE_V2_PREFIX) === 0) {
+    var raw = b64.dec(text.slice(E2EE_V2_PREFIX.length));
+    if (raw.length < 16 + 12 + 16) return Promise.resolve('🔒 Зашифрованное сообщение');
+    var salt = raw.slice(0, 16);
+    var iv2 = raw.slice(16, 28);
+    var ct2 = raw.slice(28);
+    return aesKeyForV2(peerPubB64, salt).then(function(key){
+      if (!key) return '🔒 Зашифрованное сообщение';
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv2, tagLength: 128 }, key, ct2).then(function(pt){
+        return td.decode(pt);
+      }).catch(function(){ return '🔒 Не удалось расшифровать сообщение'; });
+    }).catch(function(){ return '🔒 Не удалось расшифровать сообщение'; });
+  }
+  // e2ee:v1: — только чтение
   return aesKeyFor(peerPubB64).then(function(key){
     if (!key) return '🔒 Зашифрованное сообщение';
     var raw = b64.dec(text.slice(AGE_PREFIX.length));
@@ -520,6 +556,16 @@ function e2eeDecrypt(peerPubB64, text){
       return td.decode(pt);
     }).catch(function(){ return '🔒 Не удалось расшифровать сообщение'; });
   }).catch(function(){ return '🔒 Не удалось расшифровать сообщение'; });
+}
+
+/* ---------- trusted_peer_keys (TOFU) ---------- */
+var dmPeerKeyWarning = '';
+function trustedKeyStoreName(peerId){ return 'altsvyaz_trusted_pub_' + (peerId || 'default'); }
+function checkPeerKeyTrust(peerId, pub){
+  if (!peerId || !pub) return false;
+  var stored = store.get(trustedKeyStoreName(peerId)) || '';
+  if (!stored) { store.set(trustedKeyStoreName(peerId), pub); return false; }
+  return stored !== pub;
 }
 
 /* ---------- screens ---------- */
@@ -588,6 +634,64 @@ function doAuth(){
     enterApp();
   });
 }
+/* ---------- Подключение по коду с телефона (6-значный код) ---------- */
+var linkPollTimer = null;
+function stopLinkPoll(){ if (linkPollTimer) { clearInterval(linkPollTimer); linkPollTimer = null; } }
+function linkDevice(){
+  var err = $('#linkErr');
+  var status = $('#linkStatus');
+  err.textContent = '';
+  var code = ($('#linkCodeInput').value || '').replace(/\D/g, '').slice(0, 6);
+  $('#linkCodeInput').value = code;
+  if (!/^\d{6}$/.test(code)) { err.textContent = 'Введите 6-значный код с телефона'; return; }
+  var btn = $('#linkConnectBtn');
+  btn.disabled = true;
+  status.textContent = 'Ожидаем подтверждение на телефоне…';
+  stopLinkPoll();
+  var tries = 0;
+  function poll(){
+    tries++;
+    api('GET', '/api/devices/link_poll?code=' + encodeURIComponent(code)).then(function(r){
+      var d = r.data || {};
+      if (d.ok && d.status === 'confirmed' && d.session_token) {
+        stopLinkPoll();
+        btn.disabled = false;
+        userKey = d.user_key || userKey;
+        sessionToken = d.session_token;
+        username = d.username || '';
+        displayName = d.display_name || username;
+        store.set('altsvyaz_user_key', userKey);
+        store.set('altsvyaz_session_token', sessionToken);
+        store.set('altsvyaz_username', username);
+        store.set('altsvyaz_display_name', displayName);
+        store.set('altsvyaz_age_ok', '1');
+        $('#linkBox').classList.add('hidden');
+        status.textContent = '';
+        enterApp();
+        return;
+      }
+      if (d.status === 'pending' || (d.ok && !d.status)) {
+        if (tries > 90) {   // ~3 минуты ожидания
+          stopLinkPoll();
+          btn.disabled = false;
+          status.textContent = 'Время ожидания истекло. Получите новый код на телефоне.';
+        }
+        return;
+      }
+      stopLinkPoll();
+      btn.disabled = false;
+      if (d.status === 'expired') err.textContent = 'Код истёк. Получите новый код на телефоне.';
+      else if (d.status === 'consumed') err.textContent = 'Этот код уже использован.';
+      else if (d.status === 'not_found') err.textContent = 'Код не найден. Проверьте цифры.';
+      else if (d.status === 'rate_limited') err.textContent = 'Слишком много попыток. Подождите минуту.';
+      else err.textContent = d.error || 'Не удалось подключиться';
+      status.textContent = '';
+    });
+  }
+  poll();
+  linkPollTimer = setInterval(poll, 2000);
+}
+
 function logout(){
   if (!confirm('Выйти из аккаунта?')) return;
   sessionToken = ''; username = ''; displayName = '';
@@ -610,24 +714,18 @@ function switchTab(tab){
   stopTimers();
   $('#viewDm').classList.add('hidden');
   $('#viewChats').classList.add('hidden');
-  $('#viewRoom').classList.add('hidden');
   $('#viewNews').classList.add('hidden');
   var tabs = document.querySelectorAll('.tab');
   for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === tab);
   if (tab === 'chats') {
     $('#viewChats').classList.remove('hidden');
     loadPeople();
-  } else if (tab === 'room') {
-    $('#viewRoom').classList.remove('hidden');
-    loadRoom(true);
-    roomTimer = setInterval(function(){ loadRoom(false); }, 6000);
   } else if (tab === 'news') {
     $('#viewNews').classList.remove('hidden');
     loadNews();
   }
 }
 function stopTimers(){
-  if (roomTimer) { clearInterval(roomTimer); roomTimer = null; }
   if (dmTimer) { clearInterval(dmTimer); dmTimer = null; }
 }
 
@@ -714,7 +812,6 @@ function openDm(peer){
   dmPeer = peer || {};
   dmCode = dmPeer.code || dmPeer.user_key || '';
   $('#viewChats').classList.add('hidden');
-  $('#viewRoom').classList.add('hidden');
   $('#viewNews').classList.add('hidden');
   $('#viewDm').classList.remove('hidden');
   var tabs = document.querySelectorAll('.tab');
@@ -761,18 +858,42 @@ function loadDm(first){
       if (r.data.peer.public_key) dmPeer.public_key = r.data.peer.public_key;
       if (r.data.peer.username) dmPeer.username = r.data.peer.username;
       renderDmHeader(r.data.peer.is_online ? 'в сети' : (r.data.peer.online_label || ''));
+      // TOFU: предупреждение о смене ключа собеседника
+      var isSelfChat = dmPeer.is_self || dmPeer.user_key === userKey;
+      var peerId = dmPeer.user_key || dmPeer.code || '';
+      if (!isSelfChat && r.data.peer.public_key && peerId) {
+        if (checkPeerKeyTrust(peerId, r.data.peer.public_key)) {
+          dmPeerKeyWarning = r.data.peer.public_key;
+        } else if (dmPeer.public_key === r.data.peer.public_key) {
+          dmPeerKeyWarning = '';
+        }
+      }
     }
     var peerPub = dmPeer.public_key || ((dmPeer.is_self || dmPeer.user_key === userKey) ? e2eePub : '');
     var msgs = r.data.messages || [];
     return Promise.all(msgs.map(function(m){
       var raw = decodeHtml(m.text || '');
-      var decPromise = (raw.indexOf(AGE_PREFIX) === 0)
+      var decPromise = isE2eeText(raw)
         ? e2eeDecrypt(peerPub, raw)
         : Promise.resolve(raw);
       return decPromise.then(function(plain){ return { m: m, plain: plain }; });
     })).then(function(list){
       if (first) box.innerHTML = '';
       box.innerHTML = '';
+      if (dmPeerKeyWarning) {
+        var warn = el('div');
+        warn.style.cssText = 'background:#FEF2F2;border:1px solid #FCA5A5;color:#991B1B;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px;';
+        warn.appendChild(el('div', null, '⚠️ Ключ шифрования собеседника изменился'));
+        var wbtn = el('button', 'btn', 'Принять новый ключ');
+        wbtn.style.cssText = 'margin-top:8px;font-size:12px;padding:6px 10px;';
+        wbtn.addEventListener('click', function(){
+          store.set(trustedKeyStoreName(dmPeer.user_key || dmPeer.code || ''), dmPeerKeyWarning);
+          dmPeerKeyWarning = '';
+          loadDm(false);
+        });
+        warn.appendChild(wbtn);
+        box.appendChild(warn);
+      }
       if (!list.length) {
         var em = el('div', 'empty');
         em.appendChild(el('div', 'big', '🔐'));
@@ -825,64 +946,6 @@ function sendDm(){
   }).catch(function(e){
     btn.disabled = false;
     toast((e && e.message) || 'Ошибка отправки');
-  });
-}
-
-/* ---------- Общий чат ---------- */
-function roomApiGet(){
-  return api('GET', '/api/room/messages').then(function(r){
-    if (r.status === 404 || r.status === 405) return api('GET', '/api/chat_public');
-    return r;
-  });
-}
-function roomApiPost(text){
-  return api('POST', '/api/room/messages', { text: text }).then(function(r){
-    if (r.status === 404 || r.status === 405) return api('POST', '/api/chat_public', { text: text });
-    return r;
-  });
-}
-function loadRoom(showLoading){
-  var box = $('#roomMessages');
-  if (showLoading && !box.children.length) box.appendChild(el('div', 'empty', 'Загрузка…'));
-  return roomApiGet().then(function(r){
-    if (!r.data || !r.data.ok) {
-      if (showLoading || !box.children.length) {
-        box.innerHTML = '';
-        var e = el('div', 'empty'); e.appendChild(el('div', 'big', '⚠️'));
-        e.appendChild(el('div', null, (r.data && r.data.error) || 'Не удалось загрузить общий чат'));
-        box.appendChild(e);
-      }
-      return;
-    }
-    var msgs = r.data.messages || [];
-    box.innerHTML = '';
-    if (!msgs.length) {
-      box.appendChild(el('div', 'empty', 'Пока никто не написал. Будьте первым!'));
-      return;
-    }
-    var wasBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
-    msgs.forEach(function(m){
-      var b = el('div', 'bubble ' + (m.mine ? 'mine' : 'other'));
-      if (!m.mine) b.appendChild(el('span', 'nick', decodeHtml(m.nick || 'Пользователь')));
-      b.appendChild(document.createTextNode(decodeHtml(m.text || '')));
-      b.appendChild(el('span', 'meta', timeFromIso(m.created)));
-      box.appendChild(b);
-    });
-    if (showLoading || wasBottom) box.scrollTop = box.scrollHeight;
-  });
-}
-function sendRoom(){
-  var input = $('#roomInput');
-  var text = (input.value || '').trim();
-  if (!text) return;
-  var btn = $('#roomSendBtn');
-  btn.disabled = true;
-  roomApiPost(text).then(function(r){
-    btn.disabled = false;
-    if (!r.data || !r.data.ok) { toast((r.data && r.data.error) || 'Ошибка отправки'); return; }
-    input.value = '';
-    autoGrow(input);
-    loadRoom(false).then(function(){ var b = $('#roomMessages'); b.scrollTop = b.scrollHeight; });
   });
 }
 
@@ -992,6 +1055,16 @@ function wire(){
   $('#authBtn').addEventListener('click', doAuth);
   $('#authPass').addEventListener('keydown', function(e){ if (e.key === 'Enter') doAuth(); });
   $('#authUser').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('#authName').focus(); });
+  // Подключение по коду с телефона
+  $('#linkBtn').addEventListener('click', function(){
+    $('#linkBox').classList.toggle('hidden');
+    $('#linkErr').textContent = '';
+  });
+  $('#linkConnectBtn').addEventListener('click', linkDevice);
+  $('#linkCodeInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') linkDevice(); });
+  $('#linkCodeInput').addEventListener('input', function(e){
+    e.target.value = (e.target.value || '').replace(/\D/g, '').slice(0, 6);
+  });
 
   // Шапка
   $('#themeBtn').addEventListener('click', toggleTheme);
@@ -1007,7 +1080,6 @@ function wire(){
 
   // Обновления
   $('#refreshChatsBtn').addEventListener('click', loadPeople);
-  $('#refreshRoomBtn').addEventListener('click', function(){ loadRoom(true); });
   $('#refreshNewsBtn').addEventListener('click', loadNews);
 
   // Диалог
@@ -1021,14 +1093,6 @@ function wire(){
   dmInput.addEventListener('input', function(){ autoGrow(dmInput); });
   dmInput.addEventListener('keydown', function(e){
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendDm(); }
-  });
-
-  // Общий чат
-  $('#roomSendBtn').addEventListener('click', sendRoom);
-  var roomInput = $('#roomInput');
-  roomInput.addEventListener('input', function(){ autoGrow(roomInput); });
-  roomInput.addEventListener('keydown', function(e){
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendRoom(); }
   });
 
   // Следим за системной темой
