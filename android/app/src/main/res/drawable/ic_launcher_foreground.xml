@@ -1,0 +1,41 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Передний слой: объёмный белый пузырь диалога с динамической волной-импульсом
+     связи в безопасной зоне (по центру, ~44% диаметра). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Лёгкая тень под пузырём -->
+    <path
+        android:fillColor="#2600185A"
+        android:pathData="M36,30 H70 A14,14 0 0 1 84,44 V58 A14,14 0 0 1 70,72 H49 L36,86 L40,72 H36 A14,14 0 0 1 22,58 V44 A14,14 0 0 1 36,30 Z" />
+    <!-- Объёмный белый пузырь диалога -->
+    <path
+        android:pathData="M36,27 H70 A14,14 0 0 1 84,41 V55 A14,14 0 0 1 70,69 H50 L34,83 L38,69 H36 A14,14 0 0 1 22,55 V41 A14,14 0 0 1 36,27 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="27"
+                android:endX="54"
+                android:endY="70">
+                <item android:offset="0.0" android:color="#FFFFFFFF"/>
+                <item android:offset="1.0" android:color="#FFE2F1FF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Динамическая волна-импульс связи -->
+    <path
+        android:pathData="M35,48 C38,48 39,40 44,40 C49,40 48,56 54,56 C60,56 60,40 66,40 C70,40 71,46 74,48"
+        android:strokeColor="#0B84FF"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Точка-импульс -->
+    <path
+        android:fillColor="#0099FF"
+        android:pathData="M74,48 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+</vector>

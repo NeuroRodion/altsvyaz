@@ -1,0 +1,2043 @@
+package ru.neurorodion.altsvyaz.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
+import ru.neurorodion.altsvyaz.BuildConfig
+import ru.neurorodion.altsvyaz.DeviceUtils
+import ru.neurorodion.altsvyaz.data.Account
+import ru.neurorodion.altsvyaz.data.NetworkRepository
+import ru.neurorodion.altsvyaz.data.Session
+import ru.neurorodion.altsvyaz.net.Json
+import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.centerCrop
+import ru.neurorodion.altsvyaz.ui.components.compressJpeg
+import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
+import ru.neurorodion.altsvyaz.ui.components.scaleTo256
+import ru.neurorodion.altsvyaz.ui.theme.AllAltPalettes
+import ru.neurorodion.altsvyaz.ui.theme.AltType
+import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.Error
+import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
+import ru.neurorodion.altsvyaz.ui.theme.Hairline
+import ru.neurorodion.altsvyaz.ui.theme.InkMain
+import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
+import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
+import ru.neurorodion.altsvyaz.ui.theme.Paper
+import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
+import ru.neurorodion.altsvyaz.ui.theme.SearchBg
+import ru.neurorodion.altsvyaz.ui.theme.paletteFor
+import java.io.File
+import java.util.UUID
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    session: Session,
+    repository: NetworkRepository,
+    onLogout: () -> Unit,
+    onOpenMyProfile: () -> Unit = {},
+    onOpenEditProfile: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
+    onOpenChat: (code: String, title: String) -> Unit = { _, _ -> },
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val palette = paletteFor(AltThemeState.mode)
+    val screenHaptic = LocalHapticFeedback.current
+
+    fun avatarFile(): File {
+        val path = session.avatarPath.ifEmpty { "avatar_${session.username.ifEmpty { "default" }}.jpg" }
+        return File(context.filesDir, path)
+    }
+
+    fun loadLocalAvatar(): android.graphics.Bitmap? = try {
+        val f = avatarFile()
+        if (f.exists() && f.length() > 0) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+    } catch (_: Exception) { null }
+
+    var displayName by remember { mutableStateOf(session.displayName) }
+    var username by remember { mutableStateOf(session.username) }
+    // Сразу показываем локальное фото, чтобы аватарка не мигала при открытии экрана.
+    var avatarBitmap by remember { mutableStateOf(loadLocalAvatar()) }
+    var avatarVersion by remember { mutableStateOf(0L) }
+    var avatarBusy by remember { mutableStateOf(false) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+
+    var qrOpen by remember { mutableStateOf(false) }
+    var accountsOpen by remember { mutableStateOf(false) }
+    var accountsTick by remember { mutableIntStateOf(0) }
+    var addAccountOpen by remember { mutableStateOf(false) }
+    var favoritesOpen by remember { mutableStateOf(false) }
+    var notifOpen by remember { mutableStateOf(false) }
+    var appearanceOpen by remember { mutableStateOf(false) }
+    var dataOpen by remember { mutableStateOf(false) }
+    var policyOpen by remember { mutableStateOf(false) }
+    var logoutConfirm by remember { mutableStateOf(false) }
+    var dmPrivacyOpen by remember { mutableStateOf(false) }
+    var dmPrivacy by remember { mutableStateOf(session.dmPrivacy) }
+    var notifyNewLogins by remember { mutableStateOf(session.notifyNewLogins) }
+    var devicesOpen by remember { mutableStateOf(false) }
+    var devices by remember { mutableStateOf<List<ru.neurorodion.altsvyaz.data.DeviceInfo>>(emptyList()) }
+    var devicesBusy by remember { mutableStateOf(false) }
+    var devicesMsg by remember { mutableStateOf("") }
+    // Подключение нового устройства по 6-значному коду
+    var linkOpen by remember { mutableStateOf(false) }
+    var linkCode by remember { mutableStateOf("") }
+    var linkExpiresAt by remember { mutableStateOf(0L) }
+    var linkBusy by remember { mutableStateOf(false) }
+    var linkMsg by remember { mutableStateOf("") }
+    var linkConfirmed by remember { mutableStateOf(false) }
+    var flagSecure by remember { mutableStateOf(session.flagSecure) }
+    var antiScamEnabled by remember { mutableStateOf(session.antiScamEnabled) }
+    var recoveryCopied by remember { mutableStateOf(false) }
+    var pinEnabled by remember { mutableStateOf(session.pinEnabled) }
+    var biometricEnabled by remember { mutableStateOf(session.biometricEnabled) }
+    var pinDialogOpen by remember { mutableStateOf(false) }
+    var pinDialogForBiometric by remember { mutableStateOf(false) }
+    val biometricAvailable = remember { ru.neurorodion.altsvyaz.ui.components.isBiometricAvailable(context) }
+
+    LaunchedEffect(refreshNonce) {
+        displayName = session.displayName
+        username = session.username
+        // Подтягиваем актуальный профиль/аватар с сервера (GET /api/me).
+        // Пустой avatar_url с сервера не затирает локальное фото — оно доотправляется.
+        try { repository.syncMe() } catch (_: Exception) { }
+        displayName = session.displayName
+        username = session.username
+        try {
+            val f = avatarFile()
+            if (f.exists() && f.length() > 0) {
+                avatarBitmap = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
+                avatarVersion = f.lastModified()
+            } else if (avatarBitmap == null) {
+                avatarBitmap = null
+            }
+        } catch (_: Exception) { }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            avatarBusy = true
+            try {
+                val bmp = loadImageFromUri(context, uri) ?: return@launch
+                val cropped = centerCrop(bmp)
+                val scaled = scaleTo256(cropped)
+                if (cropped !== bmp) cropped.recycle()
+                val jpeg = compressJpeg(scaled, 85)
+                val path = "avatar_${session.username.ifEmpty { "default" }}.jpg"
+                File(context.filesDir, path).writeBytes(jpeg)
+                session.avatarPath = path
+                session.updateAccountAvatar(session.username, path)
+                avatarBitmap = scaled
+                avatarVersion = System.currentTimeMillis()
+                val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+                session.avatarB64 = b64
+                repository.uploadAvatar(b64)
+            } catch (_: Exception) { } finally {
+                avatarBusy = false
+            }
+        }
+    }
+
+    fun copyInvite() {
+        val link = "https://neurorodion.github.io/altsvyaz/?ref=" + username
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("invite", link))
+    }
+
+    fun applyFlagSecure() {
+        ru.neurorodion.altsvyaz.applyScreenProtection(context, flagSecure)
+    }
+
+    val isCreator = remember(username, displayName) { DeviceUtils.isCreator(username, displayName) }
+
+    Scaffold(
+        containerColor = Background,
+        topBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Background)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            ) {
+                Text("Настройки", style = AltType.ScreenTitle, color = InkMain)
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = 28.dp),
+        ) {
+            // ---------- Карточка профиля ----------
+            item {
+                SectionCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clickable { onOpenMyProfile() },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            AvatarCircle(
+                                seed = displayName.ifEmpty { username },
+                                size = 64,
+                                bitmap = avatarBitmap,
+                                modifier = Modifier.size(64.dp),
+                            )
+                            if (avatarBusy) {
+                                Box(
+                                    modifier = Modifier.size(64.dp).background(Color.Black.copy(0.35f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    displayName.ifEmpty { username },
+                                    style = AltType.SectionTitle,
+                                    color = InkMain,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (isCreator) {
+                                    Icon(
+                                        Icons.Rounded.Verified,
+                                        contentDescription = "Создатель",
+                                        tint = RoyalBlue,
+                                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text("@$username", style = AltType.Caption, color = RoyalBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(2.dp))
+                            Text("ID: ${session.userKey.take(8).uppercase()}", style = AltType.Meta, color = InkTertiary)
+                            Spacer(Modifier.height(6.dp))
+                            // Бейдж защиты в верхней карточке профиля: «🛡️ Защита включена»
+                            Surface(
+                                color = Color(0xFFECFDF5),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onOpenPrivacy() },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(Color(0xFF22C55E), CircleShape),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "🛡️ Защита включена",
+                                        style = AltType.Meta.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFF14532D),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        HeaderRoundButton(icon = Icons.Rounded.QrCode2, contentDescription = "QR-код профиля") { qrOpen = true }
+                        Spacer(Modifier.width(8.dp))
+                        HeaderRoundButton(icon = Icons.Rounded.Edit, contentDescription = "Редактировать профиль") { onOpenEditProfile() }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            color = RoyalBlue.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.clickable {
+                                try {
+                                    screenHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                } catch (_: Exception) { }
+                                accountsOpen = true
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AccountCircle,
+                                    contentDescription = null,
+                                    tint = RoyalBlue,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Аккаунты",
+                                    style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = RoyalBlue,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Аккаунт ----------
+            item {
+                SettingsSectionLabel("Аккаунт")
+                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.AccountCircle,
+                        title = "Мой профиль",
+                        onClick = onOpenMyProfile,
+                    )
+                    // Резервный код восстановления пароля ALT-XXXX-XXXX
+                    SettingsDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Key)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Код восстановления",
+                                style = AltType.Body,
+                                color = InkMain,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                session.recoveryCode.ifEmpty { "Появится после входа в аккаунт" },
+                                style = AltType.Caption,
+                                color = if (session.recoveryCode.isNotEmpty()) RoyalBlue else InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        if (session.recoveryCode.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .background(RoyalBlue.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        try {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText("Код восстановления", session.recoveryCode))
+                                            recoveryCopied = true
+                                        } catch (_: Exception) { }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    if (recoveryCopied) "Скопировано" else "Скопировать",
+                                    style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = RoyalBlue,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Основное ----------
+            item {
+                SettingsSectionLabel("Основное")
+                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Favorite,
+                        title = "Избранное",
+                        subtitle = "Заметки и файлы",
+                        onClick = { onOpenChat(session.userKey, "Избранное") },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.VolumeUp,
+                        title = "Уведомления и звуки",
+                        onClick = { notifOpen = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Оформление",
+                        subtitle = if (AltThemeState.dark) "Тёмная" else "Светлая",
+                        onClick = { appearanceOpen = true },
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Folder,
+                        title = "Данные и память",
+                        onClick = { dataOpen = true },
+                    )
+                }
+            }
+
+            // ---------- Конфиденциальность и безопасность ----------
+            item {
+                SettingsSectionLabel("Конфиденциальность и безопасность")
+                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Shield,
+                        title = "Конфиденциальность",
+                        onClick = onOpenPrivacy,
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Lock,
+                        title = "Кто может писать мне",
+                        subtitle = when (dmPrivacy) {
+                            "contacts" -> "Только собеседники"
+                            "nobody" -> "Никто"
+                            else -> "Все"
+                        },
+                        subtitleAccent = true,
+                        onClick = { dmPrivacyOpen = true },
+                    )
+                    SettingsDivider()
+                    // Усиленный щит от мошенников и фишинга (включается пользователем)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Shield)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Усиленный щит от мошенников и фишинга",
+                                style = AltType.Body,
+                                color = InkMain,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "Проверка входящих ссылок и попыток выманить коды и деньги",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = antiScamEnabled,
+                            onCheckedChange = { checked ->
+                                antiScamEnabled = checked
+                                session.antiScamEnabled = checked
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = RoyalBlue,
+                            ),
+                        )
+                    }
+                    SettingsDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Verified)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Уведомлять о новых входах",
+                                style = AltType.Body,
+                                color = InkMain,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "Push и баннер при входе с нового устройства",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = notifyNewLogins,
+                            onCheckedChange = { checked ->
+                                notifyNewLogins = checked
+                                scope.launch {
+                                    try { repository.updatePrivacy(notifyNewLogins = checked) } catch (_: Exception) { }
+                                }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = palette.accent,
+                            ),
+                        )
+                    }
+                    SettingsDivider()
+                    // Запрет скриншотов в чатах (FLAG_SECURE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Lock)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Запрет скриншотов и записи экрана",
+                                style = AltType.Body,
+                                color = InkMain,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "FLAG_SECURE: блокирует снимки экрана, запись и скрывает превью в недавних",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = flagSecure,
+                            onCheckedChange = { checked ->
+                                flagSecure = checked
+                                session.flagSecure = checked
+                                applyFlagSecure()
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = palette.accent,
+                            ),
+                        )
+                    }
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Devices,
+                        title = "Устройства",
+                        onClick = {
+                            devicesOpen = true
+                            devicesMsg = ""
+                            devicesBusy = true
+                            scope.launch {
+                                try {
+                                    devices = repository.devices()
+                                } catch (_: Exception) {
+                                    devices = emptyList()
+                                    devicesMsg = "Не удалось загрузить устройства"
+                                }
+                                devicesBusy = false
+                            }
+                        },
+                    )
+                    SettingsDivider()
+                    // Код-пароль на вход (4 цифры)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Код-пароль на вход (4 цифры)",
+                                style = AltType.Body.copy(fontWeight = FontWeight.Medium),
+                                color = InkMain,
+                            )
+                            Text(
+                                if (pinEnabled) "При запуске приложение запросит ПИН-код перед открытием чатов"
+                                else "Защитите вход в приложение кодом из 4 цифр",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = pinEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) {
+                                    pinDialogForBiometric = false
+                                    pinDialogOpen = true
+                                } else {
+                                    session.clearPin()
+                                    pinEnabled = false
+                                    biometricEnabled = false
+                                }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = palette.accent,
+                            ),
+                        )
+                    }
+                    if (biometricAvailable) {
+                        SettingsDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Биометрия на вход",
+                                    style = AltType.Body.copy(fontWeight = FontWeight.Medium),
+                                    color = InkMain,
+                                )
+                                Text(
+                                    "Отпечаток пальца или лицо вместо ввода ПИН-кода",
+                                    style = AltType.Caption,
+                                    color = InkSecondary,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = biometricEnabled && pinEnabled,
+                                enabled = pinEnabled,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        biometricEnabled = true
+                                        session.biometricEnabled = true
+                                    } else {
+                                        biometricEnabled = false
+                                        session.biometricEnabled = false
+                                    }
+                                },
+                                colors = androidx.compose.material3.SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = palette.accent,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---------- Помощь ----------
+            item {
+                SettingsSectionLabel("Помощь")
+                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.SupportAgent,
+                        title = "Помощь и поддержка",
+                        onClick = onOpenSupport,
+                    )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Info,
+                        title = "Политика конфиденциальности",
+                        onClick = { policyOpen = true },
+                    )
+                }
+            }
+
+            // ---------- Выход ----------
+            item {
+                Spacer(Modifier.height(20.dp))
+                SectionCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clickable { logoutConfirm = true },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Rounded.Logout, contentDescription = null, tint = Error, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Выйти из аккаунта", style = AltType.Body.copy(fontWeight = FontWeight.Medium), color = Error)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "АльтСвязь · версия ${BuildConfig.VERSION_NAME}",
+                    style = AltType.Meta,
+                    color = InkTertiary,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    // ===== Диалоги =====
+
+    // QR / ссылка-приглашение
+    if (qrOpen) {
+        Dialog(onDismissRequest = { qrOpen = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Paper) {
+                Column(modifier = Modifier.padding(22.dp).fillMaxWidth()) {
+                    Text("QR-код профиля", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Paper, RoundedCornerShape(18.dp)).border(1.dp, Hairline, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.QrCode2, contentDescription = "QR-код", tint = palette.accent, modifier = Modifier.size(140.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "https://neurorodion.github.io/altsvyaz/?ref=$username",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { copyInvite(); qrOpen = false },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.25f),
+                        ) {
+                            Text(
+                                "Скопировать",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { qrOpen = false }, modifier = Modifier.weight(0.75f)) {
+                            Text(
+                                "Закрыть",
+                                color = InkSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Список аккаунтов — плавная нижняя шторка (безлимитное количество профилей)
+    if (accountsOpen) {
+        val haptic = LocalHapticFeedback.current
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val list = remember(accountsOpen, accountsTick, session.activeAccountIndex(), session.username) {
+            session.accounts()
+        }
+        val active = session.activeAccountIndex().coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        ModalBottomSheet(
+            onDismissRequest = { accountsOpen = false },
+            sheetState = sheetState,
+            containerColor = Paper,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 20.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Аккаунты (${list.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = InkMain,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { accountsOpen = false }) {
+                        Text("Готово", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    itemsIndexed(list, key = { _, acc -> acc.username.ifEmpty { acc.userId } + "_" + acc.token.hashCode() }) { index, acc ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (index != active) {
+                                        session.switchAccount(index)
+                                        refreshNonce++
+                                    }
+                                    accountsOpen = false
+                                }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AvatarCircle(
+                                seed = acc.displayName.ifEmpty { acc.username },
+                                size = 42,
+                                modifier = Modifier,
+                            )
+                            Spacer(Modifier.size(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        acc.displayName.ifEmpty { acc.username },
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InkMain,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (acc.isVerified) {
+                                        Spacer(Modifier.size(4.dp))
+                                        Icon(
+                                            Icons.Rounded.Verified,
+                                            contentDescription = "Подтверждён",
+                                            tint = Color(0xFF1D9BF0),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "@${acc.username}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (index == active) {
+                                        Spacer(Modifier.size(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .background(palette.accent.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                                        ) {
+                                            Text(
+                                                "Активный",
+                                                style = AltType.Meta,
+                                                color = palette.accent,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (index == active) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Активен",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.size(4.dp))
+                            }
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = "Удалить профиль",
+                                tint = InkTertiary,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val wasActive = index == active
+                                        session.removeSavedAccount(acc.username, acc.userId)
+                                        accountsTick++
+                                        if (wasActive) {
+                                            val remaining = session.accounts()
+                                            if (remaining.isNotEmpty()) {
+                                                val newIdx = index.coerceIn(0, remaining.size - 1)
+                                                session.switchAccount(newIdx)
+                                                refreshNonce++
+                                            } else {
+                                                accountsOpen = false
+                                                onLogout()
+                                            }
+                                        }
+                                    }
+                                    .padding(5.dp),
+                            )
+                        }
+                        HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        addAccountOpen = true
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("+ Добавить аккаунт", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    // Добавить аккаунт (поверх шторки; после входа — мгновенное переключение)
+    if (addAccountOpen) {
+        AddAccountDialog(
+            session = session,
+            repository = repository,
+            palette = palette,
+            onDismiss = { addAccountOpen = false },
+            onAdded = {
+                addAccountOpen = false
+                accountsOpen = false
+                accountsTick++
+                refreshNonce++
+            },
+        )
+    }
+
+    // «Кто может писать мне» — красивый выбор из 3 вариантов
+    if (dmPrivacyOpen) {
+        Dialog(onDismissRequest = { dmPrivacyOpen = false }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("Кто может писать мне", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Выберите, кто сможет отправлять вам личные сообщения", style = AltType.Caption, color = InkSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    val options = listOf(
+                        Triple("all", "Все", "Любой пользователь АльтСвязь"),
+                        Triple("contacts", "Только собеседники", "Кто уже писал вам или кому писали вы"),
+                        Triple("nobody", "Никто", "Личные сообщения отключены"),
+                    )
+                    options.forEach { (value, title, desc) ->
+                        val selected = dmPrivacy == value
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .background(
+                                    if (selected) palette.accent.copy(alpha = 0.10f) else SearchBg,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) palette.accent else Color.Transparent,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable {
+                                    dmPrivacy = value
+                                    session.dmPrivacy = value
+                                    dmPrivacyOpen = false
+                                    scope.launch {
+                                        try { repository.updatePrivacy(dmPrivacy = value) } catch (_: Exception) { }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, style = AltType.Body.copy(fontWeight = FontWeight.SemiBold), color = InkMain)
+                                Text(desc, style = AltType.Caption, color = InkSecondary)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { dmPrivacyOpen = false }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Закрыть", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Устройства и активные сеансы
+    if (devicesOpen) {
+        Dialog(onDismissRequest = { devicesOpen = false }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Устройства и активные сеансы",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InkMain,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButtonSmall({ devicesOpen = false })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (devicesBusy) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                        }
+                    } else if (devices.isEmpty()) {
+                        Text(
+                            devicesMsg.ifEmpty { "Активных сеансов не найдено" },
+                            style = AltType.Caption,
+                            color = InkSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            devices.forEach { d ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SectionIcon(Icons.Rounded.Devices)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            d.device.ifEmpty { "Устройство" } + if (d.isCurrent) " · это устройство" else "",
+                                            style = AltType.Body.copy(fontWeight = FontWeight.Medium),
+                                            color = InkMain,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            listOf(d.os, d.city, d.onlineLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                                            style = AltType.Caption,
+                                            color = InkSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (d.isCurrent) {
+                                        Icon(Icons.Rounded.Check, contentDescription = "Текущее", tint = palette.accent, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                            }
+                        }
+                    }
+                    if (devicesMsg.isNotEmpty() && devices.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(devicesMsg, style = AltType.Caption, color = palette.accent)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    // Подключение нового устройства по 6-значному коду
+                    Button(
+                        onClick = {
+                            linkOpen = true
+                            linkCode = ""
+                            linkExpiresAt = 0L
+                            linkMsg = ""
+                            linkConfirmed = false
+                            linkBusy = true
+                            scope.launch {
+                                try {
+                                    val r = repository.deviceLinkInit()
+                                    if (r != null && r.optBoolean("ok", false)) {
+                                        linkCode = r.optString("code", "")
+                                        linkExpiresAt = System.currentTimeMillis() + 300_000L
+                                        linkMsg = "Введите код на новом устройстве, затем нажмите «Подтвердить подключение»"
+                                    } else {
+                                        linkMsg = "Не удалось получить код. Попробуйте ещё раз."
+                                    }
+                                } catch (_: Exception) {
+                                    linkMsg = "Нет связи с сервером"
+                                }
+                                linkBusy = false
+                            }
+                        },
+                        enabled = !devicesBusy,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                    ) {
+                        Text("➕ Подключить устройство", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            devicesBusy = true
+                            devicesMsg = ""
+                            scope.launch {
+                                try {
+                                    val (resp, ok) = repository.terminateOtherSessions()
+                                    devicesMsg = if (ok) {
+                                        val n = resp?.optInt("terminated", 0) ?: 0
+                                        if (n > 0) "Завершено сеансов: $n" else "Других сеансов нет"
+                                    } else "Не удалось завершить сеансы"
+                                    devices = repository.devices()
+                                } catch (_: Exception) {
+                                    devicesMsg = "Нет связи с сервером"
+                                }
+                                devicesBusy = false
+                            }
+                        },
+                        enabled = !devicesBusy,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                    ) {
+                        Text("Завершить все остальные сеансы", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Подключение нового устройства по 6-значному коду
+    if (linkOpen) {
+        Dialog(onDismissRequest = { linkOpen = false }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Подключить устройство",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InkMain,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButtonSmall({ linkOpen = false })
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Введите 6-значный код на новом устройстве (сайт или другое приложение) в течение 5 минут, затем нажмите «Подтвердить подключение».",
+                        style = AltType.Caption,
+                        color = InkSecondary,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (linkBusy) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                        }
+                    } else {
+                        if (linkCode.isNotBlank()) {
+                            Surface(color = SearchBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    linkCode.chunked(3).joinToString(" "),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = InkMain,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Код действует 5 минут и одноразовый.", style = AltType.Caption, color = InkTertiary)
+                            Spacer(Modifier.height(10.dp))
+                            if (linkConfirmed) {
+                                Text(
+                                    "Устройство подключено ✓",
+                                    style = AltType.Body,
+                                    color = Color(0xFF16A34A),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            } else {
+                                Button(
+                                    onClick = {
+                                        linkBusy = true
+                                        linkMsg = ""
+                                        scope.launch {
+                                            try {
+                                                val (_, ok) = repository.deviceLinkConfirm(linkCode)
+                                                linkConfirmed = ok
+                                                if (ok) {
+                                                    linkMsg = "Устройство подключено ✓"
+                                                    try { devices = repository.devices() } catch (_: Exception) { }
+                                                } else {
+                                                    linkMsg = "Не удалось подтвердить. Возможно, код истёк."
+                                                }
+                                            } catch (_: Exception) {
+                                                linkMsg = "Нет связи с сервером"
+                                            }
+                                            linkBusy = false
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                ) {
+                                    Text("✓ Подтвердить подключение", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (linkMsg.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(linkMsg, style = AltType.Caption, color = palette.accent)
+                        }
+                        if (linkConfirmed) {
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = { linkOpen = false },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                            ) {
+                                Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Избранное (личные заметки)
+    if (favoritesOpen) {
+        Dialog(onDismissRequest = { favoritesOpen = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Избранное", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                    Text("Личные заметки", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Spacer(Modifier.height(12.dp))
+                    var notes by remember { mutableStateOf(session.favorites) }
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        placeholder = { Text("Например: номер телефона, важные мысли…", color = InkTertiary) },
+                        modifier = Modifier.fillMaxWidth().height(140.dp),
+                        maxLines = 8,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { favoritesOpen = false }, modifier = Modifier.weight(0.85f)) {
+                            Text(
+                                "Отмена",
+                                color = InkSecondary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Button(
+                            onClick = { session.favorites = notes; refreshNonce++; favoritesOpen = false },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1.15f),
+                        ) {
+                            Text(
+                                "Сохранить",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Уведомления и звуки
+    if (notifOpen) {
+        var notificationsOn by remember { mutableStateOf(session.notificationsOn) }
+        var soundsOn by remember { mutableStateOf(session.soundsOn) }
+        Dialog(onDismissRequest = { notifOpen = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Уведомления и звуки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow(
+                        label = "Уведомления",
+                        subtitle = "Показывать бейдж и звук входящих",
+                        checked = notificationsOn,
+                        onCheckedChange = { notificationsOn = it; session.notificationsOn = it },
+                    )
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    ToggleRow(
+                        label = "Звуки сообщений",
+                        subtitle = "Анимация и звук при входящих",
+                        checked = soundsOn,
+                        onCheckedChange = { soundsOn = it; session.soundsOn = it },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { notifOpen = false },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+    }
+
+    // Оформление
+    if (appearanceOpen) {
+        AppearanceDialog(
+            session = session,
+            palette = palette,
+            onDismiss = { appearanceOpen = false },
+        )
+    }
+
+    // Данные и память
+    if (dataOpen) {
+        DataStorageDialog(
+            context = context,
+            palette = palette,
+            onDismiss = { dataOpen = false },
+        )
+    }
+
+    // Политика конфиденциальности
+    if (policyOpen) {
+        Dialog(onDismissRequest = { policyOpen = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Column(modifier = Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
+                    Text("Политика конфиденциальности", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "АльтСвязь — нативный мессенджер. Мы не передаём ваши личные сообщения третьим лицам: все сообщения защищены шифрованием AES-256-GCM и передаются по TLS.\n\nДанные: номер телефона и @username, фото профиля, статус и заряд батареи (по вашему выбору). Данные используются только для работы приложения.\n\nХранение: все локальные данные хранятся на устройстве; сервер хранит только необходимые метаданные для доставки сообщений.\n\nВы можете удалить аккаунт в разделе «Конфиденциальность и безопасность». Это необратимо.\n\nВозрастная категория: 18+",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSecondary,
+                        lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = { policyOpen = false }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Закрыть", color = palette.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Диалог настройки 4-значного ПИН-кода =====
+    if (pinDialogOpen) {
+        PinSetupDialog(
+            title = if (pinDialogForBiometric) "Задайте ПИН-код для биометрии" else "Задайте код-пароль на вход",
+            subtitle = "Код из 4 цифр. Он проверяется при каждом запуске приложения.",
+            onConfirm = { pin ->
+                val ok = session.setPin(pin)
+                if (ok) {
+                    session.biometricEnabled = biometricEnabled && biometricAvailable
+                    if (!biometricAvailable) biometricEnabled = false
+                    pinEnabled = true
+                    pinDialogOpen = false
+                }
+                ok
+            },
+            onDismiss = { pinDialogOpen = false },
+        )
+    }
+
+    // Подтверждение выхода
+    if (logoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { logoutConfirm = false },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Выйти из аккаунта?", color = InkMain) },
+            text = { Text("Вы выйдете из аккаунта на этом устройстве. Данные не удаляются.") },
+            confirmButton = {
+                TextButton(onClick = { logoutConfirm = false; onLogout() }) {
+                    Text("Выйти", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { logoutConfirm = false }) { Text("Отмена", color = InkSecondary) }
+            },
+            containerColor = Paper,
+        )
+    }
+}
+
+// ===== Компоненты =====
+
+@Composable
+private fun HeaderRoundButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(SearchBg)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = InkMain, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text,
+        style = AltType.SectionLabel,
+        color = InkSecondary,
+        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun SectionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .background(RoyalBlue.copy(alpha = 0.10f), RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        color = Paper,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier,
+        tonalElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = Hairline,
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = 60.dp),
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String = "",
+    subtitleAccent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            title,
+            style = AltType.Body,
+            color = InkMain,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (subtitle.isNotEmpty()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                subtitle,
+                style = AltType.Caption,
+                color = if (subtitleAccent) RoyalBlue else InkTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    label: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = InkMain)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = paletteAccent(),
+                uncheckedThumbColor = InkSecondary,
+                uncheckedTrackColor = InkSecondary.copy(0.20f),
+            ),
+        )
+    }
+}
+
+private fun paletteAccent() = paletteFor(AltThemeState.mode).accent
+
+@Composable
+private fun AddAccountDialog(
+    session: Session,
+    repository: NetworkRepository,
+    palette: ru.neurorodion.altsvyaz.ui.theme.AltPalette,
+    onDismiss: () -> Unit,
+    onAdded: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var u by remember { mutableStateOf("") }
+    var d by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var showPass by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Добавить аккаунт", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain, modifier = Modifier.weight(1f))
+                    IconButtonSmall(onDismiss)
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = u,
+                    onValueChange = { u = it.removePrefix("@").trim().lowercase() },
+                    label = { Text("@username") },
+                    placeholder = { Text("например: my_account", color = InkTertiary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = d,
+                    onValueChange = { d = it },
+                    label = { Text("Имя") },
+                    placeholder = { Text("Как хотите, чтобы вас называли", color = InkTertiary) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Пароль") },
+                    placeholder = { Text("минимум 4 символа", color = InkTertiary) },
+                    singleLine = true,
+                    visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButtonSmall(onClick = { showPass = !showPass }, icon = if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = if (showPass) "Скрыть пароль" else "Показать пароль")
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(error, color = Color(0xFFDC2626), style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f)) {
+                        Text("Отмена", color = InkSecondary, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    }
+                    Button(
+                        onClick = {
+                            val normalized = u.trim()
+                            if (normalized.length < 3) {
+                                error = "Имя пользователя должно быть не короче 3 символов"
+                                return@Button
+                            }
+                            if (password.length < 4) {
+                                error = "Пароль минимум 4 символа"
+                                return@Button
+                            }
+                            busy = true
+                            error = ""
+                            scope.launch {
+                                try {
+                                    val (obj, ok) = repository.authQuick(normalized, password, d.trim())
+                                    if (ok && obj != null) {
+                                        val uName = Json.get(obj, "username").ifEmpty { normalized }
+                                        val dn = Json.get(obj, "display_name").ifEmpty { uName }
+                                        val token = Json.get(obj, "session_token")
+                                        val uk = Json.get(obj, "user_key")
+                                        val serverAvatar = Json.get(obj, "avatar_b64")
+                                            .ifEmpty { Json.get(obj, "avatar_url") }
+                                            .ifEmpty { Json.get(obj, "avatar") }
+                                        var avatarPath = ""
+                                        if (serverAvatar.isNotEmpty()) {
+                                            val clean = if (serverAvatar.startsWith("data:") && serverAvatar.contains(","))
+                                                serverAvatar.substringAfter(",").trim() else serverAvatar.trim()
+                                            try {
+                                                avatarPath = session.saveAvatarBytesFor(uName, Base64.decode(clean, Base64.DEFAULT))
+                                            } catch (_: Exception) { avatarPath = "" }
+                                        }
+                                        val acc = Account(
+                                            userId = uk,
+                                            username = uName,
+                                            displayName = dn,
+                                            token = token,
+                                            avatarPath = avatarPath,
+                                            avatarB64 = if (serverAvatar.isNotEmpty())
+                                                serverAvatar.substringAfter(",").trim() else "",
+                                            isVerified = Json.bool(obj, "is_verified") || Json.bool(obj, "verified"),
+                                            isPro = Json.bool(obj, "is_pro"),
+                                            recoveryCode = Json.get(obj, "recovery_code"),
+                                        )
+                                        if (session.addAccount(acc)) {
+                                            busy = false
+                                            onAdded()
+                                        } else {
+                                            busy = false
+                                            error = "Аккаунт с таким @username уже добавлен"
+                                        }
+                                    } else {
+                                        busy = false
+                                        error = Json.get(obj, "error").ifEmpty { "Ошибка входа" }
+                                    }
+                                } catch (e: Exception) {
+                                    busy = false
+                                    error = "Нет связи с сервером"
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        } else {
+                            Text("Добавить", color = Color.White, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconButtonSmall(
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Close,
+    contentDescription: String = "Закрыть",
+) {
+    Box(
+        modifier = Modifier.size(40.dp).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = InkSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun AppearanceDialog(
+    session: Session,
+    palette: ru.neurorodion.altsvyaz.ui.theme.AltPalette,
+    onDismiss: () -> Unit,
+) {
+    var scale by remember { mutableStateOf(session.fontScale) }
+    var dark by remember { mutableStateOf(session.darkTheme) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+            ) {
+                Text("Оформление", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+
+                Spacer(Modifier.height(12.dp))
+                Text("ТЕМА", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            dark = !dark
+                            session.darkTheme = dark
+                            AltThemeState.dark = dark
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (dark) "Тёмная тема" else "Светлая тема",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkMain,
+                        )
+                        Text(
+                            if (dark) "Фон #0B0F17, карточки #151B26" else "Светлый фон и белые карточки",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = dark,
+                        onCheckedChange = {
+                            dark = it
+                            session.darkTheme = it
+                            AltThemeState.dark = it
+                        },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.accent,
+                        ),
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Text("ОСНОВНОЙ ЦВЕТ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AllAltPalettes.forEach { p ->
+                        val selected = AltThemeState.mode == p.key
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(p.gradientStart, p.gradientEnd)))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) InkMain else Hairline,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable {
+                                        AltThemeState.mode = p.key
+                                        session.themeMode = p.key
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = "Выбран",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                p.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) InkMain else InkSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("РАЗМЕР ТЕКСТА", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val options = listOf(0.88f to "Мелкий", 1.0f to "Средний", 1.18f to "Крупный")
+                    options.forEach { (value, label) ->
+                        val selected = scale == value
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .background(
+                                    if (selected) palette.accent else Paper,
+                                    RoundedCornerShape(12.dp),
+                                )
+                                .border(1.dp, if (selected) palette.accent else Hairline, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    scale = value
+                                    session.fontScale = value
+                                    AltThemeState.fontScale = value
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else InkMain,
+                                fontSize = (14 * value).sp,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataStorageDialog(
+    context: Context,
+    palette: ru.neurorodion.altsvyaz.ui.theme.AltPalette,
+    onDismiss: () -> Unit,
+) {
+    var size by remember { mutableStateOf(cacheSize(context)) }
+    var cleaning by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("Данные и память", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Размер кэша приложения: ${formatBytes(size)}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = InkMain,
+                )
+                Text(
+                    "Файлы кэша передержим, если приложение не будет пользоваться хранилищем длительно.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        cleaning = true
+                        clearCache(context)
+                        size = 0L
+                        cleaning = false
+                    },
+                    enabled = !cleaning && size > 0,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (cleaning) "Очищаю…" else "Очистить кэш",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text("Закрыть", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+// ===== Утилиты =====
+
+private fun cacheSize(context: Context): Long = context.cacheDir.totalSize()
+
+private fun clearCache(context: Context) {
+    context.cacheDir.deleteRecursively()
+}
+
+@Composable
+private fun PinSetupDialog(
+    title: String,
+    subtitle: String,
+    onConfirm: (String) -> Boolean,
+    onDismiss: () -> Unit,
+) {
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    var step by remember { mutableStateOf(1) }
+    var error by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Paper,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        ) {
+            Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("🔒", fontSize = 26.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkMain, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    value = if (step == 1) first else second,
+                    onValueChange = {
+                        if (step == 1) first = it else second = it
+                        error = ""
+                    },
+                    placeholder = { Text(if (step == 1) "Введите 4 цифры" else "Повторите 4 цифры", color = InkTertiary) },
+                    singleLine = true,
+                    isError = error.isNotEmpty(),
+                    maxLines = 1,
+                    textStyle = MaterialTheme.typography.headlineMedium,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                )
+                if (error.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = Error, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = {
+                        val current = if (step == 1) first else second
+                        if (current.length != 4 || !current.all { it.isDigit() }) {
+                            error = "Нужны ровно 4 цифры"
+                            return@Button
+                        }
+                        if (step == 1) {
+                            step = 2
+                        } else {
+                            if (first != second) {
+                                error = "Коды не совпадают"
+                                second = ""
+                                step = 1
+                                first = ""
+                                return@Button
+                            }
+                            val ok = onConfirm(first)
+                            if (ok) { /* замкнут вызывающим хозяином */ }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (step == 1) "Продолжить" else "Сохранить", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text("Отмена", color = InkSecondary)
+                }
+            }
+        }
+    }
+}
+
+private fun File.totalSize(): Long = when {
+    isFile -> length()
+    isDirectory -> listFiles()?.sumOf { it.totalSize() } ?: 0L
+    else -> 0L
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes Б"
+    bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
+    else -> "${bytes / (1024.0 * 1024.0)} МБ"
+}

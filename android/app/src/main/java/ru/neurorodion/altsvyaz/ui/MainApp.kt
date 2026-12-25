@@ -1,0 +1,528 @@
+package ru.neurorodion.altsvyaz.ui
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import ru.neurorodion.altsvyaz.data.LoginAlert
+import ru.neurorodion.altsvyaz.ui.components.rememberRepository
+import ru.neurorodion.altsvyaz.ui.components.rememberSession
+import ru.neurorodion.altsvyaz.ui.screens.AgeGateScreen
+import ru.neurorodion.altsvyaz.ui.screens.AiScreen
+import ru.neurorodion.altsvyaz.ui.screens.AuthScreen
+import ru.neurorodion.altsvyaz.ui.screens.ChatProfileScreen
+import ru.neurorodion.altsvyaz.ui.screens.ChatsScreen
+import ru.neurorodion.altsvyaz.ui.screens.DatingScreen
+import ru.neurorodion.altsvyaz.ui.screens.EditProfileScreen
+import ru.neurorodion.altsvyaz.ui.screens.MessageScreen
+import ru.neurorodion.altsvyaz.ui.screens.MyProfileScreen
+import ru.neurorodion.altsvyaz.ui.screens.PrivacySecurityScreen
+import ru.neurorodion.altsvyaz.ui.screens.ProfileData
+import ru.neurorodion.altsvyaz.ui.screens.SettingsScreen
+import ru.neurorodion.altsvyaz.ui.screens.SupportScreen
+import ru.neurorodion.altsvyaz.ui.screens.UnderageBlockedScreen
+import ru.neurorodion.altsvyaz.ui.theme.Hairline
+import ru.neurorodion.altsvyaz.ui.theme.InkMain
+import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
+import ru.neurorodion.altsvyaz.ui.theme.Paper
+import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
+
+/** Показывает push-уведомление Android о входе с нового устройства. */
+private fun pushLoginAlert(context: Context, alert: LoginAlert) {
+    try {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        val channelId = "altsvyaz_login_alerts"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Вход в аккаунт",
+                NotificationManager.IMPORTANCE_HIGH,
+            )
+            channel.description = "Уведомления о входе с новых устройств"
+            manager.createNotificationChannel(channel)
+        }
+        val place = listOf(alert.city, alert.os).filter { it.isNotBlank() }.joinToString(", ")
+        val text = buildString {
+            append("Новый вход: ")
+            append(alert.device.ifBlank { "Устройство" })
+            if (place.isNotEmpty()) append(" · ").append(place)
+            append(". Если это не вы — завершите сеансы в Настройках.")
+        }
+        val builder = androidx.core.app.NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("АльтСвязь · Новый вход в аккаунт")
+            .setContentText(text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+        manager.notify(9000 + (alert.id % 1000), builder.build())
+    } catch (_: Exception) { }
+}
+
+@Composable
+fun MainApp() {
+    val context = LocalContext.current
+    val session = rememberSession(context)
+    val repository = rememberRepository(session)
+    val scope = rememberCoroutineScope()
+
+    var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
+    var pendingCallAudioOnly by remember { mutableStateOf<Boolean?>(null) }
+    var profile by remember { mutableStateOf<ProfileData?>(null) }
+    var channelAuthorMode by remember { mutableStateOf(session.channelAuthorMode) }
+    var myProfileOpen by remember { mutableStateOf(false) }
+    var editProfileOpen by remember { mutableStateOf(false) }
+    var profileRefreshKey by remember { mutableStateOf(0) }
+    var privacyOpen by remember { mutableStateOf(false) }
+    var supportOpen by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(0) }
+    var ageOk by remember { mutableStateOf(session.ageOk) }
+    var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
+    var onboarded by remember { mutableStateOf(session.onboarded) }
+    var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
+
+    // Запрос разрешения на уведомления (Android 13+).
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(onboarded) {
+        if (onboarded && Build.VERSION.SDK_INT >= 33) {
+            try {
+                val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (!granted) notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } catch (_: Exception) { }
+        }
+    }
+
+    // Отслеживаем ON_RESUME/ON_PAUSE для фонового presence-цикла «в сети».
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var appResumed by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> appResumed = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> appResumed = false
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    appResumed = false
+                    scope.launch {
+                        try { repository.presenceOffline() } catch (_: Exception) { }
+                    }
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        appResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Короткая фирменная заставка (0.7 сек) при старте приложения
+    var splashVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(700)
+        splashVisible = false
+    }
+    if (splashVisible) {
+        ru.neurorodion.altsvyaz.ui.components.BrandSplashScreen()
+        return
+    }
+
+    // Жёсткая блокировка 18+: перекрывает весь доступ к чатам, звонкам и знакомствам.
+    if (underageBlocked || session.isUnderageBlocked) {
+        UnderageBlockedScreen(onExit = { (context as? android.app.Activity)?.finish() })
+        return
+    }
+
+    if (!ageOk) {
+        AgeGateScreen(
+            session = session,
+            onPassed = { ageOk = true },
+            onExit = { (context as? android.app.Activity)?.finish() },
+        )
+        return
+    }
+
+    if (!onboarded) {
+        AuthScreen(
+            session = session,
+            repository = repository,
+            onSuccess = { onboarded = true },
+        )
+        return
+    }
+
+    // Код-пароль / биометрия на вход: если включён 4-значный ПИН, не пускаем к чатам до разблокировки.
+    var pinUnlocked by remember(session.username, onboarded) { mutableStateOf(!session.pinEnabled) }
+    if (!pinUnlocked) {
+        ru.neurorodion.altsvyaz.ui.components.PinLockScreen(
+            session = session,
+            onUnlocked = { pinUnlocked = true },
+        )
+        return
+    }
+
+    // E2EE: при старте/входе генерируем пару ключей ECDH P-256 (закрытый ключ
+    // остаётся только на устройстве) и публикуем публичный ключ на сервер.
+    LaunchedEffect(session.userKey, session.username, onboarded) {
+        if (onboarded && session.username.isNotEmpty()) {
+            try { repository.publishOwnKey(context) } catch (_: Exception) { }
+        }
+    }
+
+    // Синхронизация профиля и аватарки с сервером (GET /api/me) при входе:
+    // пустой avatar_url с сервера не затирает локальное фото, а доотправляет его.
+    LaunchedEffect(onboarded, session.userKey, session.username) {
+        if (onboarded && session.username.isNotEmpty()) {
+            try { repository.syncMe() } catch (_: Exception) { }
+        }
+    }
+
+    // Оповещения о входе с нового устройства: push + защитный баннер в приложении.
+    LaunchedEffect(appResumed, onboarded, session.userKey, session.username) {
+        if (!onboarded || session.username.isEmpty()) return@LaunchedEffect
+        while (appResumed) {
+            try {
+                val alerts = repository.loginAlerts()
+                if (alerts.isNotEmpty()) {
+                    loginBanner = alerts.first()
+                    alerts.take(3).forEach { pushLoginAlert(context, it) }
+                    repository.ackAlerts(alerts.map { it.id })
+                }
+            } catch (_: Exception) { }
+            delay(60000)
+        }
+    }
+
+    // Живой статус «в сети»: пока приложение на экране (ON_RESUME) —
+    // POST /api/presence/ping каждые 12 секунд для текущего пользователя.
+    LaunchedEffect(appResumed, session.userKey, session.username) {
+        if (!appResumed || session.username.isEmpty()) return@LaunchedEffect
+        while (appResumed) {
+            try { repository.presencePing() } catch (_: Exception) { }
+            delay(12000)
+        }
+    }
+
+    val chatTab = 0
+    val datingTab = 1
+    val aiTab = 2
+
+    val tabs = buildList {
+        add(TabSpec("Чаты", Icons.Rounded.Chat))
+        add(
+            TabSpec(
+                "Знакомства",
+                if (selectedTab == datingTab) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            )
+        )
+        add(TabSpec("ИИ-Напарник", Icons.Rounded.Groups))
+        add(TabSpec("Настройки", Icons.Rounded.Settings))
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = chatOpen,
+                transitionSpec = {
+                    if (targetState != null) {
+                        slideInHorizontally(tween(280)) { it } + fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                    } else {
+                        fadeIn(tween(220)) togetherWith slideOutHorizontally(tween(260)) { it } + fadeOut(tween(160))
+                    }
+                },
+                label = "chat-transition",
+            ) { target ->
+                if (target != null) {
+                    MessageScreen(
+                        session = session,
+                        repository = repository,
+                        target = target,
+                        onClose = { chatOpen = null },
+                        onOpenProfile = { profile = it },
+                        channelAuthorMode = channelAuthorMode,
+                        initialCallAudioOnly = pendingCallAudioOnly,
+                        onInitialCallConsumed = { pendingCallAudioOnly = null },
+                    )
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    val forward = targetState > initialState
+                                    (slideInHorizontally(tween(260)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(220))) togetherWith
+                                        (slideOutHorizontally(tween(200)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(160)))
+                                },
+                                label = "tab-transition",
+                            ) { tab ->
+                                when (tab) {
+                                    chatTab -> ChatsScreen(
+                                        session = session,
+                                        repository = repository,
+                                        onOpenChat = { code, title ->
+                                            chatOpen = ChatTarget(code = code, title = title)
+                                        },
+                                        onOpenSupport = { supportOpen = true },
+                                    )
+                                    datingTab -> DatingScreen(
+                                        session = session,
+                                        repository = repository,
+                                        onOpenChat = { code, title ->
+                                            chatOpen = ChatTarget(code = code, title = title)
+                                        },
+                                    )
+                                    aiTab -> AiScreen(session = session, repository = repository)
+                                    else -> SettingsScreen(
+                                        session = session,
+                                        repository = repository,
+                                        onLogout = {
+                                            scope.launch { repository.offline() }
+                                            session.logout()
+                                            // saved_profiles сохраняются — на экране входа доступен «Быстрый вход»
+                                            onboarded = false
+                                            selectedTab = chatTab
+                                            myProfileOpen = false
+                                        },
+                                        onOpenMyProfile = { myProfileOpen = true },
+                                        onOpenEditProfile = { editProfileOpen = true },
+                                        onOpenPrivacy = { privacyOpen = true },
+                                        onOpenSupport = { supportOpen = true },
+                                        onOpenChat = { code, title ->
+                                            chatOpen = ChatTarget(code = code, title = title)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                        NavigationBar(
+                            containerColor = Paper,
+                            tonalElevation = 0.dp,
+                        ) {
+                            tabs.forEachIndexed { index, spec ->
+                                NavigationBarItem(
+                                    selected = selectedTab == index,
+                                    onClick = { selectedTab = index },
+                                    icon = {
+                                        Icon(
+                                            spec.icon,
+                                            contentDescription = spec.label,
+                                            tint = if (selectedTab == index) RoyalBlue else InkSecondary,
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            spec.label,
+                                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                            color = if (selectedTab == index) RoyalBlue else InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                        indicatorColor = RoyalBlue.copy(alpha = 0.12f),
+                                        selectedIconColor = RoyalBlue,
+                                        unselectedIconColor = InkSecondary,
+                                        selectedTextColor = RoyalBlue,
+                                        unselectedTextColor = InkSecondary,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Защитный баннер о входе с нового устройства
+            AnimatedVisibility(
+                visible = loginBanner != null,
+                enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                val alert = loginBanner
+                if (alert != null) {
+                    Surface(
+                        color = Color(0xFFFFF7E6),
+                        shape = RoundedCornerShape(16.dp),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.Shield,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB45309),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Новый вход в аккаунт",
+                                    color = InkMain,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${alert.device.ifBlank { "Устройство" }}" +
+                                    (if (alert.city.isNotBlank()) " · ${alert.city}" else "") +
+                                    (if (alert.os.isNotBlank()) " · ${alert.os}" else "") +
+                                    ". Если это были не вы — смените пароль и завершите сеансы в Настройках.",
+                                color = InkMain.copy(alpha = 0.82f),
+                                fontSize = 13.sp,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                TextButton(onClick = { privacyOpen = true }) {
+                                    Text("Сеансы", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                                }
+                                TextButton(onClick = { loginBanner = null }) {
+                                    Text("Это я", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (profile != null) {
+                ChatProfileScreen(
+                    profile = profile!!,
+                    onClose = { profile = null },
+                    session = session,
+                    onChannelAuthorModeChanged = { channelAuthorMode = it },
+                    repository = repository,
+                    onOpenChat = { code, title ->
+                        profile = null
+                        chatOpen = ChatTarget(code = code, title = title)
+                    },
+                    onStartCall = { audioOnly ->
+                        val p = profile
+                        profile = null
+                        if (p != null && p.chatId.isNotBlank()) {
+                            pendingCallAudioOnly = audioOnly
+                            chatOpen = ChatTarget(code = p.chatId, title = p.title)
+                        }
+                    },
+                )
+            }
+            if (privacyOpen) {
+                PrivacySecurityScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { privacyOpen = false },
+                    onDeleted = {
+                        scope.launch { repository.offline() }
+                        session.logout()
+                        privacyOpen = false
+                        ageOk = false
+                        onboarded = false
+                        selectedTab = chatTab
+                    },
+                )
+            }
+            if (supportOpen) {
+                SupportScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { supportOpen = false },
+                )
+            }
+            if (myProfileOpen) {
+                MyProfileScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { myProfileOpen = false },
+                    onAddStory = { myProfileOpen = false },
+                    onOpenEditProfile = { editProfileOpen = true },
+                    refreshKey = profileRefreshKey,
+                    onOpenSecurity = {
+                        // Переход из капсулы «🛡️ Защита АльтСвязь: Включена» в настройки защиты.
+                        myProfileOpen = false
+                        privacyOpen = true
+                    },
+                )
+            }
+            if (editProfileOpen) {
+                EditProfileScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { editProfileOpen = false },
+                    onSaved = { profileRefreshKey++ },
+                )
+            }
+        }
+    }
+}
+
+data class ChatTarget(val code: String, val title: String)
+
+private data class TabSpec(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
