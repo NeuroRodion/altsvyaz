@@ -82,6 +82,7 @@ import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
+import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
 import ru.neurorodion.altsvyaz.ui.theme.Background
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
@@ -113,6 +114,8 @@ data class ProfileData(
     val bio: String = "",
     val moodStatus: String = "",
     val interests: List<String> = emptyList(),
+    val isOnline: Boolean = false,
+    val lastSeenAt: Long = 0,
 )
 
 private val TabMedia = 0
@@ -200,26 +203,35 @@ fun ChatProfileScreen(
     var bio by remember(profile.chatId, profile.username) { mutableStateOf(profile.bio) }
     var mood by remember(profile.chatId, profile.username) { mutableStateOf(profile.moodStatus) }
     var interests by remember(profile.chatId, profile.username) { mutableStateOf(profile.interests) }
-    LaunchedEffect(profile.chatId, profile.username, repository) {
-        if (repository != null && !profile.official && profile.username.isNotBlank()) {
-            try {
-                val p = repository.userProfile(username = profile.username)
-                if (p != null && p.optBoolean("ok", false)) {
-                    val b = Json.get(p, "bio")
-                    if (b.isNotBlank()) bio = b
-                    val m = Json.get(p, "mood_status")
-                    if (m.isNotBlank()) mood = m
-                    val arr = p.optJSONArray("interests")
-                    if (arr != null) {
-                        val loaded = mutableListOf<String>()
-                        for (i in 0 until arr.length()) {
-                            val t = arr.optString(i, "").trim()
-                            if (t.isNotEmpty()) loaded.add(t)
+    // Реальный статус присутствия собеседника (личный профиль, не канал).
+    var presenceOnline by remember(profile.chatId, profile.username) { mutableStateOf(profile.isOnline) }
+    var presenceLastSeen by remember(profile.chatId, profile.username) { mutableStateOf(profile.lastSeenAt) }
+    LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
+        if (repository != null && !profile.official && !profile.isChannel && profile.username.isNotBlank()) {
+            while (true) {
+                try {
+                    val p = repository.userProfile(username = profile.username)
+                    if (p != null && p.optBoolean("ok", false)) {
+                        val b = Json.get(p, "bio")
+                        if (b.isNotBlank()) bio = b
+                        val m = Json.get(p, "mood_status")
+                        if (m.isNotBlank()) mood = m
+                        val arr = p.optJSONArray("interests")
+                        if (arr != null) {
+                            val loaded = mutableListOf<String>()
+                            for (i in 0 until arr.length()) {
+                                val t = arr.optString(i, "").trim()
+                                if (t.isNotEmpty()) loaded.add(t)
+                            }
+                            if (loaded.isNotEmpty()) interests = loaded
                         }
-                        if (loaded.isNotEmpty()) interests = loaded
+                        presenceOnline = p.optBoolean("is_online", false)
+                        val ts = p.optDouble("last_seen_ts", 0.0).toLong()
+                        presenceLastSeen = if (ts > 0) ts else p.optLong("last_seen_at", 0)
                     }
-                }
-            } catch (_: Exception) { }
+                } catch (_: Exception) { }
+                delay(15000)
+            }
         }
     }
 
@@ -255,7 +267,9 @@ fun ChatProfileScreen(
             add(if (roomKey == "channel") "Подписчики ($membersTotal)" else "Участники ($membersTotal)")
         }
     }
-    val canCall = !profile.isChannel && !profile.official && profile.chatId.isNotBlank()
+    val canCall = !profile.isChannel && !profile.official && profile.chatId.isNotBlank() &&
+        (session?.isVerified == true || session?.isCreator == true ||
+            (session != null && DeviceUtils.isCreator(session.username, session.displayName)))
 
     Scaffold(
         containerColor = Background,
@@ -318,8 +332,9 @@ fun ChatProfileScreen(
                             maxLines = 2,
                             lineHeight = 24.sp,
                         )
-                        // Крупная синяя галочка — только справа от названия «АльтСвязь · Новости»
-                        if (profile.official) {
+                        // Крупная синяя галочка — только для официального канала,
+                        // подтверждённого профиля или создателя.
+                        if (profile.official || profile.verified || profile.creator) {
                             Spacer(Modifier.width(8.dp))
                             Icon(
                                 Icons.Rounded.Verified,
@@ -336,6 +351,41 @@ fun ChatProfileScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f),
                         )
+                    }
+                    // Реальный статус присутствия собеседника сразу под именем и @username:
+                    // зелёная точка и «● в сети» либо точное время последнего визита.
+                    if (!profile.isChannel && !profile.official) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (presenceOnline) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFF4ADE80), CircleShape),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "● в сети",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            } else {
+                                val lastSeenText = formatLastSeen(false, presenceLastSeen)
+                                Text(
+                                    if (lastSeenText == "—") "был(а) давно" else lastSeenText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
                     if (profile.e2ee) {
                         Spacer(Modifier.height(8.dp))
@@ -392,24 +442,20 @@ fun ChatProfileScreen(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        QuickAction(
-                            icon = Icons.Rounded.Call,
-                            label = "Аудио",
-                            onClick = {
-                                if (canCall) onStartCall(true)
-                                else android.widget.Toast.makeText(context, "Звонки доступны в личном чате", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuickAction(
-                            icon = Icons.Rounded.Videocam,
-                            label = "Видео",
-                            onClick = {
-                                if (canCall) onStartCall(false)
-                                else android.widget.Toast.makeText(context, "Звонки доступны в личном чате", android.widget.Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (canCall) {
+                            QuickAction(
+                                icon = Icons.Rounded.Call,
+                                label = "Аудио",
+                                onClick = { onStartCall(true) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            QuickAction(
+                                icon = Icons.Rounded.Videocam,
+                                label = "Видео",
+                                onClick = { onStartCall(false) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         QuickAction(
                             icon = if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                             label = "Звук",
@@ -427,6 +473,9 @@ fun ChatProfileScreen(
             }
 
             // ===== Карточки 20.dp: защита, живой статус, «О себе», интересы =====
+            // Для канала (isChannel == true) личные блоки «Живой статус», «О себе»
+            // и «Интересы» скрыты — они не относятся к каналу.
+            if (!profile.isChannel) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -621,6 +670,7 @@ fun ChatProfileScreen(
                         }
                     }
                 }
+            }
             }
 
             // ===== Табы =====
@@ -1148,7 +1198,7 @@ private fun MemberRow(
                     maxLines = 1,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (person.verified) {
+                if (person.verified || DeviceUtils.isCreator(person.username, person.nick)) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         Icons.Rounded.Verified,
@@ -1159,9 +1209,14 @@ private fun MemberRow(
                 }
             }
             Text(
-                if (person.isOnline) "🟢 в сети" else person.onlineLabel.ifEmpty { "был(а) давно" },
+                when {
+                    person.isTyping -> "✍️ печатает…"
+                    person.isOnline -> "🟢 в сети"
+                    person.onlineLabel.isNotBlank() -> person.onlineLabel
+                    else -> ru.neurorodion.altsvyaz.ui.components.formatLastSeen(false, person.lastSeenAt)
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (person.isOnline) Color(0xFF10B981) else InkSecondary,
+                color = if (person.isTyping) RoyalBlue else if (person.isOnline) Color(0xFF10B981) else InkSecondary,
                 maxLines = 1,
             )
         }

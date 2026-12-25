@@ -154,7 +154,20 @@ fun MessageScreen(
     val chatTitle = if (isSelf) "Избранное" else target.title
     val code = if (target.code.startsWith("userchannel:")) "" else target.code
 
+    // Какой чат сейчас открыт на экране — чтобы фоновая доставка не дублировала
+    // уведомление по сообщению, которое пользователь и так читает.
+    DisposableEffect(code) {
+        if (code.isNotEmpty()) ru.neurorodion.altsvyaz.push.PushRuntime.activeChatCode = code
+        onDispose {
+            if (ru.neurorodion.altsvyaz.push.PushRuntime.activeChatCode == code) {
+                ru.neurorodion.altsvyaz.push.PushRuntime.activeChatCode = null
+            }
+        }
+    }
+
     val isOfficialChannel = isChannel
+    val selfVerified = session.isVerified || session.isCreator ||
+        DeviceUtils.isCreator(session.username, session.displayName)
     // Публиковать посты в «АльтСвязь · Новости» может создатель (Родион / Родя / ник rod…)
     // либо любой пользователь с включённым «Режимом автора канала» в профиле канала.
     val canPostOfficial = isOfficialChannel && (
@@ -217,12 +230,24 @@ fun MessageScreen(
 
     // Уведомления канала (только читатели официального канала)
     var notificationsOn by remember { mutableStateOf(true) }
+    // Подписка на официальный канал: только по явному нажатию «Подписаться».
+    var channelSubscribed by remember { mutableStateOf(false) }
+    var channelSubBusy by remember { mutableStateOf(false) }
 
     // Живой счётчик участников сообщества / подписчиков канала
     var roomTotal by remember { mutableStateOf(0) }
     var roomOnline by remember { mutableStateOf(0) }
     LaunchedEffect(target.code) {
         if (isChannel) {
+            // Открытие канала НЕ подписывает автоматически: показываем кнопку «Подписаться».
+            try {
+                val (st, ok) = repository.channelStatus()
+                if (ok) {
+                    channelSubscribed = st?.optBoolean("subscribed", false) == true
+                    val subs = st?.optInt("subscribers", 0) ?: 0
+                    if (subs > 0) roomTotal = subs
+                }
+            } catch (_: Exception) { }
             while (true) {
                 try {
                     val (rm, ok) = repository.roomMembers("channel")
@@ -233,6 +258,32 @@ fun MessageScreen(
                 } catch (_: Exception) { }
                 delay(15000)
             }
+        }
+    }
+
+    fun toggleChannelSubscription() {
+        if (channelSubBusy) return
+        channelSubBusy = true
+        val wantUnsubscribe = channelSubscribed
+        scope.launch {
+            try {
+                val (resp, ok) = repository.subscribeChannel(unsubscribe = wantUnsubscribe)
+                if (ok) {
+                    channelSubscribed = resp?.optBoolean("subscribed", !wantUnsubscribe) ?: !wantUnsubscribe
+                    val subs = resp?.optInt("subscribers", roomTotal) ?: roomTotal
+                    if (subs > 0) roomTotal = subs
+                    Toast.makeText(
+                        context,
+                        if (channelSubscribed) "Вы подписались на «АльтСвязь · Новости»" else "Подписка отменена",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    Toast.makeText(context, "Не удалось изменить подписку", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_SHORT).show()
+            }
+            channelSubBusy = false
         }
     }
 
@@ -319,7 +370,7 @@ fun MessageScreen(
                     if (peer != null) {
                         peerOnline = peer["is_online"] as? Boolean ?: false
                         peerOnlineLabel = peer["online_label"] as? String ?: ""
-                        peerTyping = peer["is_typing"] as? Boolean ?: false
+                        peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: false
                         peerBattery = peer["battery_pct"] as? Int ?: -1
                         peerLastSeen = peer["last_seen_at"] as? Long ?: 0L
                         peerAvatarUrl = peer["avatar_url"] as? String ?: ""
@@ -392,15 +443,10 @@ fun MessageScreen(
                                 if (pk.isNotBlank()) peerPublicKey = pk
                             } catch (_: Exception) { }
                         }
-                        val wireText = if (trimmed.isNotBlank() && !CryptoE2EE.isE2ee(trimmed)) {
-                            if (pk.isBlank()) {
-                                Toast.makeText(context, "Собеседник ещё не опубликовал ключ шифрования E2EE — сообщение не отправлено", Toast.LENGTH_LONG).show()
-                                return@launch
-                            }
-                            CryptoE2EE.encrypt(context, session.userKey, pk, trimmed) ?: run {
-                                Toast.makeText(context, "Не удалось зашифровать сообщение E2EE — не отправлено", Toast.LENGTH_LONG).show()
-                                return@launch
-                            }
+                        // Если у собеседника ещё нет E2EE-ключа, отправляем обычный текст:
+                        // сервер хранит его зашифрованным (AES-256-GCM) и отдаёт собеседнику.
+                        val wireText = if (trimmed.isNotBlank() && !CryptoE2EE.isE2ee(trimmed) && pk.isNotBlank()) {
+                            CryptoE2EE.encrypt(context, session.userKey, pk, trimmed) ?: trimmed
                         } else trimmed
                         // Сгорающее сообщение: таймер применяется только к текстовым личным сообщениям.
                         val msgTtl = if (!isChannel && !isUserChannel && trimmed.isNotBlank()) ttlSec else 0
@@ -769,24 +815,30 @@ fun MessageScreen(
         }
         var presenceTick = 0
         while (true) {
-            delay(8000)
+            // В личном диалоге опрашиваем чаще (3 сек), чтобы статус «в сети» и
+            // «✍️ печатает...» (TTL 4 сек) были по-настоящему живыми.
+            delay(if (isChannel || isUserChannel) 8000 else 3000)
             presenceTick++
-            if (presenceTick % 2 == 0) {
+            val inForeground = try {
+                androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+                    .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            } catch (_: Exception) { true }
+            // Не держим статус «в сети», пока приложение свёрнуто.
+            if (inForeground && presenceTick % 4 == 0) {
                 try { repository.presencePing() } catch (_: Exception) { }
             }
             loadUnpaused()
-            if (!isChannel && !isUserChannel && session.showBattery && code.isNotEmpty()) {
+            if (inForeground && !isChannel && !isUserChannel && session.showBattery && code.isNotEmpty() && presenceTick % 3 == 0) {
                 try { repository.ping(DeviceUtils.batteryPct(context), code) } catch (_: Exception) { }
             }
         }
     }
 
+    // Живой индикатор «✍️ печатает...»: при вводе текста сообщаем серверу (TTL 4 сек).
     LaunchedEffect(input) {
-        if (input.isNotBlank() && !isChannel && !isUserChannel && code.isNotEmpty()) {
-            delay(2500)
-            scope.launch {
-                try { repository.ping(DeviceUtils.batteryPct(context), code) } catch (_: Exception) { }
-            }
+        if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
+            delay(250)
+            try { repository.dmTyping(code) } catch (_: Exception) { }
         }
     }
 
@@ -848,7 +900,7 @@ fun MessageScreen(
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerTyping -> "печатает..."
+            peerTyping -> "✍️ печатает..."
             peerOnline && session.showBattery && peerBattery >= 0 -> "🟢 в сети · 🔋 $peerBattery%"
             peerOnline -> "🟢 в сети"
             peerOnlineLabel.isNotEmpty() -> peerOnlineLabel
@@ -868,7 +920,7 @@ fun MessageScreen(
             status = statusText,
             description = if (isChannel) "Официальный канал обновлений" else "",
             creator = !isChannel && !isUserChannel && DeviceUtils.isCreator(code, target.title),
-            verified = isChannel || peerVerified || (!isChannel && !isUserChannel && DeviceUtils.isCreator(code, target.title)),
+            verified = isChannel || peerVerified || DeviceUtils.isCreator(code, target.title),
             chatId = target.code,
             membersCount = roomTotal,
             onlineCount = roomOnline,
@@ -880,6 +932,8 @@ fun MessageScreen(
                 CryptoE2EE.verificationSymbols(context, session.userKey, peerPublicKey)
             } else emptyList(),
             username = if (isChannel || isUserChannel) "" else code,
+            isOnline = !isChannel && !isUserChannel && peerOnline,
+            lastSeenAt = if (isChannel || isUserChannel) 0L else peerLastSeen,
         )
         onOpenProfile(data)
     }
@@ -1128,8 +1182,8 @@ fun MessageScreen(
                             } else {
                                 val activeNow = peerOnline || isRecentlyOnline(peerOnline, peerLastSeen) || peerTyping
                                 val status = when {
-                                    peerTyping -> "печатает…"
-                                    peerOnline && session.showBattery && peerBattery >= 0 -> "● в сети · $peerBattery%"
+            peerTyping -> "✍️ печатает…"
+            peerOnline && session.showBattery && peerBattery >= 0 -> "● в сети · $peerBattery%"
                                     peerOnline -> "● в сети"
                                     peerOnlineLabel.isNotEmpty() -> peerOnlineLabel
                                     else -> formatLastSeen(false, peerLastSeen)
@@ -1144,8 +1198,8 @@ fun MessageScreen(
                             }
                         }
                     }
-                    if (!isChannel && !isUserChannel) {
-                        IconButton(onClick = { startCall(true) }, modifier = Modifier.size(40.dp)) {
+                        if (!isChannel && !isUserChannel && selfVerified) {
+                            IconButton(onClick = { startCall(true) }, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Rounded.Call, contentDescription = "Аудиозвонок", tint = InkMain, modifier = Modifier.size(22.dp))
                         }
                         IconButton(onClick = { startCall(false) }, modifier = Modifier.size(40.dp)) {
@@ -1234,18 +1288,40 @@ fun MessageScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            if (notificationsOn) "Уведомления включены" else "Уведомления выключены",
+                            when {
+                                !channelSubscribed -> "Официальный канал «АльтСвязь · Новости»"
+                                notificationsOn -> "Вы подписаны · уведомления включены"
+                                else -> "Вы подписаны · уведомления выключены"
+                            },
                             style = AltType.Caption,
                             color = InkSecondary,
+                            modifier = Modifier.weight(1f),
                         )
-                        androidx.compose.material3.Button(
-                            onClick = { notificationsOn = !notificationsOn },
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(8.dp))
-                            Text(if (notificationsOn) "Включены" else "Выключены", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        if (!channelSubscribed) {
+                            androidx.compose.material3.Button(
+                                onClick = { toggleChannelSubscription() },
+                                enabled = !channelSubBusy,
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(
+                                    if (channelSubBusy) "Подписка…" else "Подписаться",
+                                    color = Color.White,
+                                    style = AltType.Caption,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        } else {
+                            androidx.compose.material3.Button(
+                                onClick = { notificationsOn = !notificationsOn },
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(if (notificationsOn) "Включены" else "Выключены", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 } else {

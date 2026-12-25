@@ -107,8 +107,13 @@ fun CallScreen(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
-                        settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                        // Не подменяем UA на десктопный: Jitsi должен открыть мобильный
+                        // интерфейс, иначе в WebView ломается верстка и медиа.
+                        settings.userAgentString = (settings.userAgentString ?: "").replace("; wv", "")
                         settings.javaScriptEnabled = true
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.setSupportMultipleWindows(false)
+                        settings.databaseEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
                         settings.loadWithOverviewMode = true

@@ -61,8 +61,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.data.LoginAlert
+import ru.neurorodion.altsvyaz.push.AltSvyazPushService
+import ru.neurorodion.altsvyaz.push.BootReceiver
+import ru.neurorodion.altsvyaz.push.PushRuntime
 import ru.neurorodion.altsvyaz.ui.components.rememberRepository
 import ru.neurorodion.altsvyaz.ui.components.rememberSession
 import ru.neurorodion.altsvyaz.ui.screens.AgeGateScreen
@@ -113,6 +117,7 @@ private fun pushLoginAlert(context: Context, alert: LoginAlert) {
             .setContentText(text)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+            .setOngoing(false)
             .setAutoCancel(true)
         manager.notify(9000 + (alert.id % 1000), builder.build())
     } catch (_: Exception) { }
@@ -263,6 +268,46 @@ fun MainApp() {
         }
     }
 
+    // Фоновая доставка push-уведомлений без Google Play: запускаем сервис после
+    // входа и останавливаем при выходе из аккаунта.
+    LaunchedEffect(appResumed, onboarded, session.username) {
+        PushRuntime.appInForeground = appResumed
+        if (onboarded && session.username.isNotEmpty()) {
+            if (session.pushEnabled) {
+                try { AltSvyazPushService.start(context) } catch (_: Exception) { }
+                try { BootReceiver.scheduleWatchdog(context) } catch (_: Exception) { }
+            }
+        } else if (!onboarded) {
+            try { AltSvyazPushService.stop(context) } catch (_: Exception) { }
+        }
+    }
+
+    // Нажатие на push-уведомление (в т.ч. при холодном старте): открываем чат / поддержку / знакомства.
+    LaunchedEffect(Unit) {
+        PushRuntime.openChat.collect { target ->
+            if (target != null) {
+                chatOpen = ChatTarget(code = target.first, title = target.second)
+                PushRuntime.openChat.value = null
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        PushRuntime.openSupport.collect { open ->
+            if (open) {
+                supportOpen = true
+                PushRuntime.openSupport.value = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        PushRuntime.openDating.collect { open ->
+            if (open) {
+                selectedTab = 1
+                PushRuntime.openDating.value = false
+            }
+        }
+    }
+
     val chatTab = 0
     val datingTab = 1
     val aiTab = 2
@@ -320,7 +365,10 @@ fun MainApp() {
                                         session = session,
                                         repository = repository,
                                         onOpenChat = { code, title ->
-                                            chatOpen = ChatTarget(code = code, title = title)
+                                            // «Избранное» открывается как личный чат с самим собой
+                                            // по собственному userKey (как из Настроек и app.html).
+                                            val targetCode = code.ifBlank { session.userKey }
+                                            chatOpen = ChatTarget(code = targetCode, title = title)
                                         },
                                         onOpenSupport = { supportOpen = true },
                                     )

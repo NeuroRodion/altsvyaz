@@ -183,21 +183,13 @@ object CryptoE2EE {
         val storedPriv = sp.getString("priv_$t", "") ?: ""
         val storedEnc = sp.getString("priv_enc_$t", "") ?: ""
 
-        // 1) AndroidKeyStore EC-ключ (API 31+)
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (mode == "keystore") {
-                if (keystoreEcPrivate(userKey) != null && storedPub.isNotEmpty()) return storedPub
-            } else if (mode.isEmpty() && storedPub.isEmpty()) {
-                val pub = generateKeystoreEcKey(userKey)
-                if (pub != null) {
-                    sp.edit()
-                        .putString("pub_$t", pub)
-                        .putString("store_$t", "keystore")
-                        .remove("published_$t")
-                        .commit()
-                    return pub
-                }
-            }
+        // 1) Ранее созданный AndroidKeyStore EC-ключ (API 31+).
+        // Новые ключи намеренно создаём программными (экспортируемыми, но
+        // зашифрованными AndroidKeyStore AES-ключом): только такой приватный
+        // ключ можно зашифровать мастер-ключом из пароля (PBKDF2-SHA256 ->
+        // AES-256-GCM) и восстановить из encrypted_key_backup на новом телефоне.
+        if (Build.VERSION.SDK_INT >= 31 && mode == "keystore") {
+            if (keystoreEcPrivate(userKey) != null && storedPub.isNotEmpty()) return storedPub
         }
 
         // 2) Существующий программный ключ (legacy priv_$t / priv_enc_$t)
@@ -242,6 +234,156 @@ object CryptoE2EE {
     fun ownPublicKey(context: Context, userKey: String): String {
         val sp = prefs(context)
         return sp.getString("pub_${tag(userKey)}", "") ?: ""
+    }
+
+    /** Есть ли на устройстве локальная пара ключей E2EE для пользователя. */
+    fun hasLocalKeys(context: Context, userKey: String): Boolean {
+        val sp = prefs(context)
+        val t = tag(userKey)
+        return (sp.getString("pub_$t", "") ?: "").isNotEmpty() &&
+            ((sp.getString("priv_enc_$t", "") ?: "").isNotEmpty() ||
+                (sp.getString("priv_$t", "") ?: "").isNotEmpty() ||
+                (sp.getString("store_$t", "") ?: "") == "keystore")
+    }
+
+    // ---------- Облачный бэкап приватного ключа (мастер-ключ из пароля) ----------
+
+    private const val KEY_BACKUP_PREFIX = "e2ee-keybackup:v1:"
+    private const val KEY_BACKUP_ITERATIONS = 120_000
+
+    /** PBKDF2: пароль пользователя -> 32-байтный мастер-ключ (SHA-256; SHA-1 только на API 24-25). */
+    private fun derivePasswordKey(password: String, salt: ByteArray, iterations: Int): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+        return try {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+        } catch (_: Exception) {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")
+                .generateSecret(spec).encoded
+        }
+    }
+
+    /** Шифрует строку мастер-ключом из пароля: AES-256-GCM, соль 16 байт + IV 12 байт. */
+    private fun encryptWithPassword(password: String, payload: String): String? {
+        return try {
+            val rnd = SecureRandom()
+            val salt = ByteArray(SALT_BYTES).also { rnd.nextBytes(it) }
+            val iv = ByteArray(IV_BYTES).also { rnd.nextBytes(it) }
+            val key = derivePasswordKey(password, salt, KEY_BACKUP_ITERATIONS)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val ct = cipher.doFinal(payload.toByteArray(Charsets.UTF_8))
+            val out = ByteArray(salt.size + iv.size + ct.size)
+            System.arraycopy(salt, 0, out, 0, salt.size)
+            System.arraycopy(iv, 0, out, salt.size, iv.size)
+            System.arraycopy(ct, 0, out, salt.size + iv.size, ct.size)
+            java.util.Arrays.fill(key, 0.toByte())
+            KEY_BACKUP_PREFIX + b64(out)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Расшифровывает бэкап ключа мастер-ключом из пароля (null — неверный пароль/повреждение). */
+    private fun decryptWithPassword(password: String, blob: String): String? {
+        return try {
+            if (!blob.startsWith(KEY_BACKUP_PREFIX)) return null
+            val raw = unb64(blob.removePrefix(KEY_BACKUP_PREFIX))
+            if (raw.size < SALT_BYTES + IV_BYTES + 16) return null
+            val salt = raw.copyOfRange(0, SALT_BYTES)
+            val iv = raw.copyOfRange(SALT_BYTES, SALT_BYTES + IV_BYTES)
+            val ct = raw.copyOfRange(SALT_BYTES + IV_BYTES, raw.size)
+            val key = derivePasswordKey(password, salt, KEY_BACKUP_ITERATIONS)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            val plain = cipher.doFinal(ct)
+            java.util.Arrays.fill(key, 0.toByte())
+            String(plain, Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Экспортирует приватный ключ (PKCS#8) для бэкапа; null — если ключ неизвлекаемый. */
+    private fun exportPrivateKeyBytes(context: Context, userKey: String): ByteArray? {
+        val sp = prefs(context)
+        val t = tag(userKey)
+        val mode = sp.getString("store_$t", "") ?: ""
+        if (mode == "keystore") return null
+        val enc = sp.getString("priv_enc_$t", "") ?: ""
+        if (enc.isNotEmpty()) {
+            val bytes = wrapDecrypt(enc)
+            if (bytes != null) return bytes
+        }
+        val raw = sp.getString("priv_$t", "") ?: ""
+        if (raw.isEmpty()) return null
+        return try { unb64(raw) } catch (_: Exception) { null }
+    }
+
+    /**
+     * Создаёт зашифрованный мастер-ключом из пароля бэкап пары ключей E2EE:
+     * "e2ee-keybackup:v1:" + Base64(salt||iv||AES-256-GCM(v1:pub:priv)).
+     */
+    @Synchronized
+    fun createPasswordBackup(context: Context, userKey: String, password: String): String? {
+        if (password.isEmpty() || userKey.isBlank()) return null
+        val pub = ensureKeys(context, userKey)
+        if (pub.isEmpty()) return null
+        val priv = exportPrivateKeyBytes(context, userKey) ?: return null
+        val payload = "v1:$pub:${b64(priv)}"
+        return encryptWithPassword(password, payload)
+    }
+
+    /**
+     * Восстанавливает пару ключей E2EE из облачного бэкапа после переустановки
+     * приложения или входа на новом телефоне. Проверяет, что приватный ключ
+     * действительно соответствует публичному (ECDSA sign/verify).
+     */
+    @Synchronized
+    fun restoreKeyFromPasswordBackup(
+        context: Context,
+        userKey: String,
+        password: String,
+        blob: String,
+    ): Boolean {
+        if (password.isEmpty() || blob.isBlank() || userKey.isBlank()) return false
+        val payload = decryptWithPassword(password, blob.trim()) ?: return false
+        val parts = payload.split(":", limit = 3)
+        if (parts.size != 3 || parts[0] != "v1") return false
+        val pubB64 = parts[1]
+        val privBytes = try { unb64(parts[2]) } catch (_: Exception) { return false }
+        val valid = try {
+            val priv = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(privBytes))
+            val pubKey = parsePublic(pubB64) ?: return false
+            val probe = "altsvyaz-key-pair-check".toByteArray(Charsets.UTF_8)
+            val signer = java.security.Signature.getInstance("SHA256withECDSA")
+            signer.initSign(priv)
+            signer.update(probe)
+            val sig = signer.sign()
+            val verifier = java.security.Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(pubKey)
+            verifier.update(probe)
+            verifier.verify(sig)
+        } catch (_: Exception) {
+            false
+        }
+        if (!valid) return false
+        val sp = prefs(context)
+        val t = tag(userKey)
+        val enc = wrapEncrypt(privBytes)
+        val ed = sp.edit()
+            .putString("pub_$t", pubB64)
+            .remove("published_$t")
+        if (enc != null) {
+            ed.putString("priv_enc_$t", enc)
+                .putString("store_$t", "wrap")
+                .remove("priv_$t")
+        } else {
+            ed.putString("priv_$t", b64(privBytes))
+                .putString("store_$t", "plain")
+                .remove("priv_enc_$t")
+        }
+        return ed.commit()
     }
 
     /** Нужно ли (пере)опубликовать ключ на сервере. */

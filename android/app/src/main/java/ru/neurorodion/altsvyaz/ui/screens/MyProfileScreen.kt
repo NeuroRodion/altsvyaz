@@ -149,6 +149,17 @@ fun MyProfileScreen(
     var newStoryB64 by remember { mutableStateOf("") }
     var newStoryCaption by remember { mutableStateOf("") }
     var publishStoryBusy by remember { mutableStateOf(false) }
+    // Истории доступны только подписчикам Премиум и создателю.
+    var isPro by remember { mutableStateOf(session.profileIsPro) }
+    var premiumStoriesDialogOpen by remember { mutableStateOf(false) }
+    val canPostStories = isPro || session.isCreator
+    LaunchedEffect(session.userKey) {
+        try {
+            val pro = repository.proStatus()
+            isPro = pro
+            session.profileIsPro = pro
+        } catch (_: Exception) { }
+    }
 
     // ---------- Профиль: статус, «О себе», интересы ----------
     var moodStatus by remember { mutableStateOf("") }
@@ -365,7 +376,7 @@ fun MyProfileScreen(
     }
 
     // Автоматическая проверка личности (синяя галочка)
-    var verified by remember { mutableStateOf(session.isVerified || DeviceUtils.isCreator(session.username, session.displayName)) }
+    var verified by remember { mutableStateOf(session.isVerified) }
     var verifyCode by remember { mutableStateOf(session.verifyCode) }
     var officialUrl by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
@@ -405,6 +416,7 @@ fun MyProfileScreen(
     }
 
     val displayName = session.displayName.ifEmpty { session.username }
+    val isCreator = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
 
     Scaffold(
         containerColor = Background,
@@ -499,7 +511,7 @@ fun MyProfileScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (verified) {
+                    if (verified || isCreator) {
                         Spacer(Modifier.width(6.dp))
                         VerifiedBadge(
                             size = 19.dp,
@@ -668,7 +680,7 @@ fun MyProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Статус",
+                            "Живой статус",
                             style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
                             color = InkMain,
                         )
@@ -768,25 +780,120 @@ fun MyProfileScreen(
                         )
                     }
                     Button(
-                        onClick = { launchStoryPicker() },
+                        onClick = {
+                            if (canPostStories) {
+                                launchStoryPicker()
+                            } else {
+                                premiumStoriesDialogOpen = true
+                            }
+                        },
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.weight(1.25f).height(46.dp),
                     ) {
                         Text(
-                            "📸 Добавить историю",
+                            "📸 Истории",
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                             maxLines = 1,
                             softWrap = false,
                         )
+                        if (!canPostStories) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    "Премиум",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Информационное окно для пользователей без подписки Премиум.
+                if (premiumStoriesDialogOpen) {
+                    Dialog(onDismissRequest = { premiumStoriesDialogOpen = false }) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Paper,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .background(RoyalBlue.copy(alpha = 0.12f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("👑", fontSize = 26.sp)
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "Истории — для Премиум",
+                                    style = AltType.SectionTitle,
+                                    color = InkMain,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Публикация историй на 24 часа доступна с подпиской АльтСвязь Премиум. Оформите её на нашем сайте — статус включится в мессенджере автоматически после оплаты.",
+                                    style = AltType.Body,
+                                    color = InkSecondary,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 20.sp,
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        premiumStoriesDialogOpen = false
+                                        try {
+                                            val intent = Intent(
+                                                Intent.ACTION_VIEW,
+                                                android.net.Uri.parse("https://neurorodion.github.io/altsvyaz/#pro"),
+                                            )
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) { }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                                ) {
+                                    Text(
+                                        "👑 Оформить Премиум на сайте",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(onClick = { premiumStoriesDialogOpen = false }) {
+                                    Text("Позже", color = InkSecondary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
 
                 // --- Компактная проверка личности (раскрывается по нажатию) ---
-                if (!verified) {
+                if (!verified && !isCreator) {
                     ProfileLightCard {
                         Row(
                             modifier = Modifier
@@ -1042,7 +1149,7 @@ fun MyProfileScreen(
             onDismissRequest = { statusPickerOpen = false },
             containerColor = Paper,
             shape = RoundedCornerShape(20.dp),
-            title = { Text("Статус", color = InkMain, fontWeight = FontWeight.Bold) },
+            title = { Text("Живой статус", color = InkMain, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     MoodOptions.forEach { option ->

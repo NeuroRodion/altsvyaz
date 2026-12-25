@@ -1,9 +1,15 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,6 +114,8 @@ import ru.neurorodion.altsvyaz.data.Account
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
+import ru.neurorodion.altsvyaz.push.AltSvyazPushService
+import ru.neurorodion.altsvyaz.push.BootReceiver
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.centerCrop
 import ru.neurorodion.altsvyaz.ui.components.compressJpeg
@@ -169,6 +177,7 @@ fun SettingsScreen(
     var addAccountOpen by remember { mutableStateOf(false) }
     var favoritesOpen by remember { mutableStateOf(false) }
     var notifOpen by remember { mutableStateOf(false) }
+    var pushEnabled by remember { mutableStateOf(session.pushEnabled) }
     var appearanceOpen by remember { mutableStateOf(false) }
     var dataOpen by remember { mutableStateOf(false) }
     var policyOpen by remember { mutableStateOf(false) }
@@ -180,13 +189,13 @@ fun SettingsScreen(
     var devices by remember { mutableStateOf<List<ru.neurorodion.altsvyaz.data.DeviceInfo>>(emptyList()) }
     var devicesBusy by remember { mutableStateOf(false) }
     var devicesMsg by remember { mutableStateOf("") }
-    // Подключение нового устройства по 6-значному коду
+    // Подключение нового устройства: сканер QR камерой / скриншот из галереи / 6-значный код вручную
     var linkOpen by remember { mutableStateOf(false) }
     var linkCode by remember { mutableStateOf("") }
-    var linkExpiresAt by remember { mutableStateOf(0L) }
     var linkBusy by remember { mutableStateOf(false) }
     var linkMsg by remember { mutableStateOf("") }
     var linkConfirmed by remember { mutableStateOf(false) }
+    var linkScanning by remember { mutableStateOf(false) }
     var antiScamEnabled by remember { mutableStateOf(session.antiScamEnabled) }
     var recoveryCopied by remember { mutableStateOf(false) }
     var pinEnabled by remember { mutableStateOf(session.pinEnabled) }
@@ -194,6 +203,34 @@ fun SettingsScreen(
     var pinDialogOpen by remember { mutableStateOf(false) }
     var pinDialogForBiometric by remember { mutableStateOf(false) }
     val biometricAvailable = remember { ru.neurorodion.altsvyaz.ui.components.isBiometricAvailable(context) }
+
+    // Включение фоновых уведомлений: сначала разрешение Android 13+, затем запуск сервиса
+    // и запрос отключения энергосбережения батареи (Xiaomi / Honor / Huawei / Samsung).
+    val pushPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        pushEnabled = granted
+        session.pushEnabled = granted
+        if (granted) {
+            AltSvyazPushService.start(context)
+            BootReceiver.scheduleWatchdog(context)
+            AltSvyazPushService.requestBatteryExemption(context)
+        }
+    }
+
+    fun enableBackgroundPush() {
+        val needsPerm = Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsPerm) {
+            pushPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            pushEnabled = true
+            session.pushEnabled = true
+            AltSvyazPushService.start(context)
+            BootReceiver.scheduleWatchdog(context)
+            AltSvyazPushService.requestBatteryExemption(context)
+        }
+    }
 
     LaunchedEffect(refreshNonce) {
         displayName = session.displayName
@@ -241,7 +278,55 @@ fun SettingsScreen(
         }
     }
 
-    val isCreator = remember(username, displayName) { DeviceUtils.isCreator(username, displayName) }
+    val isCreator = remember(username, displayName) { DeviceUtils.isCreator(username, displayName) || session.isCreator }
+
+    // Подтверждение кода с авторизованного телефона (вызывается сканером/галереей/вручную).
+    fun confirmLinkCode(raw: String) {
+        val code = ru.neurorodion.altsvyaz.ui.components.parseLinkCode(raw)
+            ?: raw.filter { it.isDigit() }.take(6)
+        if (!Regex("^\\d{6}$").matches(code)) {
+            linkMsg = "Нужен 6-значный код или QR-код АльтСвязь"
+            return
+        }
+        linkCode = code
+        linkScanning = false
+        linkBusy = true
+        linkMsg = "Подтверждаем устройство…"
+        scope.launch {
+            try {
+                val (_, ok) = repository.deviceLinkConfirm(code)
+                linkConfirmed = ok
+                if (ok) {
+                    linkMsg = "Устройство подключено ✓ Новое устройство войдёт автоматически"
+                    try { devices = repository.devices() } catch (_: Exception) { }
+                } else {
+                    linkMsg = "Не удалось подтвердить. Возможно, код истёк — обновите QR на новом устройстве."
+                }
+            } catch (_: Exception) {
+                linkMsg = "Нет связи с сервером"
+            }
+            linkBusy = false
+        }
+    }
+
+    // Скриншот QR-кода из галереи → ML Kit распознаёт код → подтверждаем устройство.
+    val linkQrGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        linkBusy = true
+        linkMsg = "Распознаём QR-код из изображения…"
+        ru.neurorodion.altsvyaz.ui.components.scanQrFromUri(context, uri) { code ->
+            scope.launch {
+                if (code == null) {
+                    linkBusy = false
+                    linkMsg = "На изображении не найден QR-код АльтСвязь (altsvyaz://link?code=…)"
+                } else {
+                    confirmLinkCode(code)
+                }
+            }
+        }
+    }
 
     Scaffold(
         containerColor = Background,
@@ -296,11 +381,10 @@ fun SettingsScreen(
                                     displayName.ifEmpty { username },
                                     style = AltType.SectionTitle,
                                     color = InkMain,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (isCreator) {
+                                if (isCreator || session.isVerified) {
                                     Icon(
                                         Icons.Rounded.Verified,
                                         contentDescription = "Создатель",
@@ -310,7 +394,7 @@ fun SettingsScreen(
                                 }
                             }
                             Spacer(Modifier.height(2.dp))
-                            Text("@$username", style = AltType.Caption, color = RoyalBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("@$username", style = AltType.Caption, color = RoyalBlue, maxLines = 2)
                             Spacer(Modifier.height(2.dp))
                             Text("ID: ${session.userKey.take(8).uppercase()}", style = AltType.Meta, color = InkTertiary)
                         }
@@ -374,15 +458,13 @@ fun SettingsScreen(
                                 "Код восстановления",
                                 style = AltType.Body,
                                 color = InkMain,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                             )
                             Text(
                                 session.recoveryCode.ifEmpty { "Появится после входа в аккаунт" },
                                 style = AltType.Caption,
                                 color = if (session.recoveryCode.isNotEmpty()) RoyalBlue else InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -478,7 +560,6 @@ fun SettingsScreen(
                                 style = AltType.Body,
                                 color = InkMain,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "Проверка входящих ссылок и попыток выманить коды и деньги",
@@ -511,8 +592,7 @@ fun SettingsScreen(
                                 "Уведомлять о новых входах",
                                 style = AltType.Body,
                                 color = InkMain,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                             )
                             Text(
                                 "Push и баннер при входе с нового устройства",
@@ -744,11 +824,10 @@ fun SettingsScreen(
                                         acc.displayName.ifEmpty { acc.username },
                                         fontWeight = FontWeight.SemiBold,
                                         color = InkMain,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    if (acc.isVerified) {
+                                    if (acc.isVerified || DeviceUtils.isCreator(acc.username, acc.displayName)) {
                                         Spacer(Modifier.size(4.dp))
                                         Icon(
                                             Icons.Rounded.Verified,
@@ -763,8 +842,7 @@ fun SettingsScreen(
                                         "@${acc.username}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = InkSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2,
                                     )
                                     if (index == active) {
                                         Spacer(Modifier.size(8.dp))
@@ -954,15 +1032,13 @@ fun SettingsScreen(
                                             d.device.ifEmpty { "Устройство" } + if (d.isCurrent) " · это устройство" else "",
                                             style = AltType.Body.copy(fontWeight = FontWeight.Medium),
                                             color = InkMain,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            maxLines = 2,
                                         )
                                         Text(
                                             listOf(d.os, d.city, d.onlineLabel).filter { it.isNotBlank() }.joinToString(" · "),
                                             style = AltType.Caption,
                                             color = InkSecondary,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     if (d.isCurrent) {
@@ -978,30 +1054,15 @@ fun SettingsScreen(
                         Text(devicesMsg, style = AltType.Caption, color = palette.accent)
                     }
                     Spacer(Modifier.height(12.dp))
-                    // Подключение нового устройства по 6-значному коду
+                    // Подключение нового устройства: QR камерой / галерея / 6-значный код
                     Button(
                         onClick = {
                             linkOpen = true
                             linkCode = ""
-                            linkExpiresAt = 0L
                             linkMsg = ""
                             linkConfirmed = false
-                            linkBusy = true
-                            scope.launch {
-                                try {
-                                    val r = repository.deviceLinkInit()
-                                    if (r != null && r.optBoolean("ok", false)) {
-                                        linkCode = r.optString("code", "")
-                                        linkExpiresAt = System.currentTimeMillis() + 300_000L
-                                        linkMsg = "Введите код на новом устройстве, затем нажмите «Подтвердить подключение»"
-                                    } else {
-                                        linkMsg = "Не удалось получить код. Попробуйте ещё раз."
-                                    }
-                                } catch (_: Exception) {
-                                    linkMsg = "Нет связи с сервером"
-                                }
-                                linkBusy = false
-                            }
+                            linkBusy = false
+                            linkScanning = false
                         },
                         enabled = !devicesBusy,
                         shape = RoundedCornerShape(14.dp),
@@ -1041,97 +1102,149 @@ fun SettingsScreen(
         }
     }
 
-    // Подключение нового устройства по 6-значному коду
+    // Подключить устройство: сканер QR камерой (CameraX + ML Kit), скриншот из галереи, код вручную
     if (linkOpen) {
-        Dialog(onDismissRequest = { linkOpen = false }) {
+        Dialog(onDismissRequest = { if (!linkBusy) { linkScanning = false; linkOpen = false } }) {
             Surface(shape = RoundedCornerShape(20.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Подключить устройство",
+                            if (linkScanning) "Сканирование QR-кода" else "Подключить устройство",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = InkMain,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButtonSmall({ linkOpen = false })
+                        IconButtonSmall({ if (!linkBusy) { linkScanning = false; linkOpen = false } })
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Введите 6-значный код на новом устройстве (сайт или другое приложение) в течение 5 минут, затем нажмите «Подтвердить подключение».",
-                        style = AltType.Caption,
-                        color = InkSecondary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    if (linkBusy) {
-                        Box(modifier = Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.height(6.dp))
+
+                    if (linkScanning) {
+                        // Живая камера: навели на QR-код с экрана входа нового устройства — сразу подтверждаем.
+                        Text(
+                            "Наведите камеру на QR-код с экрана входа нового устройства (altsvyaz://link?code=…).",
+                            style = AltType.Caption,
+                            color = InkSecondary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(290.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF0B0F17)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ru.neurorodion.altsvyaz.ui.components.QrCameraScanner(
+                                modifier = Modifier.fillMaxSize(),
+                                onDetected = { code -> confirmLinkCode(code) },
+                                onPermissionDenied = {
+                                    linkScanning = false
+                                    linkMsg = "Без разрешения на камеру сканирование недоступно — введите код вручную или выберите скриншот."
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "При наведении на QR-код вход на новом устройстве подтвердится автоматически.",
+                            style = AltType.Caption,
+                            color = InkTertiary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        TextButton(
+                            onClick = { linkScanning = false },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Ввести код вручную", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else if (linkConfirmed) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "✓ Устройство подключено",
+                                style = AltType.Body.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF16A34A),
+                            )
+                        }
+                        Text(
+                            linkMsg.ifEmpty { "Новое устройство войдёт в аккаунт автоматически." },
+                            style = AltType.Caption,
+                            color = InkSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { linkOpen = false },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) {
+                            Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
-                        if (linkCode.isNotBlank()) {
-                            Surface(color = SearchBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    linkCode.chunked(3).joinToString(" "),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = InkMain,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                                )
+                        Text(
+                            "Отсканируйте QR-код с экрана входа на новом устройстве (АльтСвязь или сайт) или введите 6-значный код вручную. Код действует 3 минуты.",
+                            style = AltType.Caption,
+                            color = InkSecondary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        // 1) Сканер камерой
+                        Button(
+                            onClick = { linkScanning = true; linkMsg = "" },
+                            enabled = !linkBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text("📷 Сканировать QR-код камерой", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        // 2) Скриншот QR из галереи
+                        Button(
+                            onClick = { linkQrGalleryLauncher.launch("image/*") },
+                            enabled = !linkBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = SearchBg, contentColor = InkMain),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) {
+                            Text("🖼 Выбрать скриншот QR из галереи", fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        // 3) Ручной ввод 6-значного кода
+                        OutlinedTextField(
+                            value = linkCode,
+                            onValueChange = { v -> linkCode = v.filter { it.isDigit() }.take(6); linkMsg = "" },
+                            label = { Text("6-значный код с нового устройства") },
+                            placeholder = { Text("например, 482913") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (linkBusy) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Код действует 5 минут и одноразовый.", style = AltType.Caption, color = InkTertiary)
-                            Spacer(Modifier.height(10.dp))
-                            if (linkConfirmed) {
-                                Text(
-                                    "Устройство подключено ✓",
-                                    style = AltType.Body,
-                                    color = Color(0xFF16A34A),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            } else {
-                                Button(
-                                    onClick = {
-                                        linkBusy = true
-                                        linkMsg = ""
-                                        scope.launch {
-                                            try {
-                                                val (_, ok) = repository.deviceLinkConfirm(linkCode)
-                                                linkConfirmed = ok
-                                                if (ok) {
-                                                    linkMsg = "Устройство подключено ✓"
-                                                    try { devices = repository.devices() } catch (_: Exception) { }
-                                                } else {
-                                                    linkMsg = "Не удалось подтвердить. Возможно, код истёк."
-                                                }
-                                            } catch (_: Exception) {
-                                                linkMsg = "Нет связи с сервером"
-                                            }
-                                            linkBusy = false
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                                ) {
-                                    Text("✓ Подтвердить подключение", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                }
+                        } else {
+                            Button(
+                                onClick = { confirmLinkCode(linkCode) },
+                                enabled = linkCode.length == 6,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                            ) {
+                                Text("✓ Подтвердить подключение", color = Color.White, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         if (linkMsg.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                             Text(linkMsg, style = AltType.Caption, color = palette.accent)
-                        }
-                        if (linkConfirmed) {
-                            Spacer(Modifier.height(10.dp))
-                            Button(
-                                onClick = { linkOpen = false },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                                modifier = Modifier.fillMaxWidth().height(46.dp),
-                            ) {
-                                Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            }
                         }
                     }
                 }
@@ -1196,9 +1309,10 @@ fun SettingsScreen(
     if (notifOpen) {
         var notificationsOn by remember { mutableStateOf(session.notificationsOn) }
         var soundsOn by remember { mutableStateOf(session.soundsOn) }
+        LaunchedEffect(notifOpen) { pushEnabled = session.pushEnabled }
         Dialog(onDismissRequest = { notifOpen = false }) {
             Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
                     Text("Уведомления и звуки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
                     Spacer(Modifier.height(12.dp))
                     ToggleRow(
@@ -1214,6 +1328,50 @@ fun SettingsScreen(
                         checked = soundsOn,
                         onCheckedChange = { soundsOn = it; session.soundsOn = it },
                     )
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { if (pushEnabled) { pushEnabled = false; session.pushEnabled = false; AltSvyazPushService.stop(context) } else enableBackgroundPush() }
+                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Мгновенные фоновые уведомления (работают без Google Play)",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkMain,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (pushEnabled)
+                                    "Приходят, даже когда приложение закрыто. Разрешите работу в фоне без энергосбережения — особенно важно на Xiaomi, Honor, Huawei и Samsung."
+                                else
+                                    "Включите, чтобы получать сообщения, взаимные симпатии и ответы поддержки в любое время",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = pushEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) enableBackgroundPush()
+                                else {
+                                    pushEnabled = false
+                                    session.pushEnabled = false
+                                    AltSvyazPushService.stop(context)
+                                }
+                            },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = paletteAccent(),
+                                uncheckedThumbColor = InkSecondary,
+                                uncheckedTrackColor = InkSecondary.copy(0.20f),
+                            ),
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = { notifOpen = false },
@@ -1373,8 +1531,7 @@ private fun SettingsRow(
             title,
             style = AltType.Body,
             color = InkMain,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
             modifier = Modifier.weight(1f),
         )
         if (subtitle.isNotEmpty()) {
@@ -1383,8 +1540,7 @@ private fun SettingsRow(
                 subtitle,
                 style = AltType.Caption,
                 color = if (subtitleAccent) RoyalBlue else InkTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
             )
         }
         Spacer(Modifier.width(4.dp))

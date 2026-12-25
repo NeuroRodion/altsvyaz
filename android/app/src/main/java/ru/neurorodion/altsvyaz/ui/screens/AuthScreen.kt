@@ -1,8 +1,11 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,18 +14,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,29 +46,51 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import ru.neurorodion.altsvyaz.data.Account
+import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
-import ru.neurorodion.altsvyaz.ui.theme.ChatBg
-import ru.neurorodion.altsvyaz.ui.theme.Hairline
-import ru.neurorodion.altsvyaz.ui.theme.InkMain
-import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
-import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
-import ru.neurorodion.altsvyaz.ui.theme.Paper
-import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
+import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
+import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import java.io.File
+
+// Современный светлый дизайн входа (Telegram / iOS): фиксированная светлая палитра.
+private val AuthBg = Color(0xFFF5F7FB)
+private val AuthCard = Color(0xFFFFFFFF)
+private val AuthInk = Color(0xFF0F172A)
+private val AuthInkSecondary = Color(0xFF64748B)
+private val AuthInkTertiary = Color(0xFF94A3B8)
+private val AuthBorder = Color(0xFFDDE3EC)
+private val AuthBlue = Color(0xFF1A6DFF)
+private val AuthGreen = Color(0xFF10B981)
+private val AuthRed = Color(0xFFDC2626)
+
+private val NICK_REGEX = Regex("^[a-z0-9_.]{3,24}$")
+
+/** Очистка @username: нижний регистр, без пробелов и ведущих «@», максимум 24 символа. */
+private fun cleanUsername(raw: String): String =
+    raw.lowercase().replace(Regex("\\s+"), "").removePrefix("@").take(24)
 
 @Composable
 fun AuthScreen(
@@ -77,6 +107,12 @@ fun AuthScreen(
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var savedProfiles by remember { mutableStateOf(session.savedProfiles()) }
+
+    // Живая подсказка по @username: "" | "checking" | "free" | "exists"
+    var usernameCheck by remember { mutableStateOf("") }
+    var existingName by remember { mutableStateOf("") }
+
+    // Сброс пароля по резервному коду ALT-XXXX-XXXX
     var resetOpen by remember { mutableStateOf(false) }
     var recoveryCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -85,9 +121,26 @@ fun AuthScreen(
     var resetDone by remember { mutableStateOf("") }
     var showResetPass by remember { mutableStateOf(false) }
     var lastRecoveryCode by remember { mutableStateOf("") }
+
+    // Возрастной барьер 18+
     var ageInput by remember { mutableStateOf("") }
-    var ageConfirmed by remember { mutableStateOf(false) }
     var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
+
+    // Вход по QR-коду (настоящая генерация QR + опрос link_poll каждые 2 сек)
+    var qrOpen by remember { mutableStateOf(false) }
+    var qrBusy by remember { mutableStateOf(false) }
+    var qrCode by remember { mutableStateOf("") }
+    var qrData by remember { mutableStateOf("") }
+    var qrSecondsLeft by remember { mutableStateOf(0) }
+    var qrStatus by remember { mutableStateOf("") }
+    var qrNonce by remember { mutableStateOf(0) }
+
+    // Восстановление ключа E2EE после QR-входа (пароль нужен только для расшифровки истории)
+    var restorePromptOpen by remember { mutableStateOf(false) }
+    var restoreAuthObj by remember { mutableStateOf<JSONObject?>(null) }
+    var restorePass by remember { mutableStateOf("") }
+    var restoreError by remember { mutableStateOf("") }
+    var restoreBusy by remember { mutableStateOf(false) }
 
     fun blockUnderage() {
         session.isUnderageBlocked = true
@@ -100,53 +153,250 @@ fun AuthScreen(
         return
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = ChatBg) {
+    // ---------- Живая проверка @username (свободен / вход в существующий аккаунт) ----------
+    LaunchedEffect(username) {
+        usernameCheck = ""
+        existingName = ""
+        val u = username.trim()
+        if (!NICK_REGEX.matches(u)) return@LaunchedEffect
+        usernameCheck = "checking"
+        delay(350)
+        try {
+            val o = repository.checkUsername(u)
+            if (o != null && o.optBoolean("ok", false)) {
+                if (o.optBoolean("exists", false)) {
+                    usernameCheck = "exists"
+                    existingName = Json.get(o, "display_name")
+                } else {
+                    usernameCheck = "free"
+                }
+            } else {
+                usernameCheck = ""
+            }
+        } catch (_: Exception) {
+            usernameCheck = ""
+        }
+    }
+
+    // ---------- Общая обработка успешного входа ----------
+    fun persistSession(obj: JSONObject, fallbackUsername: String): String {
+        val u = Json.get(obj, "username").ifEmpty { fallbackUsername }
+        val dn = Json.get(obj, "display_name").ifEmpty { u }
+        val token = Json.get(obj, "session_token").ifEmpty { Json.get(obj, "token") }
+        val email = Json.get(obj, "email")
+        val uk = Json.get(obj, "user_key")
+        val isPro = obj.optBoolean("is_pro", false)
+        val verified = obj.optBoolean("verified", false) || obj.optBoolean("is_verified", false)
+        val verifyCode = Json.get(obj, "verify_code")
+        val recovery = Json.get(obj, "recovery_code")
+        if (uk.isNotEmpty()) session.userKey = uk
+        session.username = u
+        session.displayName = dn
+        if (email.isNotEmpty()) session.email = email
+        if (token.isNotEmpty()) session.sessionToken = token
+        session.profileIsPro = isPro
+        session.isVerified = verified
+        if (verifyCode.isNotEmpty()) session.verifyCode = verifyCode
+        if (recovery.isNotEmpty()) session.recoveryCode = recovery
+        lastRecoveryCode = recovery
+        session.needsAutoVerify = obj.optBoolean("needs_auto_verify", false)
+        // Аватар с сервера: если пустой — локальное фото не затираем, а доотправляем.
+        val serverAvatar = Json.get(obj, "avatar_b64")
+            .ifEmpty { Json.get(obj, "avatar_url") }
+            .ifEmpty { Json.get(obj, "avatar") }
+        val needUpload = session.applyServerAvatar(serverAvatar)
+        session.onboarded = true
+        session.syncCurrentAccount()
+        if (needUpload.isNotEmpty()) {
+            scope.launch {
+                try { repository.uploadAvatar(needUpload) } catch (_: Exception) { }
+            }
+        }
+        return session.userKey
+    }
+
+    /**
+     * E2EE-ключ: если на сервере есть encrypted_key_backup — восстанавливаем
+     * приватный ключ мастер-ключом из пароля (PBKDF2-SHA256 -> AES-256-GCM).
+     * Если бэкапа нет — шифруем текущий ключ паролем и сохраняем через /api/e2ee/backup_key.
+     */
+    fun secureE2ee(uk: String, plainPassword: String, serverBackup: String): Boolean {
+        if (plainPassword.isEmpty() || uk.isBlank()) return false
+        return try {
+            if (serverBackup.isNotEmpty()) {
+                // Не затираем серверный бэкап, если расшифровать не удалось.
+                CryptoE2EE.restoreKeyFromPasswordBackup(context, uk, plainPassword, serverBackup)
+            } else {
+                val blob = CryptoE2EE.createPasswordBackup(context, uk, plainPassword)
+                if (blob != null) {
+                    scope.launch {
+                        try { repository.backupE2eeKey(blob) } catch (_: Exception) { }
+                    }
+                    true
+                } else false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun completeLogin(obj: JSONObject, fallbackUsername: String, plainPassword: String) {
+        val serverBackup = Json.get(obj, "encrypted_key_backup")
+        val uk = persistSession(obj, fallbackUsername)
+        secureE2ee(uk, plainPassword, serverBackup)
+        onSuccess(session.username)
+    }
+
+    // ---------- QR-вход ----------
+    fun startQr() {
+        qrBusy = true
+        qrCode = ""
+        qrData = ""
+        qrSecondsLeft = 0
+        qrStatus = "Создаём QR-код…"
+        scope.launch {
+            try {
+                val o = repository.deviceLinkInit()
+                if (o != null && o.optBoolean("ok", false)) {
+                    val c = Json.get(o, "code")
+                    val data = Json.get(o, "qr_data").ifEmpty { "altsvyaz://link?code=$c" }
+                    qrCode = c
+                    qrData = data
+                    qrSecondsLeft = o.optInt("expires_in_seconds", 180).let { if (it <= 0) 180 else it }
+                    qrStatus = "Откройте АльтСвязь на телефоне: Настройки → Устройства → «➕ Подключить устройство» и наведите камеру на QR-код"
+                } else {
+                    qrStatus = Json.get(o, "error").ifEmpty { "Не удалось создать QR-код. Проверьте подключение к интернету." }
+                }
+            } catch (_: Exception) {
+                qrStatus = "Нет связи с сервером"
+            }
+            qrBusy = false
+        }
+    }
+
+    LaunchedEffect(qrOpen) {
+        if (qrOpen) {
+            startQr()
+        } else {
+            qrCode = ""
+            qrData = ""
+            qrStatus = ""
+            qrSecondsLeft = 0
+        }
+    }
+
+    // Опрос link_poll каждые 2 секунды, пока открыт QR-экран.
+    LaunchedEffect(qrOpen, qrCode, qrNonce) {
+        if (!qrOpen || qrCode.isEmpty()) return@LaunchedEffect
+        val startedAt = System.currentTimeMillis()
+        while (qrOpen && qrCode.isNotEmpty()) {
+            val elapsed = ((System.currentTimeMillis() - startedAt) / 1000L).toInt()
+            qrSecondsLeft = (180 - elapsed).coerceAtLeast(0)
+            if (qrSecondsLeft <= 0) {
+                qrStatus = "Срок действия QR-кода истёк. Нажмите «Обновить QR-код»."
+                break
+            }
+            delay(2000)
+            try {
+                val o = repository.deviceLinkPoll(qrCode)
+                if (o == null) continue
+                val st = Json.get(o, "status")
+                if (o.optBoolean("ok", false) && st == "confirmed" && Json.get(o, "session_token").isNotEmpty()) {
+                    qrOpen = false
+                    val backup = Json.get(o, "encrypted_key_backup")
+                    if (backup.isNotEmpty()) {
+                        // Сначала сохраняем сессию, затем просим пароль только для расшифровки ключа E2EE.
+                        persistSession(o, "")
+                        restoreAuthObj = o
+                        restorePass = ""
+                        restoreError = ""
+                        restorePromptOpen = true
+                    } else {
+                        completeLogin(o, "", "")
+                        onSuccess(session.username)
+                    }
+                    break
+                }
+                if (st == "expired" || st == "consumed" || st == "not_found") {
+                    qrStatus = when (st) {
+                        "expired" -> "Срок действия QR-кода истёк. Нажмите «Обновить QR-код»."
+                        "consumed" -> "QR-код уже использован. Нажмите «Обновить QR-код»."
+                        else -> "QR-код не найден. Нажмите «Обновить QR-код»."
+                    }
+                    break
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    // ---------- Экран входа ----------
+    Surface(modifier = Modifier.fillMaxSize(), color = AuthBg) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(horizontal = 22.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            // Фирменная иконка АльтСвязь
+            BrandAvatar(kind = BrandKind.CHANNEL, size = 76, modifier = Modifier.size(76.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
-                text = "АльтСвязь",
-                fontSize = 28.sp,
+                text = "Добро пожаловать в АльтСвязь",
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = InkMain,
+                color = AuthInk,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = "Вход в АльтСвязь",
+                text = "Войдите по @username и паролю или отсканируйте QR-код",
                 fontSize = 14.sp,
-                color = InkSecondary,
+                color = AuthInkSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+                modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
             )
-            Text(
-                text = "Введите никнейм и пароль — новый аккаунт создастся автоматически",
-                fontSize = 12.sp,
-                color = InkTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
-            )
+
+            // Плашка реальной криптозащиты: PBKDF2-SHA256 для пароля + E2EE для переписки.
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                color = Color(0xFFECFDF3),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, AuthGreen.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "🛡️ Защита PBKDF2-SHA256 + сквозное шифрование E2EE активны",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF14532D),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
 
             // «Быстрый вход»: сохранённые на устройстве аккаунты (saved_profiles)
             if (savedProfiles.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 Surface(
-                    color = Paper,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(0.5.dp, Hairline),
+                    color = AuthCard,
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, AuthBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Text(
                             text = "Быстрый вход",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = InkMain,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                            fontSize = 15.sp,
+                            color = AuthInk,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
                         )
                         savedProfiles.forEachIndexed { idx, acc ->
                             SavedAccountRow(acc = acc, enabled = !busy) {
@@ -164,7 +414,6 @@ fun AuthScreen(
                                             if (!okMe) {
                                                 val err = Json.get(me, "error")
                                                 if (err.isNotEmpty()) {
-                                                    // Аккаунт удалён/недоступен — убираем из быстрого входа
                                                     session.logout()
                                                     if (err.contains("не найден", ignoreCase = true) ||
                                                         err.contains("удал", ignoreCase = true)
@@ -184,256 +433,450 @@ fun AuthScreen(
                                 }
                             }
                             if (idx < savedProfiles.size - 1) {
-                                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                                HorizontalDivider(color = AuthBorder, thickness = 0.5.dp)
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(32.dp))
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it.lowercase().trim() },
-                label = { Text("Никнейм") },
-                placeholder = { Text("например, rodion_dev") },
-                singleLine = true,
-                isError = error.isNotBlank() && !error.startsWith("Пароль"),
-                supportingText = {
-                    if (error.isNotBlank() && !error.startsWith("Пароль")) Text(error, color = Color(0xFFDC2626))
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Paper,
-                    unfocusedContainerColor = Paper,
-                ),
+
+            Spacer(Modifier.height(18.dp))
+
+            // Карточка формы
+            Surface(
+                color = AuthCard,
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, AuthBorder),
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text("Ваше имя (необязательно)") },
-                placeholder = { Text("как вас показывать в чате") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Paper,
-                    unfocusedContainerColor = Paper,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = ageInput,
-                onValueChange = { v ->
-                    ageInput = v.filter { it.isDigit() }.take(3)
-                    ageConfirmed = false
-                    error = ""
-                },
-                label = { Text("Возраст (18+)") },
-                placeholder = { Text("полных лет, например 21") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Paper,
-                    unfocusedContainerColor = Paper,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AgeChoiceButton(
-                    title = "Мне уже исполнилось 18 лет",
-                    selected = ageConfirmed,
-                    accent = RoyalBlue,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    val entered = ageInput.trim().toIntOrNull()
-                    if (ageInput.isNotBlank() && entered == null) {
-                        error = "Введите возраст цифрами"
-                    } else if (entered != null && entered < 18) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    // @username с живой подсказкой
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = cleanUsername(it); error = "" },
+                        label = { Text("@username") },
+                        placeholder = { Text("например, rodion_dev") },
+                        singleLine = true,
+                        isError = username.isNotBlank() && !NICK_REGEX.matches(username),
+                        supportingText = {
+                            when {
+                                username.isBlank() -> Text(
+                                    "3–24 символа: a-z, 0-9, _ или .",
+                                    color = AuthInkTertiary, fontSize = 12.sp,
+                                )
+                                !NICK_REGEX.matches(username) -> Text(
+                                    "Никнейм: 3–24 символа, латиница a-z, цифры 0-9, _ или .",
+                                    color = AuthRed, fontSize = 12.sp,
+                                )
+                                usernameCheck == "checking" -> Text(
+                                    "Проверяем ник…", color = AuthInkSecondary, fontSize = 12.sp,
+                                )
+                                usernameCheck == "free" -> Text(
+                                    "✓ Ник свободен — создадим новый аккаунт", color = AuthGreen, fontSize = 12.sp,
+                                )
+                                usernameCheck == "exists" -> Text(
+                                    "✓ Ник занят — это вход в существующий аккаунт" +
+                                        if (existingName.isNotBlank()) " ($existingName)" else "",
+                                    color = AuthBlue, fontSize = 12.sp,
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    // Имя (для новых аккаунтов)
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it.take(40) },
+                        label = { Text("Имя") },
+                        placeholder = { Text("как вас показывать в чате") },
+                        supportingText = {
+                            Text(
+                                if (usernameCheck == "free") "Так вас увидят в чатах и профиле"
+                                else "Для новых аккаунтов — как вас показывать в чате",
+                                color = AuthInkTertiary, fontSize = 12.sp,
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    // Пароль с кнопкой-глазом
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it; error = "" },
+                        label = { Text("Пароль") },
+                        placeholder = { Text("минимум 4 символа") },
+                        singleLine = true,
+                        isError = password.isNotEmpty() && password.length < 4,
+                        supportingText = {
+                            if (password.isNotEmpty() && password.length < 4) {
+                                Text("Пароль минимум 4 символа", color = AuthRed, fontSize = 12.sp)
+                            }
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showPass = !showPass }) {
+                                Icon(
+                                    if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    contentDescription = if (showPass) "Скрыть пароль" else "Показать пароль",
+                                    tint = AuthInkSecondary,
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    // Возраст 18+
+                    OutlinedTextField(
+                        value = ageInput,
+                        onValueChange = { v ->
+                            ageInput = v.filter { it.isDigit() }.take(3)
+                            error = ""
+                        },
+                        label = { Text("Возраст (18+)") },
+                        placeholder = { Text("полных лет, например 21") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    // Никакого обхода без ввода возраста: только честный возраст 18+.
+                    AgeChoiceButton(
+                        title = "Мне меньше 18 лет",
+                        selected = false,
+                        accent = AuthRed,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         blockUnderage()
-                    } else {
-                        ageConfirmed = true
-                        error = ""
                     }
-                }
-                AgeChoiceButton(
-                    title = "Мне меньше 18 лет",
-                    selected = false,
-                    accent = Color(0xFFDC2626),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    blockUnderage()
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Пароль") },
-                placeholder = { Text("минимум 4 символа") },
-                singleLine = true,
-                isError = password.isNotEmpty() && password.length < 4,
-                supportingText = {
-                    if (password.isNotEmpty() && password.length < 4) Text("Пароль минимум 4 символа", color = Color(0xFFDC2626))
-                    else if (error.isNotBlank() && error.startsWith("Пароль")) Text(error, color = Color(0xFFDC2626))
-                    else if (error.isNotBlank() && !error.startsWith("Ник") && !error.startsWith("Введите")) Text(error, color = Color(0xFFDC2626))
-                },
-                trailingIcon = {
-                    IconButton(onClick = { showPass = !showPass }) {
-                        Icon(
-                            if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (showPass) "Скрыть" else "Показать",
-                            tint = InkSecondary,
+
+                    if (error.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(error, color = AuthRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = {
+                            error = ""
+                            val nick = cleanUsername(username)
+                            if (nick.isEmpty()) { error = "Введите @username"; return@Button }
+                            if (!NICK_REGEX.matches(nick)) {
+                                error = "Никнейм: 3–24 символа, латиница a-z, цифры 0-9, _ или ."
+                                return@Button
+                            }
+                            if (password.length < 4) { error = "Пароль минимум 4 символа"; return@Button }
+                            val enteredAge = ageInput.trim().toIntOrNull()
+                            if (ageInput.isBlank() || enteredAge == null) {
+                                error = "Укажите возраст цифрами (полных лет, 18+)"
+                                return@Button
+                            }
+                            if (enteredAge < 18) { blockUnderage(); return@Button }
+                            if (enteredAge > 120) { error = "Проверьте указанный возраст"; return@Button }
+                            session.ageOk = true
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val (obj, ok) = repository.authQuick(
+                                        nick, password, displayName.trim(), enteredAge,
+                                    )
+                                    busy = false
+                                    if (ok && obj != null) {
+                                        completeLogin(obj, nick, password)
+                                    } else {
+                                        error = Json.get(obj, "error").ifEmpty { "Ошибка входа" }
+                                    }
+                                } catch (_: Exception) {
+                                    busy = false
+                                    error = "Нет связи с сервером"
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AuthBlue,
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        if (busy) CircularProgressIndicator(
+                            color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp),
+                        ) else Text(
+                            "Войти / Создать аккаунт",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Paper,
-                    unfocusedContainerColor = Paper,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-                visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-            )
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    error = ""
-                    val nick = username.trim()
-                    if (nick.isEmpty()) { error = "Введите никнейм"; return@Button }
-                    if (!nick.matches(Regex("^[a-z0-9_.]{3,24}$"))) {
-                        error = "Никнейм: 3–24 символа, латин a-z, цифры 0-9, _ или ."
-                        return@Button
+
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HorizontalDivider(color = AuthBorder, thickness = 1.dp, modifier = Modifier.weight(1f))
+                        Text("или", color = AuthInkTertiary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp))
+                        HorizontalDivider(color = AuthBorder, thickness = 1.dp, modifier = Modifier.weight(1f))
                     }
-                    if (password.length < 4) { error = "Пароль минимум 4 символа"; return@Button }
-                    val enteredAge = ageInput.trim().toIntOrNull()
-                    if (ageInput.isNotBlank()) {
-                        if (enteredAge == null) { error = "Введите возраст цифрами"; return@Button }
-                        if (enteredAge < 18) { blockUnderage(); return@Button }
-                        ageConfirmed = true
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedButton(
+                        onClick = { qrOpen = true },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, AuthBlue),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
+                    ) {
+                        Text("📷 Войти по QR-коду", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if (!ageConfirmed) {
-                        error = "Подтвердите, что вам исполнилось 18 лет (18+)"
-                        return@Button
+
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = {
+                            resetOpen = true
+                            resetError = ""
+                            resetDone = ""
+                            recoveryCode = ""
+                            newPassword = ""
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, AuthBlue),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
+                    ) {
+                        Text(
+                            "Восстановить по резервному коду",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
-                    busy = true
-                    scope.launch {
-                        val (obj, ok) = repository.authQuick(nick, password, displayName.trim(), enteredAge ?: 18)
-                        busy = false
-                        if (ok && obj != null) {
-                            val u = Json.get(obj, "username").ifEmpty { nick }
-                            val dn = Json.get(obj, "display_name").ifEmpty { u }
-                            val token = Json.get(obj, "session_token")
-                            val email = Json.get(obj, "email")
-                            val uk = Json.get(obj, "user_key")
-                            val isPro = obj.optBoolean("is_pro", false)
-                            val verified = obj.optBoolean("verified", false) || obj.optBoolean("is_verified", false)
-                            val verifyCode = Json.get(obj, "verify_code")
-                            val recovery = Json.get(obj, "recovery_code")
-                            if (uk.isNotEmpty()) session.userKey = uk
-                            session.username = u
-                            session.displayName = dn
-                            if (email.isNotEmpty()) session.email = email
-                            if (token.isNotEmpty()) session.sessionToken = token
-                            session.profileIsPro = isPro
-                            session.isVerified = verified
-                            if (verifyCode.isNotEmpty()) session.verifyCode = verifyCode
-                            if (recovery.isNotEmpty()) session.recoveryCode = recovery
-                            lastRecoveryCode = recovery
-                            session.needsAutoVerify = obj.optBoolean("needs_auto_verify", false)
-                            // Аватар с сервера: если пустой — локальное фото не затираем, а доотправляем.
-                            val serverAvatar = Json.get(obj, "avatar_b64")
-                                .ifEmpty { Json.get(obj, "avatar_url") }
-                                .ifEmpty { Json.get(obj, "avatar") }
-                            val needUpload = session.applyServerAvatar(serverAvatar)
-                            session.onboarded = true
-                            session.syncCurrentAccount()
-                            if (needUpload.isNotEmpty()) {
-                                try { repository.uploadAvatar(needUpload) } catch (_: Exception) { }
-                            }
-                            onSuccess(u)
-                        } else {
-                            error = Json.get(obj, "error").ifEmpty { "Ошибка входа" }
-                        }
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = RoyalBlue,
-                    contentColor = Color.White,
-                ),
-            ) {
-                if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-                else Text("Войти / Создать аккаунт", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    resetOpen = true
-                    resetError = ""
-                    resetDone = ""
-                    recoveryCode = ""
-                    newPassword = ""
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Забыли пароль?", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
-            }
+
             Text(
-                text = "Вход и регистрация — одна форма. Email не нужен, коды подтверждения не требуются.",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = InkTertiary,
+                text = "Приложение строго 18+. Аккаунт, профиль, чаты и переписка сохраняются в облаке — после переустановки просто войдите снова.",
+                fontSize = 12.sp,
+                color = AuthInkTertiary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+                modifier = Modifier.padding(top = 14.dp, start = 8.dp, end = 8.dp).fillMaxWidth(),
             )
         }
     }
 
-    // Сброс забытого пароля по резервному коду ALT-XXXX-XXXX
+    // ---------- Диалог входа по QR-коду ----------
+    if (qrOpen) {
+        Dialog(onDismissRequest = { qrOpen = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = AuthCard,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "Вход по QR-коду",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AuthInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { qrOpen = false }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Закрыть", tint = AuthInkSecondary)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (qrBusy) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = AuthBlue, strokeWidth = 3.dp)
+                        }
+                    } else if (qrCode.isNotEmpty() && qrData.isNotEmpty()) {
+                        QrCodeView(data = qrData, sizeDp = 236)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "или введите код на телефоне:",
+                            fontSize = 12.sp,
+                            color = AuthInkSecondary,
+                        )
+                        Text(
+                            qrCode.chunked(3).joinToString(" "),
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AuthInk,
+                            letterSpacing = 3.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        Text(
+                            "Код действует ещё ${qrSecondsLeft / 60}:${(qrSecondsLeft % 60).toString().padStart(2, '0')}",
+                            fontSize = 13.sp,
+                            color = if (qrSecondsLeft <= 30) AuthRed else AuthBlue,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            qrStatus,
+                            fontSize = 12.sp,
+                            color = AuthInkSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { qrNonce++; startQr() },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.5.dp, AuthBlue),
+                        ) {
+                            Text("Обновить QR-код", color = AuthBlue, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Text(
+                            qrStatus.ifEmpty { "Не удалось создать QR-код" },
+                            fontSize = 13.sp,
+                            color = AuthInkSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                        Button(
+                            onClick = { qrNonce++; startQr() },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthBlue, contentColor = Color.White),
+                        ) {
+                            Text("Повторить", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- Восстановление ключа E2EE после QR-входа ----------
+    if (restorePromptOpen) {
+        val obj = restoreAuthObj
+        Dialog(onDismissRequest = { /* нельзя закрыть случайно: выберите действие */ }) {
+            Surface(shape = RoundedCornerShape(22.dp), color = AuthCard, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("История сообщений", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = AuthInk)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Введите пароль от аккаунта, чтобы восстановить ключ шифрования и сразу читать всю историю E2EE-чатов на этом устройстве.",
+                        fontSize = 13.sp, color = AuthInkSecondary,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = restorePass,
+                        onValueChange = { restorePass = it; restoreError = "" },
+                        label = { Text("Пароль") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (restoreError.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(restoreError, color = AuthRed, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = {
+                            val o = obj ?: run { restorePromptOpen = false; onSuccess(session.username); return@Button }
+                            val backup = Json.get(o, "encrypted_key_backup")
+                            restoreBusy = true
+                            restoreError = ""
+                            try {
+                                val ok = CryptoE2EE.restoreKeyFromPasswordBackup(
+                                    context, session.userKey, restorePass, backup,
+                                )
+                                restoreBusy = false
+                                if (ok) {
+                                    restorePromptOpen = false
+                                    restoreAuthObj = null
+                                    onSuccess(session.username)
+                                } else {
+                                    restoreError = "Неверный пароль. Попробуйте ещё раз."
+                                }
+                            } catch (_: Exception) {
+                                restoreBusy = false
+                                restoreError = "Не удалось восстановить ключ"
+                            }
+                        },
+                        enabled = !restoreBusy && restorePass.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AuthBlue, contentColor = Color.White),
+                    ) {
+                        if (restoreBusy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        else Text("Восстановить историю", fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = {
+                            restorePromptOpen = false
+                            restoreAuthObj = null
+                            onSuccess(session.username)
+                        },
+                        enabled = !restoreBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Пропустить (создать новый ключ)", color = AuthInkSecondary, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- Сброс забытого пароля по резервному коду ALT-XXXX-XXXX ----------
     if (resetOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!resetBusy) resetOpen = false },
-            containerColor = Paper,
+            containerColor = AuthCard,
             title = {
-                Text(
-                    "Сброс пароля",
-                    color = InkMain,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text("Восстановление доступа", color = AuthInk, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Введите @username, резервный код из Настроек (ALT-XXXX-XXXX) и новый пароль.",
-                        color = InkSecondary,
+                        "Введите @username, резервный код ALT-XXXX-XXXX из Настроек и новый пароль.",
+                        color = AuthInkSecondary,
                         fontSize = 13.sp,
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = username,
-                        onValueChange = { username = it.lowercase().trim() },
-                        label = { Text("Никнейм") },
+                        onValueChange = { username = cleanUsername(it) },
+                        label = { Text("@username") },
                         placeholder = { Text("например, rodion_dev") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = recoveryCode,
-                        onValueChange = { recoveryCode = it.uppercase().trim() },
+                        onValueChange = { recoveryCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(12) },
                         label = { Text("Резервный код") },
                         placeholder = { Text("ALT-XXXX-XXXX") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -449,20 +892,21 @@ fun AuthScreen(
                                 Icon(
                                     if (showResetPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                     contentDescription = if (showResetPass) "Скрыть" else "Показать",
-                                    tint = InkSecondary,
+                                    tint = AuthInkSecondary,
                                 )
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
+                        colors = authFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (resetError.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(resetError, color = Color(0xFFDC2626), fontSize = 12.sp)
+                        Text(resetError, color = AuthRed, fontSize = 12.sp)
                     }
                     if (resetDone.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(resetDone, color = Color(0xFF10B981), fontSize = 12.sp)
+                        Text(resetDone, color = AuthGreen, fontSize = 12.sp)
                     }
                 }
             },
@@ -470,7 +914,7 @@ fun AuthScreen(
                 TextButton(
                     enabled = !resetBusy,
                     onClick = {
-                        val nick = username.trim()
+                        val nick = cleanUsername(username)
                         if (nick.length < 3) { resetError = "Введите @username"; return@TextButton }
                         if (recoveryCode.trim().length < 8) { resetError = "Введите резервный код ALT-XXXX-XXXX"; return@TextButton }
                         if (newPassword.length < 4) { resetError = "Пароль минимум 4 символа"; return@TextButton }
@@ -493,15 +937,77 @@ fun AuthScreen(
                         }
                     },
                 ) {
-                    Text(if (resetBusy) "…" else "Изменить пароль", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                    Text(if (resetBusy) "…" else "Изменить пароль", color = AuthBlue, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { resetOpen = false }, enabled = !resetBusy) {
-                    Text("Закрыть", color = InkSecondary)
+                    Text("Закрыть", color = AuthInkSecondary)
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun authFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = AuthCard,
+    unfocusedContainerColor = AuthCard,
+    disabledContainerColor = AuthCard,
+    focusedBorderColor = AuthBlue,
+    unfocusedBorderColor = AuthBorder,
+    cursorColor = AuthBlue,
+    focusedLabelColor = AuthBlue,
+    unfocusedLabelColor = AuthInkSecondary,
+    focusedTextColor = AuthInk,
+    unfocusedTextColor = AuthInk,
+    focusedPlaceholderColor = AuthInkTertiary,
+    unfocusedPlaceholderColor = AuthInkTertiary,
+)
+
+/** Настоящий чёткий квадратный QR-код через ZXing QRCodeWriter (рисуется по модулям). */
+@Composable
+private fun QrCodeView(data: String, sizeDp: Int = 236) {
+    val matrix = remember(data) {
+        try {
+            val hints = mapOf(
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            )
+            QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, sizeDp * 2, sizeDp * 2, hints)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, AuthBorder),
+        modifier = Modifier.padding(2.dp),
+    ) {
+        if (matrix != null) {
+            Canvas(modifier = Modifier.padding(10.dp).size(sizeDp.dp)) {
+                val n = matrix.width
+                val cell = this.size.width / n
+                drawRect(Color.White)
+                for (y in 0 until n) {
+                    for (x in 0 until n) {
+                        if (matrix[x, y]) {
+                            drawRect(
+                                color = AuthInk,
+                                topLeft = Offset(x * cell, y * cell),
+                                size = Size(cell + 0.4f, cell + 0.4f),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(modifier = Modifier.size(sizeDp.dp), contentAlignment = Alignment.Center) {
+                Text("Не удалось построить QR-код", color = AuthRed, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -543,16 +1049,16 @@ private fun SavedAccountRow(
             Text(
                 acc.displayName.ifEmpty { acc.username },
                 fontWeight = FontWeight.SemiBold,
-                color = InkMain,
+                color = AuthInk,
                 maxLines = 1,
             )
             Text(
                 "@${acc.username}",
                 fontSize = 13.sp,
-                color = InkSecondary,
+                color = AuthInkSecondary,
                 maxLines = 1,
             )
         }
-        Text("Войти", color = RoyalBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("Войти", color = AuthBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }

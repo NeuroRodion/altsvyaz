@@ -259,6 +259,11 @@ class Session(context: Context) {
         get() = sp.getBoolean(KEY_SOUNDS, true)
         set(v) = sp.edit().putBoolean(KEY_SOUNDS, v).apply()
 
+    /** Мгновенные фоновые уведомления (постоянный фоновый сервис, без Google Play). */
+    var pushEnabled: Boolean
+        get() = sp.getBoolean(KEY_PUSH, true)
+        set(v) = sp.edit().putBoolean(KEY_PUSH, v).apply()
+
     // -------- Звук сообщений: индивидуальный переключатель по chatId --------
     private fun mutedKey(chatId: String): String = "chat_muted_" + chatId.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
@@ -596,6 +601,7 @@ class Session(context: Context) {
         private const val KEY_FOCUS = "focus_mode"
         private const val KEY_NOTIF = "notifications_on"
         private const val KEY_SOUNDS = "sounds_on"
+        private const val KEY_PUSH = "push_service_enabled"
         private const val KEY_PHOTO_VISIBLE = "profile_photo_visible"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_DARK = "dark_theme"

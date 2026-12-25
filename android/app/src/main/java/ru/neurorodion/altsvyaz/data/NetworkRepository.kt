@@ -18,6 +18,7 @@ class NetworkRepository(private val session: Session) {
         password: String,
         displayName: String,
         age: Int = 18,
+        encryptedKeyBackup: String = "",
     ): Pair<JSONObject?, Boolean> =
         withContext(Dispatchers.IO) {
             val body = JSONObject().apply {
@@ -30,11 +31,35 @@ class NetworkRepository(private val session: Session) {
                 )
                 put("device_os", "Android " + android.os.Build.VERSION.RELEASE)
                 put("age", age)
+                if (encryptedKeyBackup.isNotBlank()) put("encrypted_key_backup", encryptedKeyBackup)
             }
             val raw = ApiClient.request("POST", "/api/auth/quick", body.toString(), session.userKey, session.deviceFp)
             val o = Json.obj(raw)
             o to Json.bool(o, "ok")
         }
+
+    /** Живая проверка @username: свободен ли ник или это вход в существующий аккаунт. */
+    suspend fun checkUsername(username: String): JSONObject? = withContext(Dispatchers.IO) {
+        val u = username.trim().lowercase().removePrefix("@")
+        val raw = ApiClient.request(
+            "GET",
+            "/api/chat/profile/check?username=" + java.net.URLEncoder.encode(u, "UTF-8"),
+            null, session.userKey, session.deviceFp,
+        )
+        Json.obj(raw)
+    }
+
+    /** Сохранить зашифрованный мастер-ключом из пароля бэкап приватного ключа E2EE. */
+    suspend fun backupE2eeKey(encryptedBackup: String): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        if (encryptedBackup.isBlank()) return@withContext (null to false)
+        val raw = ApiClient.request(
+            "POST", "/api/e2ee/backup_key",
+            Json.body("encrypted_key_backup", encryptedBackup),
+            session.userKey, session.deviceFp,
+        )
+        val o = Json.obj(raw)
+        o to Json.bool(o, "ok")
+    }
 
     /** Публикация публичного ключа устройства для E2EE (закрытый ключ не покидает телефон). */
     suspend fun publishPublicKey(publicKey: String): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
@@ -313,8 +338,15 @@ class NetworkRepository(private val session: Session) {
         out
     }
 
-    suspend fun searchPeople(q: String = ""): List<Person> = withContext(Dispatchers.IO) {
-        val endpoint = if (q.isBlank()) "/api/chat/search" else "/api/chat/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+    suspend fun searchPeople(q: String = ""): List<Person> = searchDirectory(q).first
+
+    /**
+     * Общий поиск (GET /api/users/search?q=...): люди + официальный канал
+     * «АльтСвязь · Новости», если запрос относится к нему (сервер сам решает).
+     */
+    suspend fun searchDirectory(q: String = ""): Pair<List<Person>, JSONObject?> = withContext(Dispatchers.IO) {
+        if (q.isBlank()) return@withContext emptyList<Person>() to null
+        val endpoint = "/api/users/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
         val raw = ApiClient.request("GET", endpoint, null, session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         val arr = o.optJSONArray("people")
@@ -341,7 +373,7 @@ class NetworkRepository(private val session: Session) {
                 )
             )
         }
-        out
+        out to o.optJSONObject("channel")
     }
 
     suspend fun dmMessages(code: String): Pair<List<Message>, Map<String, Any>?> = withContext(Dispatchers.IO) {
@@ -409,6 +441,16 @@ class NetworkRepository(private val session: Session) {
         resp to Json.bool(resp, "ok")
     }
 
+    /** Живой индикатор «✍️ печатает...»: сообщает серверу, что мы печатаем собеседнику (TTL 4 сек). */
+    suspend fun dmTyping(code: String): Boolean = withContext(Dispatchers.IO) {
+        if (code.isBlank()) return@withContext false
+        val raw = ApiClient.request(
+            "POST", "/api/dm/typing",
+            Json.body("code", code.trim()), session.userKey, session.deviceFp,
+        )
+        Json.bool(Json.obj(raw), "ok")
+    }
+
     /** Реакция на сообщение (❤️ / 🔥 / 👍 / 😂). Повторный тап той же реакции — снимает её. */
     suspend fun reactMessage(messageId: Long, emoji: String): Pair<JSONObject?, Boolean> =
         withContext(Dispatchers.IO) {
@@ -456,8 +498,10 @@ class NetworkRepository(private val session: Session) {
         o2 to Json.bool(o2, "ok")
     }
 
-    suspend fun channels(): List<Channel> = withContext(Dispatchers.IO) {
-        val raw = ApiClient.request("GET", "/api/channels", null, session.userKey, session.deviceFp)
+    suspend fun channels(q: String = ""): List<Channel> = withContext(Dispatchers.IO) {
+        val endpoint = if (q.isBlank()) "/api/channels"
+        else "/api/channels?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+        val raw = ApiClient.request("GET", endpoint, null, session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         val arr = o.optJSONArray("channels")
         val out = mutableListOf<Channel>()
@@ -559,6 +603,7 @@ class NetworkRepository(private val session: Session) {
         if (o.has("dm_privacy")) session.dmPrivacy = Json.get(o, "dm_privacy")
         if (o.has("notify_new_logins")) session.notifyNewLogins = o.optBoolean("notify_new_logins", true)
         if (o.has("recovery_code")) session.recoveryCode = Json.get(o, "recovery_code")
+        if (o.has("is_pro")) session.profileIsPro = o.optBoolean("is_pro", false)
         val uk = Json.get(o, "user_key")
         if (uk.isNotEmpty()) session.userKey = uk
         session.syncCurrentAccount()
@@ -707,6 +752,22 @@ class NetworkRepository(private val session: Session) {
             val resp = Json.obj(raw)
             resp to Json.bool(resp, "ok")
         }
+
+    /** Самостоятельная подписка на официальный канал «АльтСвязь · Новости» (POST /api/channel/subscribe). */
+    suspend fun subscribeChannel(unsubscribe: Boolean = false): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        if (unsubscribe) o.put("unsubscribe", true)
+        val raw = ApiClient.request("POST", "/api/channel/subscribe", o.toString(), session.userKey, session.deviceFp)
+        val resp = Json.obj(raw)
+        resp to Json.bool(resp, "ok")
+    }
+
+    /** Статус подписки на официальный канал (GET /api/channel/status). */
+    suspend fun channelStatus(): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/channel/status", null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        o to Json.bool(o, "ok")
+    }
 
     /** Живой список участников сообщества / подписчиков канала. */
     suspend fun roomMembers(room: String): Pair<RoomMembers?, Boolean> = withContext(Dispatchers.IO) {

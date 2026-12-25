@@ -133,7 +133,9 @@ fun SupportScreen(
 
     val isCreator = DeviceUtils.isCreator(session.username, session.displayName) || session.isCreator
     var supportedMessages by remember { mutableStateOf<List<SupportMessage>>(emptyList()) }
-    var isOwner by remember { mutableStateOf(false) }
+    // Не переключаем режим «создатель/пользователь» после первого кадра —
+    // это убирает скачок и мерцание верхних карточек при открытии экрана.
+    var isOwner by remember { mutableStateOf(DeviceUtils.isCreator(session.username, session.displayName) || session.isCreator) }
     var selectedPeerKey by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
@@ -211,9 +213,17 @@ fun SupportScreen(
         else -> supportedMessages.filter { it.userKey == activePeerKey }.sortedBy { it.ts }
     }
 
+    // Прокрутка вниз без анимации при первом показе (чтобы экран не «прыгал» при открытии)
+    // и плавно — только когда пришло новое сообщение.
+    var lastScrolledCount by remember { mutableStateOf(-1) }
     LaunchedEffect(shownMessages.size) {
-        if (shownMessages.isNotEmpty()) {
-            try { listState.animateScrollToItem(shownMessages.size - 1) } catch (_: Exception) { }
+        if (shownMessages.isNotEmpty() && shownMessages.size != lastScrolledCount) {
+            val firstScroll = lastScrolledCount < 0
+            lastScrolledCount = shownMessages.size
+            try {
+                if (firstScroll) listState.scrollToItem(shownMessages.size - 1)
+                else listState.animateScrollToItem(shownMessages.size - 1)
+            } catch (_: Exception) { }
         }
     }
 
@@ -653,14 +663,7 @@ fun SupportScreen(
             } else if (shownMessages.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .background(RoyalBlue.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(30.dp))
-                        }
+                        ru.neurorodion.altsvyaz.ui.components.SupportAvatar(size = 64, modifier = Modifier.size(64.dp))
                         Spacer(Modifier.height(12.dp))
                         Text(
                             if (isOwner) "Пока нет обращений" else "Напишите нам — ответим быстро",
@@ -704,6 +707,11 @@ fun SupportScreen(
                                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                     if (fromSupport) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ru.neurorodion.altsvyaz.ui.components.SupportAvatar(
+                                                size = 18,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(5.dp))
                                             Text(
                                                 "Поддержка",
                                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,

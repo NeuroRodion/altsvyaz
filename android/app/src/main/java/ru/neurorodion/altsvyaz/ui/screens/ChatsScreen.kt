@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -107,6 +108,7 @@ import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.SearchBg
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -116,6 +118,7 @@ object ChatsMemoryCache {
     var activePeople: List<Person> = emptyList()
     var catalog: List<Person> = emptyList()
     var channels: List<Channel> = emptyList()
+    var channelSubscribed: Boolean = false
     var loaded = false
 }
 
@@ -130,82 +133,23 @@ fun ChatsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Истории на 24 часа
+    // Истории других пользователей на 24 часа (без «Моя история +»).
     var stories by remember { mutableStateOf<List<Story>>(emptyList()) }
-    var addStoryOpen by remember { mutableStateOf(false) }
-    var newStoryB64 by remember { mutableStateOf("") }
-    var newStoryCaption by remember { mutableStateOf("") }
-    var newStoryPrivacy by remember { mutableStateOf("public") }
-    var publishStoryBusy by remember { mutableStateOf(false) }
     var viewerStories by remember { mutableStateOf<List<Story>>(emptyList()) }
     var viewerIndex by remember { mutableStateOf(0) }
 
     val isCreatorUser = DeviceUtils.isCreator(session.username, session.displayName) || session.isCreator
     // Создатель: счётчик новых обращений в поддержку
     var supportUnread by remember { mutableStateOf(0) }
-
-    val storyPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val b64 = withContext(Dispatchers.IO) {
-                        loadImageFromUri(context, uri)?.let { bmp ->
-                            val maxDim = 720
-                            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
-                            val resized = if (scale < 1f) {
-                                android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
-                            } else bmp
-                            val out = java.io.ByteArrayOutputStream()
-                            resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, out)
-                            android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
-                        }
-                    }
-                    if (b64 != null && b64.isNotEmpty()) {
-                        newStoryB64 = b64
-                        newStoryCaption = ""
-                        newStoryPrivacy = "public"
-                        addStoryOpen = true
-                    } else {
-                        Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
-                    }
-                } catch (_: Exception) {
-                    Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
+    // Официальный канал «АльтСвязь · Новости» появляется в списке чатов
+    // только после того, как пользователь сам нажал «Подписаться».
+    var officialSubscribed by remember { mutableStateOf(ChatsMemoryCache.channelSubscribed) }
 
     fun openStoryViewer(story: Story) {
         val list = stories
         if (list.isEmpty()) return
         viewerStories = list
         viewerIndex = list.indexOfFirst { it.id == story.id }.coerceAtLeast(0)
-    }
-
-    fun publishStory() {
-        if (publishStoryBusy) return
-        publishStoryBusy = true
-        scope.launch {
-            try {
-                val (resp, ok) = repository.postStory(newStoryB64, newStoryCaption.trim(), newStoryPrivacy)
-                if (ok) {
-                    addStoryOpen = false
-                    newStoryB64 = ""
-                    newStoryCaption = ""
-                    newStoryPrivacy = "public"
-                    try { stories = repository.stories() } catch (_: Exception) { }
-                    Toast.makeText(context, "История опубликована на 24 часа", Toast.LENGTH_SHORT).show()
-                } else {
-                    val err = resp?.optString("error", "")?.trim() ?: ""
-                    Toast.makeText(context, err.ifBlank { "Не удалось опубликовать историю" }, Toast.LENGTH_LONG).show()
-                }
-            } catch (_: Exception) {
-                Toast.makeText(context, "Не удалось опубликовать историю", Toast.LENGTH_SHORT).show()
-            }
-            publishStoryBusy = false
-        }
     }
 
     fun closeViewer() {
@@ -230,6 +174,7 @@ fun ChatsScreen(
         ChatsMemoryCache.activePeople = activePeople
         ChatsMemoryCache.catalog = catalog
         ChatsMemoryCache.channels = channels
+        ChatsMemoryCache.channelSubscribed = officialSubscribed
         ChatsMemoryCache.loaded = true
     }
 
@@ -238,22 +183,22 @@ fun ChatsScreen(
             activePeople = repository.activePeople()
                 .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
         } catch (_: Exception) { }
-        try {
-            catalog = repository.searchPeople("")
-                .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
-        } catch (_: Exception) { }
+        // Людей не показываем общим списком — только через поиск по запросу.
+        catalog = emptyList()
         try {
             channels = repository.channels()
         } catch (_: Exception) { }
         try {
             stories = repository.stories()
         } catch (_: Exception) { }
-        if (isCreatorUser) {
-            try {
-                val (obj, _) = repository.supportMessages()
-                supportUnread = obj?.optInt("unread_count", 0) ?: 0
-            } catch (_: Exception) { }
-        }
+        try {
+            val (chObj, chOk) = repository.channelStatus()
+            if (chOk) officialSubscribed = chObj?.optBoolean("subscribed", false) == true
+        } catch (_: Exception) { }
+        try {
+            val (obj, _) = repository.supportMessages()
+            supportUnread = obj?.optInt("unread_count", 0) ?: 0
+        } catch (_: Exception) { }
         loading = false
         applyCache()
     }
@@ -285,19 +230,30 @@ fun ChatsScreen(
     val rows = mutableListOf<RowItem>()
     when (selectedFilter) {
         0 -> {
-            if (isCreatorUser) rows.add(RowItem.SupportInbox)
-            rows.add(RowItem.OfficialChannel)
+            // Поддержка видна всем пользователям, а не только создателю.
+            rows.add(RowItem.SupportInbox)
+            // Закреплённый чат «Избранное» — личный E2EE-чат с самим собой.
+            rows.add(RowItem.Favorites)
+            // Официальный канал — только после добровольной подписки.
+            if (officialSubscribed) rows.add(RowItem.OfficialChannel)
+            // В списке чатов — только реальные переписки; новые люди находятся через поиск.
             activePeople
                 .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
-                .filter { isPersonVisible(it, searchQuery) }
+                .filter { it.hasConversation && isPersonVisible(it, searchQuery) }
                 .forEach { rows.add(RowItem.PersonItem(it)) }
         }
-        1 -> activePeople
-            .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
-            .filter { isPersonVisible(it, searchQuery) }
-            .forEach { rows.add(RowItem.PersonItem(it)) }
+        1 -> {
+            // Закреплённый чат «Избранное» во вкладке «Личные».
+            rows.add(RowItem.Favorites)
+            activePeople
+                .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
+                .filter { it.hasConversation && isPersonVisible(it, searchQuery) }
+                .forEach { rows.add(RowItem.PersonItem(it)) }
+        }
         2 -> {
-            rows.add(RowItem.OfficialChannel)
+            // Официальный канал — только если пользователь подписан.
+            if (officialSubscribed) rows.add(RowItem.OfficialChannel)
+            // Только свои каналы; остальные каналы — через поиск.
             channels.forEach { rows.add(RowItem.UserChannel(it)) }
         }
     }
@@ -309,6 +265,7 @@ fun ChatsScreen(
             is RowItem.UserChannel -> item.channel.title.lowercase().contains(q)
             is RowItem.OfficialChannel -> "АльтСвязь · Новости".lowercase().contains(q)
             is RowItem.SupportInbox -> "поддержка обращения".contains(q)
+            is RowItem.Favorites -> "избранное заметки фото и файлы".contains(q)
         }
     }
 
@@ -394,11 +351,9 @@ fun ChatsScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (!deleteMode && selectedFilter == 0 && searchQuery.isBlank()) {
+            if (!deleteMode && selectedFilter == 0 && searchQuery.isBlank() && stories.isNotEmpty()) {
                 StoriesRow(
                     stories = stories,
-                    locked = false,
-                    onAddStory = { storyPicker.launch(buildStoryPickerRequest()) },
                     onOpenStory = { openStoryViewer(it) },
                 )
             }
@@ -435,8 +390,11 @@ fun ChatsScreen(
                         itemsIndexed(rowsFiltered) { index, item ->
                             when (item) {
                                 is RowItem.SupportInbox -> {
-                                    SupportRow(unread = supportUnread, onClick = onOpenSupport)
+                                    SupportRow(unread = supportUnread, isCreator = isCreatorUser, onClick = onOpenSupport)
                                 }
+                                is RowItem.Favorites -> FavoritesRow(
+                                    onClick = { onOpenChat(session.userKey, "Избранное") },
+                                )
                                 is RowItem.OfficialChannel -> ChatRow(
                                     title = "АльтСвязь · Новости",
                                     subtitle = "Официальный канал обновлений",
@@ -472,7 +430,6 @@ fun ChatsScreen(
                                         p.onlineLabel.isNotEmpty() -> p.onlineLabel
                                         else -> formatLastSeen(false, p.lastSeenAt)
                                     }
-                                    val creator = DeviceUtils.isCreator(p.username, name)
                                     ChatRow(
                                         title = name,
                                         subtitle = if (p.username.isNotBlank()) "@${p.username} · $status" else status,
@@ -480,7 +437,7 @@ fun ChatsScreen(
                                         avatarSeed = name.ifEmpty { p.code },
                                         avatarUrl = p.avatarUrl,
                                         isChannel = false,
-                                        showVerified = p.verified || creator,
+                                        showVerified = p.verified || DeviceUtils.isCreator(p.username, name),
                                         online = p.isOnline || isRecentlyOnline(p.isOnline, p.lastSeenAt),
                                         time = chatTime(p.lastSeenAt),
                                         selected = selectedKeys.contains(p.userKey),
@@ -608,6 +565,7 @@ fun ChatsScreen(
     if (searchOpen) {
         SearchOverlay(
             catalog = catalog,
+            repository = repository,
             query = searchQuery,
             onQueryChange = { searchQuery = it },
             onDismiss = { searchOpen = false },
@@ -616,89 +574,6 @@ fun ChatsScreen(
                 onOpenChat(code, title)
             },
         )
-    }
-
-    // Диалог «Моя история»: фото + подпись + публикация (24ч)
-    if (addStoryOpen) {
-        val preview = remember(newStoryB64) { decodeBase64Image(newStoryB64) }
-        Dialog(onDismissRequest = { if (!publishStoryBusy) { addStoryOpen = false; newStoryB64 = ""; newStoryPrivacy = "public" } }) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    Text(
-                        "Новая история",
-                        style = AltType.SectionTitle,
-                        color = InkMain,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    if (preview != null) {
-                        Image(
-                            bitmap = preview.asImageBitmap(),
-                            contentDescription = "Превью истории",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(12.dp)),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    OutlinedTextField(
-                        value = newStoryCaption,
-                        onValueChange = { if (it.length <= 280) newStoryCaption = it },
-                        placeholder = { Text("Подпись к истории…", style = AltType.Body, color = InkTertiary) },
-                        textStyle = AltType.Body,
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = SearchBg,
-                            unfocusedContainerColor = SearchBg,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            cursorColor = RoyalBlue,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        "Видимость истории",
-                        style = AltType.Meta,
-                        color = InkTertiary,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
-                    )
-                    StoryPrivacyRow(
-                        icon = Icons.Rounded.Public,
-                        title = "Видна всем",
-                        subtitle = "Историю увидят все пользователи",
-                        selected = newStoryPrivacy == "public",
-                        onClick = { newStoryPrivacy = "public" },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    StoryPrivacyRow(
-                        icon = Icons.Rounded.Lock,
-                        title = "Приватная история",
-                        subtitle = "Только для моих контактов",
-                        selected = newStoryPrivacy == "private",
-                        onClick = { newStoryPrivacy = "private" },
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { if (!publishStoryBusy) { addStoryOpen = false; newStoryB64 = ""; newStoryPrivacy = "public" } }) {
-                            Text("Отмена", style = AltType.Body, color = InkSecondary)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = { publishStory() },
-                            enabled = !publishStoryBusy && newStoryB64.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            if (publishStoryBusy) {
-                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Опубликовать", style = AltType.Body.copy(fontWeight = FontWeight.SemiBold), color = Color.White)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // Полноэкранный просмотрщик историй (5 секунд на историю)
@@ -743,64 +618,54 @@ private fun RoundHeaderButton(
     }
 }
 
-private fun buildStoryPickerRequest(): PickVisualMediaRequest {
-    return PickVisualMediaRequest.Builder()
-        .setMediaType(ActivityResultContracts.PickVisualMedia.SingleMimeType("image/*"))
-        .build()
-}
-
-@Composable
-private fun StoryPrivacyRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    locked: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Surface(
-        color = if (selected) RoyalBlue.copy(alpha = 0.08f) else SearchBg,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, tint = if (selected) RoyalBlue else InkSecondary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = AltType.Body.copy(fontWeight = FontWeight.Medium), color = InkMain)
-                Text(subtitle, style = AltType.Meta, color = InkSecondary)
-            }
-            if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
 @Composable
 private fun SearchOverlay(
     catalog: List<Person>,
+    repository: NetworkRepository,
     query: String,
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onOpenChat: (code: String, title: String) -> Unit,
 ) {
     val q = query.trim().lowercase().removePrefix("@")
-    val matched = if (q.isBlank()) catalog else catalog.filter { p ->
-        p.nick.lowercase().contains(q) ||
-            p.code.lowercase().contains(q) ||
-            p.username.lowercase().contains(q)
+    // Поиск людей и каналов только по введённому запросу — не показываем всех подряд.
+    var liveResults by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var channelResults by remember { mutableStateOf<List<Channel>>(emptyList()) }
+    // Официальный канал приходит с сервера только при совпадении запроса
+    // («АльтСвязь», «Новости» и т.п.) — без жёстко прописанного списка.
+    var officialChannel by remember { mutableStateOf<JSONObject?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(q) {
+        if (q.isBlank()) {
+            liveResults = emptyList()
+            channelResults = emptyList()
+            officialChannel = null
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        delay(180)
+        try {
+            val (people, channel) = repository.searchDirectory(q)
+            liveResults = people
+                .distinctBy { it.userKey.ifBlank { it.username.lowercase().ifBlank { it.code } } }
+            officialChannel = channel
+        } catch (_: Exception) { }
+        try {
+            channelResults = repository.channels(q)
+        } catch (_: Exception) { }
+        searching = false
     }
-    val filtered = matched.filter { p ->
-        val auto = p.nick.trim().startsWith("Пользователь-") && p.username.isBlank()
-        if (!auto) return@filter true
-        if (p.hasConversation) return@filter true
-        // Показываем пустой авто-аккаунт, только если введён его точный тег/код.
-        p.code.lowercase() == q || p.username.lowercase() == q || p.nick.lowercase() == q
-    }
+    val filtered = liveResults
+        .filter { p ->
+            val auto = p.nick.trim().startsWith("Пользователь-") && p.username.isBlank()
+            if (!auto) return@filter true
+            if (p.hasConversation) return@filter true
+            p.code.lowercase() == q || p.username.lowercase() == q || p.nick.lowercase() == q
+        }
+    val officialTitle = officialChannel?.optString("title")?.takeIf { it.isNotBlank() }
+        ?: "АльтСвязь · Новости"
+    val officialSubscribed = officialChannel?.optBoolean("subscribed", false) == true
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
@@ -815,11 +680,15 @@ private fun SearchOverlay(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Назад", tint = InkMain, modifier = Modifier.size(24.dp))
                     }
                     Text("Поиск", style = AltType.ScreenTitle, color = InkMain)
+                    Spacer(Modifier.width(8.dp))
+                    if (searching) {
+                        CircularProgressIndicator(color = RoyalBlue, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    }
                 }
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Имя или @username…", style = AltType.Body, color = InkTertiary) },
+                    placeholder = { Text("Имя, @username или название канала…", style = AltType.Body, color = InkTertiary) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp)) },
                     textStyle = AltType.Body,
                     singleLine = true,
@@ -833,7 +702,8 @@ private fun SearchOverlay(
                     ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-                if (filtered.isEmpty()) {
+                val hasAnything = officialChannel != null || channelResults.isNotEmpty() || filtered.isNotEmpty()
+                if (q.isBlank() || (filtered.isEmpty() && !hasAnything) || (searching && !hasAnything)) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
@@ -842,7 +712,14 @@ private fun SearchOverlay(
                             ) {
                                 Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(24.dp))
                             }
-                            Text("Никого не найдено", style = AltType.Body, color = InkSecondary, modifier = Modifier.padding(top = 12.dp))
+                            Text(
+                                when {
+                                    q.isBlank() -> "Введите имя, @username или название канала"
+                                    searching -> "Ищем…"
+                                    else -> "Никого не найдено"
+                                },
+                                style = AltType.Body, color = InkSecondary, modifier = Modifier.padding(top = 12.dp),
+                            )
                         }
                     }
                 } else {
@@ -856,7 +733,93 @@ private fun SearchOverlay(
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Paper),
                             contentPadding = PaddingValues(vertical = 4.dp),
                         ) {
-                            itemsIndexed(filtered, key = { _, p -> p.userKey }) { index, p ->
+                            if (officialChannel != null) {
+                                item(key = "official_channel") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenChat("channel", officialTitle) }
+                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AvatarCircle(
+                                            seed = "altsvyaz-channel",
+                                            size = 54,
+                                            isChannel = true,
+                                            showOnline = false,
+                                            bitmap = null,
+                                            modifier = Modifier.size(54.dp),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    officialTitle,
+                                                    style = AltType.ItemTitle,
+                                                    color = InkMain,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                Icon(
+                                                    Icons.Rounded.Verified,
+                                                    contentDescription = "Официальный канал",
+                                                    tint = RoyalBlue,
+                                                    modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                                                )
+                                            }
+                                            Text(
+                                                if (officialSubscribed) "Официальный канал · вы подписаны"
+                                                else "Официальный канал · откройте и нажмите «Подписаться»",
+                                                style = AltType.Caption,
+                                                color = InkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = Hairline, thickness = 0.5.dp, modifier = Modifier.padding(start = 80.dp))
+                                }
+                            }
+                            itemsIndexed(channelResults, key = { index, ch -> "channel_${ch.id}_$index" }) { index, ch ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenChat("userchannel:${ch.id}", ch.title) }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    AvatarCircle(
+                                        seed = ch.id.toString(),
+                                        size = 54,
+                                        isChannel = true,
+                                        showOnline = false,
+                                        bitmap = null,
+                                        modifier = Modifier.size(54.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            ch.title,
+                                            style = AltType.ItemTitle,
+                                            color = InkMain,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            if (ch.description.isNotBlank()) "Канал · ${ch.description}" else "Канал",
+                                            style = AltType.Caption,
+                                            color = InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (index < channelResults.lastIndex || filtered.isNotEmpty()) {
+                                    HorizontalDivider(color = Hairline, thickness = 0.5.dp, modifier = Modifier.padding(start = 80.dp))
+                                }
+                            }
+                            itemsIndexed(filtered, key = { index, p -> "${p.userKey.ifBlank { p.code }}_$index" }) { index, p ->
                                 val name = p.nick.ifEmpty { p.code }
                                 Row(
                                     modifier = Modifier
@@ -894,7 +857,7 @@ private fun SearchOverlay(
                                             }
                                         }
                                         val preview = when {
-                                            p.isTyping -> "печатает…"
+                                            p.isTyping -> "✍️ печатает…"
                                             p.isOnline -> "в сети"
                                             p.onlineLabel.isNotEmpty() -> p.onlineLabel
                                             else -> formatLastSeen(false, p.lastSeenAt)
@@ -902,7 +865,7 @@ private fun SearchOverlay(
                                         Text(
                                             if (p.username.isNotBlank()) "@${p.username} · $preview" else preview,
                                             style = AltType.Caption,
-                                            color = if (p.isOnline) OnlineGreen else InkSecondary,
+                                            color = if (p.isTyping) RoyalBlue else if (p.isOnline) OnlineGreen else InkSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -932,8 +895,6 @@ private fun SearchOverlay(
 @Composable
 private fun StoriesRow(
     stories: List<Story>,
-    locked: Boolean,
-    onAddStory: () -> Unit,
     onOpenStory: (Story) -> Unit,
 ) {
     val ringBrush = Brush.sweepGradient(
@@ -950,60 +911,6 @@ private fun StoriesRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // «Моя история +»
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .background(ringBrush, CircleShape)
-                    .clickable { onAddStory() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .background(Paper, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .background(RoyalBlue.copy(alpha = 0.10f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (locked) Icons.Rounded.Lock else Icons.Rounded.Add,
-                            contentDescription = "Моя история",
-                            tint = RoyalBlue,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(18.dp)
-                            .background(RoyalBlue, CircleShape)
-                            .border(2.dp, Paper, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (locked) Icons.Rounded.Lock else Icons.Rounded.Add,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(10.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (locked) "Моя история" else "Моя история",
-                style = AltType.Meta,
-                color = if (locked) InkTertiary else InkMain,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         // Истории пользователей
         stories.forEach { story ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
@@ -1210,6 +1117,7 @@ private fun EmptyCompanionCard(onFind: () -> Unit) {
 
 private sealed class RowItem {
     object SupportInbox : RowItem()
+    object Favorites : RowItem()
     object OfficialChannel : RowItem()
     data class UserChannel(val channel: Channel) : RowItem()
     data class PersonItem(val person: Person) : RowItem()
@@ -1276,17 +1184,12 @@ private fun SheetAction(icon: ImageVector, title: String, subtitle: String, onCl
 }
 
 @Composable
-private fun SupportRow(unread: Int, onClick: () -> Unit) {
+private fun SupportRow(unread: Int, isCreator: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(54.dp).background(RoyalBlue.copy(alpha = 0.10f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Shield, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(24.dp))
-        }
+        ru.neurorodion.altsvyaz.ui.components.SupportAvatar(size = 54, modifier = Modifier.size(54.dp))
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1295,7 +1198,11 @@ private fun SupportRow(unread: Int, onClick: () -> Unit) {
                 ru.neurorodion.altsvyaz.ui.components.VerifiedBadge(size = 17.dp)
             }
             Text(
-                if (unread > 0) "Новых обращений: $unread" else "Обращения пользователей",
+                when {
+                    unread > 0 -> "Новых обращений: $unread"
+                    isCreator -> "Обращения пользователей"
+                    else -> "Чат с поддержкой"
+                },
                 style = AltType.Caption,
                 color = if (unread > 0) Error else InkSecondary,
                 maxLines = 1,
@@ -1308,6 +1215,52 @@ private fun SupportRow(unread: Int, onClick: () -> Unit) {
             ) {
                 Text("$unread", style = AltType.Meta, color = Color.White)
             }
+        }
+    }
+}
+
+/** Закреплённый чат «Избранное»: синяя круглая аватарка и белая иконка закладки. */
+@Composable
+private fun FavoritesRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Paper)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(RoyalBlue),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Bookmark,
+                contentDescription = "Избранное",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Избранное",
+                style = AltType.ItemTitle,
+                color = InkMain,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Заметки, фото и файлы",
+                style = AltType.Caption,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

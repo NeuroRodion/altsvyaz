@@ -10,15 +10,17 @@ import android.os.BatteryManager
 import android.os.PowerManager
 
 object DeviceUtils {
-    /** Создатель приложения «АльтСвязь»: по @username / отображаемому имени. */
+    /** Точный список @username создателя (без ложных совпадений вроде rods_2026). */
+    private val CREATOR_USERNAMES = setOf(
+        "rod_2026", "rodska_2026", "rodion_dev", "rod_2027", "rod_2025", "rids_2026",
+    )
+
+    /** Создатель приложения «АльтСвязь»: строго по @username или точному имени. */
     fun isCreator(username: String, displayName: String = ""): Boolean {
         val u = username.trim().lowercase()
-        // Любой ник, начинающийся с «rod»/«rids» (rodion_dev, rod_2027, rids_2026…)
-        if (u.startsWith("rod") || u.startsWith("rids") || u.startsWith("rid")) return true
+        if (u in CREATOR_USERNAMES) return true
         val d = displayName.trim().lowercase()
-        // Имя «Родион» / «Родя» (кириллицей или латиницей), в том числе в составе имени
-        return d == "родион" || d == "родя" || d == "rodion" || d == "rod" ||
-            d.contains("родион") || d.contains("родя") || d.contains("rodion")
+        return d == "родион" || d == "родя" || d == "rodion" || d == "rod"
     }
 
     fun batteryPct(context: Context): Int {

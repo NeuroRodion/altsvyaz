@@ -1,12 +1,15 @@
 package ru.neurorodion.altsvyaz
 
 import kotlinx.coroutines.launch
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.remember
 import ru.neurorodion.altsvyaz.data.Session
+import ru.neurorodion.altsvyaz.push.AltSvyazPushService
+import ru.neurorodion.altsvyaz.push.PushRuntime
 import ru.neurorodion.altsvyaz.ui.MainApp
 import ru.neurorodion.altsvyaz.ui.theme.AltSvyazTheme
 import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
@@ -14,6 +17,7 @@ import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handlePushIntent(intent)
         // Фирменный синий фон окна до отрисовки Compose — без белого мигания перед сплэшем.
         window.setBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#1A6DFF"))
@@ -33,6 +37,29 @@ class MainActivity : ComponentActivity() {
             AltSvyazTheme(themeMode = mode, fontScale = scale) {
                 MainApp()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handlePushIntent(intent)
+    }
+
+    /** Открытие нужного экрана при нажатии на фоновое push-уведомление. */
+    private fun handlePushIntent(intent: Intent?) {
+        if (intent == null) return
+        val code = intent.getStringExtra(AltSvyazPushService.EXTRA_OPEN_CODE).orEmpty()
+        if (code.isNotEmpty()) {
+            val title = intent.getStringExtra(AltSvyazPushService.EXTRA_OPEN_TITLE).orEmpty()
+            PushRuntime.requestOpenChat(code, title)
+            return
+        }
+        if (intent.getBooleanExtra(AltSvyazPushService.EXTRA_OPEN_SUPPORT, false)) {
+            PushRuntime.openSupport.value = true
+        }
+        if (intent.getBooleanExtra(AltSvyazPushService.EXTRA_OPEN_DATING, false)) {
+            PushRuntime.openDating.value = true
         }
     }
 

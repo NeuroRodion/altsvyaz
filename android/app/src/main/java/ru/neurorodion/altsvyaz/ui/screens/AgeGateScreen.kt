@@ -97,7 +97,6 @@ fun UnderageBlockedScreen(onExit: (() -> Unit)? = null) {
 @Composable
 fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
     var ageInput by remember { mutableStateOf("") }
-    var ageConfirmed by remember { mutableStateOf(false) }
     var agreeChecked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var blocked by remember { mutableStateOf(session.isUnderageBlocked) }
@@ -137,7 +136,7 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Text(text = "АльтСвязь", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = InkMain)
             Text(
-                text = "Для использования приложения вам должно быть не менее 18 лет. Подтвердите возраст.",
+                text = "Приложение предназначено только для лиц 18 лет и старше. Укажите ваш возраст (полных лет) и подтвердите согласие с правилами.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkSecondary,
                 textAlign = TextAlign.Center,
@@ -148,7 +147,6 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
                 value = ageInput,
                 onValueChange = { v ->
                     ageInput = v.filter { it.isDigit() }.take(3)
-                    ageConfirmed = false
                     error = ""
                 },
                 label = { Text("Ваш возраст (полных лет)") },
@@ -163,34 +161,14 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            Row(
+            // Никакого обхода без ввода возраста: только честный возраст 18+.
+            AgeChoiceButton(
+                title = "Мне меньше 18 лет",
+                selected = false,
+                accent = Color(0xFFDC2626),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AgeChoiceButton(
-                    title = "Мне уже исполнилось 18 лет",
-                    selected = ageConfirmed,
-                    accent = RoyalBlue,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    val entered = ageInput.trim().toIntOrNull()
-                    if (ageInput.isNotBlank() && entered == null) {
-                        error = "Введите возраст цифрами"
-                    } else if (entered != null && entered < 18) {
-                        blockUnderage()
-                    } else {
-                        ageConfirmed = true
-                        error = ""
-                    }
-                }
-                AgeChoiceButton(
-                    title = "Мне меньше 18 лет",
-                    selected = false,
-                    accent = Color(0xFFDC2626),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    blockUnderage()
-                }
+                blockUnderage()
             }
             Spacer(Modifier.height(12.dp))
             ChoiceRow(
@@ -211,15 +189,12 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
             Button(
                 onClick = {
                     val entered = ageInput.trim().toIntOrNull()
-                    if (ageInput.isNotBlank()) {
-                        if (entered == null) { error = "Введите возраст цифрами"; return@Button }
-                        if (entered < 18) { blockUnderage(); return@Button }
-                        ageConfirmed = true
-                    }
-                    if (!ageConfirmed) {
-                        error = "Укажите возраст или выберите «Мне уже исполнилось 18 лет»"
+                    if (ageInput.isBlank() || entered == null) {
+                        error = "Введите ваш возраст цифрами (полных лет)"
                         return@Button
                     }
+                    if (entered < 18) { blockUnderage(); return@Button }
+                    if (entered > 120) { error = "Проверьте указанный возраст"; return@Button }
                     if (!agreeChecked) { error = "Необходимо согласие с правилами"; return@Button }
                     session.ageOk = true
                     onPassed()
@@ -231,7 +206,7 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
                     contentColor = Color.White,
                 ),
             ) {
-                Text("Подтвердить и продолжить", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Подтвердить возраст и продолжить", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             Text(
                 text = "Выйти",
