@@ -46,6 +46,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReportProblem
@@ -1303,7 +1305,7 @@ private fun DatingCardFace(
     }
 }
 
-/** Карточка-визитка, когда анкет пока нет: без обрезки текста и с кнопкой «Создать анкету 18+». */
+/** Чистый аккуратный экран, когда реальных анкет пользователей пока нет. */
 @Composable
 private fun DatingInviteCard(
     palette: AltPalette,
@@ -1315,83 +1317,73 @@ private fun DatingInviteCard(
     Surface(
         color = Paper,
         shape = RoundedCornerShape(28.dp),
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.22f)),
+        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.12f)),
         modifier = Modifier.fillMaxSize(),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            palette.gradientStart.copy(alpha = 0.12f),
-                            Color.Transparent,
-                            palette.gradientEnd.copy(alpha = 0.10f),
-                        )
-                    )
-                ),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(
+            // Иконка сердца в мягком круге — без гигантских букв-заглушек.
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                    .size(84.dp)
+                    .background(Color(0xFFEC4899).copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    color = palette.accent.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(
-                        "Знакомства 18+",
-                        style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.accent,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
+                Icon(
+                    imageVector = if (allSeen) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    tint = Color(0xFFEC4899),
+                    modifier = Modifier.size(38.dp),
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                if (allSeen) "Анкеты закончились" else "Пока нет анкет",
+                style = AltType.Body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                color = InkMain,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (allSeen) "Вы посмотрели все анкеты. Загляните позже."
+                else "Заполните свою анкету — она появится в ленте для других.",
+                style = AltType.Caption,
+                color = InkSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(22.dp))
+            Button(
+                onClick = onCreateProfile,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
                 Text(
-                    if (allSeen) "Все анкеты просмотрены" else "Пока нет анкет по фильтру",
-                    style = AltType.SectionTitle.copy(fontSize = 21.sp, lineHeight = 27.sp),
-                    color = InkMain,
-                    fontWeight = FontWeight.ExtraBold,
+                    "Создать свою анкету",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    softWrap = false,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (allSeen) "Вы посмотрели все анкеты. Загляните позже — новые появятся каждый день. Или создайте свою анкету, чтобы вас увидели."
-                    else "Попробуйте изменить фильтры или создайте свою анкету 18+ — это займёт полминуты, и вас увидят в ленте.",
-                    style = AltType.Body,
-                    color = InkSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(24.dp))
-                Button(
-                    onClick = onCreateProfile,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    Text(
-                        "Создать анкету 18+",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                TextButton(onClick = onRefresh, enabled = !refreshing) {
-                    if (refreshing) {
-                        CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Обновить ленту", color = palette.accent, fontWeight = FontWeight.SemiBold)
-                    }
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onRefresh, enabled = !refreshing) {
+                if (refreshing) {
+                    CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = InkSecondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Обновить", color = InkSecondary, style = AltType.Caption)
                 }
             }
         }

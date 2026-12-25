@@ -20,12 +20,10 @@ class MainActivity : ComponentActivity() {
         )
         enableEdgeToEdge()
         val session = Session(this).also { it.ensureDeviceIdentity() }
-        // Запрет скриншотов в чатах (FLAG_SECURE), если включено в Настройках.
-        if (session.flagSecure) {
-            try {
-                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            } catch (_: Exception) { }
-        }
+        // Скриншоты и запись экрана работают свободно: FLAG_SECURE не устанавливается.
+        try {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } catch (_: Exception) { }
         AltThemeState.mode = session.themeMode
         AltThemeState.dark = session.darkTheme
         AltThemeState.fontScale = session.fontScale

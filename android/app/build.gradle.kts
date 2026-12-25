@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -33,10 +33,10 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file(System.getenv("ALTSVYAZ_KEYSTORE") ?: "altsvyaz-keystore.jks")
-            storePassword = System.getenv("ALTSVYAZ_KEYSTORE_PASS") ?: ""
-            keyAlias = System.getenv("ALTSVYAZ_KEY_ALIAS") ?: "altsvyaz"
-            keyPassword = System.getenv("ALTSVYAZ_KEYSTORE_PASS") ?: ""
+            storeFile = file("C:/Users/Admin/Documents/altsvyaz/altsvyaz-keystore.jks")
+            storePassword = "AltSvyaz_2026_Key"
+            keyAlias = "altsvyaz"
+            keyPassword = "AltSvyaz_2026_Key"
         }
     }
 

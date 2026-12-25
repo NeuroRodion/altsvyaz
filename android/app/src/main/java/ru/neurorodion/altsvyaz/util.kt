@@ -41,7 +41,11 @@ object DeviceUtils {
     }
 }
 
-/** Применяет или снимает FLAG_SECURE на окне Activity (запрет скриншотов). */
+/**
+ * Скриншоты и запись экрана в АльтСвязь не запрещаются: FLAG_SECURE никогда не
+ * устанавливается (функция оставлена для совместимости и всегда снимает флаг).
+ */
+@Suppress("UNUSED_PARAMETER")
 fun applyScreenProtection(context: Context, enabled: Boolean) {
     var ctx: Context? = context
     while (ctx != null && ctx !is android.app.Activity) {
@@ -49,7 +53,6 @@ fun applyScreenProtection(context: Context, enabled: Boolean) {
     }
     val activity = ctx as? android.app.Activity ?: return
     try {
-        if (enabled) activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        else activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     } catch (_: Exception) { }
 }

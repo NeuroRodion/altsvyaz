@@ -164,7 +164,6 @@ fun SettingsScreen(
     var avatarBusy by remember { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
 
-    var qrOpen by remember { mutableStateOf(false) }
     var accountsOpen by remember { mutableStateOf(false) }
     var accountsTick by remember { mutableIntStateOf(0) }
     var addAccountOpen by remember { mutableStateOf(false) }
@@ -188,7 +187,6 @@ fun SettingsScreen(
     var linkBusy by remember { mutableStateOf(false) }
     var linkMsg by remember { mutableStateOf("") }
     var linkConfirmed by remember { mutableStateOf(false) }
-    var flagSecure by remember { mutableStateOf(session.flagSecure) }
     var antiScamEnabled by remember { mutableStateOf(session.antiScamEnabled) }
     var recoveryCopied by remember { mutableStateOf(false) }
     var pinEnabled by remember { mutableStateOf(session.pinEnabled) }
@@ -243,16 +241,6 @@ fun SettingsScreen(
         }
     }
 
-    fun copyInvite() {
-        val link = "https://neurorodion.github.io/altsvyaz/?ref=" + username
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("invite", link))
-    }
-
-    fun applyFlagSecure() {
-        ru.neurorodion.altsvyaz.applyScreenProtection(context, flagSecure)
-    }
-
     val isCreator = remember(username, displayName) { DeviceUtils.isCreator(username, displayName) }
 
     Scaffold(
@@ -273,13 +261,13 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 28.dp),
         ) {
-            // ---------- Карточка профиля ----------
+            // ---------- Карточка профиля (не кликабельная: «Мой профиль» открывается
+            // только пунктом списка ниже) ----------
             item {
                 SectionCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clickable { onOpenMyProfile() },
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -325,40 +313,7 @@ fun SettingsScreen(
                             Text("@$username", style = AltType.Caption, color = RoyalBlue, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(2.dp))
                             Text("ID: ${session.userKey.take(8).uppercase()}", style = AltType.Meta, color = InkTertiary)
-                            Spacer(Modifier.height(6.dp))
-                            // Бейдж защиты в верхней карточке профиля: «🛡️ Защита включена»
-                            Surface(
-                                color = Color(0xFFECFDF5),
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.55f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onOpenPrivacy() },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(Color(0xFF22C55E), CircleShape),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "🛡️ Защита включена",
-                                        style = AltType.Meta.copy(fontWeight = FontWeight.Bold),
-                                        color = Color(0xFF14532D),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        HeaderRoundButton(icon = Icons.Rounded.QrCode2, contentDescription = "QR-код профиля") { qrOpen = true }
-                        Spacer(Modifier.width(8.dp))
-                        HeaderRoundButton(icon = Icons.Rounded.Edit, contentDescription = "Редактировать профиль") { onOpenEditProfile() }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -581,42 +536,6 @@ fun SettingsScreen(
                         )
                     }
                     SettingsDivider()
-                    // Запрет скриншотов в чатах (FLAG_SECURE)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionIcon(Icons.Rounded.Lock)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Запрет скриншотов и записи экрана",
-                                style = AltType.Body,
-                                color = InkMain,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "FLAG_SECURE: блокирует снимки экрана, запись и скрывает превью в недавних",
-                                style = AltType.Caption,
-                                color = InkSecondary,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = flagSecure,
-                            onCheckedChange = { checked ->
-                                flagSecure = checked
-                                session.flagSecure = checked
-                                applyFlagSecure()
-                            },
-                            colors = androidx.compose.material3.SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = palette.accent,
-                            ),
-                        )
-                    }
-                    SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Devices,
                         title = "Устройства",
@@ -764,62 +683,6 @@ fun SettingsScreen(
     }
 
     // ===== Диалоги =====
-
-    // QR / ссылка-приглашение
-    if (qrOpen) {
-        Dialog(onDismissRequest = { qrOpen = false }) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Paper) {
-                Column(modifier = Modifier.padding(22.dp).fillMaxWidth()) {
-                    Text("QR-код профиля", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
-                    Spacer(Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(Paper, RoundedCornerShape(18.dp)).border(1.dp, Hairline, RoundedCornerShape(18.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.QrCode2, contentDescription = "QR-код", tint = palette.accent, modifier = Modifier.size(140.dp))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "https://neurorodion.github.io/altsvyaz/?ref=$username",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { copyInvite(); qrOpen = false },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                            modifier = Modifier.weight(1.25f),
-                        ) {
-                            Text(
-                                "Скопировать",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(onClick = { qrOpen = false }, modifier = Modifier.weight(0.75f)) {
-                            Text(
-                                "Закрыть",
-                                color = InkSecondary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     // Список аккаунтов — плавная нижняя шторка (безлимитное количество профилей)
     if (accountsOpen) {
@@ -1443,24 +1306,6 @@ fun SettingsScreen(
 }
 
 // ===== Компоненты =====
-
-@Composable
-private fun HeaderRoundButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(SearchBg)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = InkMain, modifier = Modifier.size(18.dp))
-    }
-}
 
 @Composable
 private fun SettingsSectionLabel(text: String) {

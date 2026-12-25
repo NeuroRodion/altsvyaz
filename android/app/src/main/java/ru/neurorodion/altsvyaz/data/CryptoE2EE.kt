@@ -537,4 +537,36 @@ object CryptoE2EE {
             emptyList()
         }
     }
+
+    // ---------- Состояние защиты устройства (для «Моего профиля») ----------
+
+    /** Режим хранения приватного ключа: "keystore" (аппаратный AndroidKeyStore), "wrap" или "plain". */
+    fun keyStorageMode(context: Context, userKey: String): String =
+        prefs(context).getString("store_${tag(userKey)}", "") ?: ""
+
+    /** Ключ в аппаратном AndroidKeyStore (StrongBox/TEE) активен и доступен. */
+    fun isHardwareKeyActive(context: Context, userKey: String): Boolean =
+        keyStorageMode(context, userKey) == "keystore" && keystoreEcPrivate(userKey) != null
+
+    /** Реальная проверка готовности E2EE: публичный ключ есть, приватный ключ загружается и валиден. */
+    fun isProtectionActive(context: Context, userKey: String): Boolean {
+        val pub = ownPublicKey(context, userKey).ifEmpty { ensureKeys(context, userKey) }
+        if (pub.isBlank() || parsePublic(pub) == null) return false
+        return loadPrivate(context, userKey) != null
+    }
+
+    /**
+     * Отпечаток публичного ключа устройства: первые 8 hex-символов SHA-256(X.509 ключа).
+     * Показывается пользователю по нажатию на капсулу «🛡️ Защита активна».
+     */
+    fun deviceFingerprint(context: Context, userKey: String): String {
+        val pub = ownPublicKey(context, userKey).ifEmpty { ensureKeys(context, userKey) }
+        if (pub.isBlank()) return ""
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256").digest(pub.toByteArray(Charsets.UTF_8))
+            digest.take(4).joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            ""
+        }
+    }
 }
