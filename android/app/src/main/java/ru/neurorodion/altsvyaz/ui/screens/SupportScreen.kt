@@ -728,6 +728,45 @@ fun SupportScreen(
                                         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                                         color = if (fromSupport) InkMain else Color.White,
                                     )
+                                    // Сигнал создателю о попытке подмены возраста (18+):
+                                    // кнопка «Разблокировать 18+» (POST /api/admin/age-unblock).
+                                    if (isOwner && !fromSupport && msg.text.contains("Попытка подмены возраста")) {
+                                        val targetUsername = Regex("@([A-Za-z0-9_.]+)").find(msg.text)?.groupValues?.getOrNull(1) ?: ""
+                                        val targetId = Regex("ID:\\s*([^)\\s]+)").find(msg.text)?.groupValues?.getOrNull(1) ?: ""
+                                        var unblockBusy by remember(msg.id) { mutableStateOf(false) }
+                                        Spacer(Modifier.height(8.dp))
+                                        Button(
+                                            onClick = {
+                                                if (!unblockBusy) {
+                                                    unblockBusy = true
+                                                    scope.launch {
+                                                        try {
+                                                            val (resp, ok) = repository.adminAgeUnblock(targetId, targetUsername)
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                if (ok) "Доступ 18+ разблокирован"
+                                                                else Json.get(resp, "error").ifEmpty { "Не удалось разблокировать" },
+                                                                android.widget.Toast.LENGTH_SHORT,
+                                                            ).show()
+                                                        } catch (_: Exception) {
+                                                            android.widget.Toast.makeText(context, "Нет связи с сервером", android.widget.Toast.LENGTH_SHORT).show()
+                                                        }
+                                                        unblockBusy = false
+                                                    }
+                                                }
+                                            },
+                                            enabled = !unblockBusy,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RoyalBlue),
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                if (unblockBusy) "…" else "Разблокировать 18+",
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
