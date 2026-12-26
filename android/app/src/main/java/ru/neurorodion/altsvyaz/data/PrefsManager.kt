@@ -59,14 +59,43 @@ object PrefsManager {
 
     private var prefs: SharedPreferences? = null
 
-    /** Инициализация при старте приложения (Application / MainApp). */
+    /**
+     * Инициализация при старте приложения (Application / MainApp).
+     * Повреждённые/несовместимые значения старых SharedPreferences не крашат
+     * запуск: отбрасываем их и безопасно возвращаемся к дефолтам.
+     */
     fun init(context: Context) {
         if (prefs != null) return
-        val sp = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-        prefs = sp
-        bgTheme = sp.getInt(KEY_BG_THEME, 0).coerceIn(0, bgThemes.lastIndex)
-        bgPhotoPath = sp.getString(KEY_BG_PHOTO, "") ?: ""
-        bubbleAccentKey = sp.getString(KEY_BUBBLE_ACCENT, "blue") ?: "blue"
+        try {
+            val sp = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+            val theme = sp.getInt(KEY_BG_THEME, 0)
+            val photo = sp.getString(KEY_BG_PHOTO, "") ?: ""
+            val accent = sp.getString(KEY_BUBBLE_ACCENT, "blue") ?: "blue"
+            val accentValid = bubbleAccents.any { it.key == accent }
+            val themeValid = theme in 0..bgThemes.lastIndex
+            if (!themeValid || !accentValid) {
+                throw IllegalStateException("Невалидные значения в SharedPreferences: theme=$theme accent=$accent")
+            }
+            prefs = sp
+            bgTheme = theme
+            bgPhotoPath = photo
+            bubbleAccentKey = accent
+        } catch (e: Exception) {
+            // Старые настройки повреждены/несовместимы — безопасно сбрасываем на дефолты.
+            prefs = null
+            try {
+                val sp = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+                sp.edit()
+                    .putInt(KEY_BG_THEME, 0)
+                    .putString(KEY_BG_PHOTO, "")
+                    .putString(KEY_BUBBLE_ACCENT, "blue")
+                    .commit()
+                prefs = sp
+            } catch (_: Exception) { }
+            bgTheme = 0
+            bgPhotoPath = ""
+            bubbleAccentKey = "blue"
+        }
     }
 
     fun selectBgTheme(value: Int) {
@@ -74,18 +103,24 @@ object PrefsManager {
         bgTheme = safe
         // Выбор готовой темы сбрасывает пользовательское фото обоев.
         bgPhotoPath = ""
-        prefs?.edit()?.putInt(KEY_BG_THEME, safe)?.putString(KEY_BG_PHOTO, "")?.commit()
+        try {
+            prefs?.edit()?.putInt(KEY_BG_THEME, safe)?.putString(KEY_BG_PHOTO, "")?.commit()
+        } catch (_: Exception) { }
     }
 
     fun setBgPhoto(path: String) {
         bgPhotoPath = path
-        prefs?.edit()?.putString(KEY_BG_PHOTO, path)?.commit()
+        try {
+            prefs?.edit()?.putString(KEY_BG_PHOTO, path)?.commit()
+        } catch (_: Exception) { }
     }
 
     fun setBubbleAccent(key: String) {
         val safe = bubbleAccents.firstOrNull { it.key == key }?.key ?: "blue"
         bubbleAccentKey = safe
-        prefs?.edit()?.putString(KEY_BUBBLE_ACCENT, safe)?.commit()
+        try {
+            prefs?.edit()?.putString(KEY_BUBBLE_ACCENT, safe)?.commit()
+        } catch (_: Exception) { }
     }
 
     /** Цвет пузыря своих сообщений по выбранному акценту. */

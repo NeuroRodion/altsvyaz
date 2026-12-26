@@ -34,47 +34,61 @@ class Session(context: Context) {
     private val sp: SharedPreferences =
         appContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    // -------- Тип-безопасные чтения: повреждённые/несовместимые старые записи
+    // не крашат запуск — отбрасываем их и возвращаем дефолт. --------
+    private fun getStringSafe(key: String, def: String = ""): String =
+        try { sp.getString(key, def) ?: def } catch (_: Exception) { def }
+
+    private fun getBooleanSafe(key: String, def: Boolean = false): Boolean =
+        try { sp.getBoolean(key, def) } catch (_: Exception) { def }
+
+    private fun getIntSafe(key: String, def: Int = 0): Int =
+        try { sp.getInt(key, def) } catch (_: Exception) { def }
+
+    private fun getFloatSafe(key: String, def: Float = 1f): Float =
+        try { sp.getFloat(key, def) } catch (_: Exception) { def }
+
     var userKey: String
-        get() = sp.getString(KEY_USER_KEY, "") ?: ""
+        get() = getStringSafe(KEY_USER_KEY, "") ?: ""
         set(v) { sp.edit().putString(KEY_USER_KEY, v).commit() }
 
     var deviceFp: String
-        get() = sp.getString(KEY_DEVICE_FP, "") ?: ""
+        get() = getStringSafe(KEY_DEVICE_FP, "") ?: ""
         set(v) { sp.edit().putString(KEY_DEVICE_FP, v).commit() }
 
     var username: String
-        get() = sp.getString(KEY_USERNAME, "") ?: ""
+        get() = getStringSafe(KEY_USERNAME, "") ?: ""
         set(v) { sp.edit().putString(KEY_USERNAME, v).commit() }
 
     var displayName: String
-        get() = sp.getString(KEY_DISPLAY, "") ?: ""
+        get() = getStringSafe(KEY_DISPLAY, "") ?: ""
         set(v) { sp.edit().putString(KEY_DISPLAY, v).commit() }
 
     var email: String
-        get() = sp.getString(KEY_EMAIL, "") ?: ""
+        get() = getStringSafe(KEY_EMAIL, "") ?: ""
         set(v) { sp.edit().putString(KEY_EMAIL, v).commit() }
 
     /** "О себе" (до 120 символов). */
     var bio: String
-        get() = sp.getString(KEY_BIO, "") ?: ""
+        get() = getStringSafe(KEY_BIO, "") ?: ""
         set(v) { sp.edit().putString(KEY_BIO, v).apply() }
 
     /** Последняя загруженная аватарка в base64 (JPEG) для синхронизации с сервером. */
     var avatarB64: String
-        get() = sp.getString(KEY_AVATAR_B64, "") ?: ""
+        get() = getStringSafe(KEY_AVATAR_B64, "") ?: ""
         set(v) { sp.edit().putString(KEY_AVATAR_B64, v).commit() }
 
     /** Адрес аватарки с сервера (data:image/... или URL) — сохраняется на диск сразу. */
     var avatarUrl: String
-        get() = sp.getString(KEY_AVATAR_URL, "") ?: ""
+        get() = getStringSafe(KEY_AVATAR_URL, "") ?: ""
         set(v) { sp.edit().putString(KEY_AVATAR_URL, v).commit() }
 
     var sessionToken: String
-        get() = sp.getString(KEY_SESSION_TOKEN, "") ?: ""
+        get() = getStringSafe(KEY_SESSION_TOKEN, "") ?: ""
         set(v) { sp.edit().putString(KEY_SESSION_TOKEN, v).commit() }
 
     var avatarPath: String
-        get() = sp.getString(KEY_AVATAR_PATH, "") ?: ""
+        get() = getStringSafe(KEY_AVATAR_PATH, "") ?: ""
         set(v) { sp.edit().putString(KEY_AVATAR_PATH, v).commit() }
 
     // -------- Локальная аватарка и синхронизация с сервером --------
@@ -157,7 +171,7 @@ class Session(context: Context) {
     }
 
     var ageOk: Boolean
-        get() = sp.getBoolean(KEY_AGE_OK, false)
+        get() = getBooleanSafe(KEY_AGE_OK, false)
         set(v) = sp.edit().putBoolean(KEY_AGE_OK, v).apply()
 
     /**
@@ -166,7 +180,7 @@ class Session(context: Context) {
      * Создатель приложения (isCreator) никогда не ограничивается.
      */
     var isUnderageBlocked: Boolean
-        get() = !isCreator && sp.getBoolean(KEY_UNDERAGE_BLOCKED, false)
+        get() = !isCreator && getBooleanSafe(KEY_UNDERAGE_BLOCKED, false)
         set(v) { sp.edit().putBoolean(KEY_UNDERAGE_BLOCKED, v && !isCreator).commit() }
 
     /** Псевдоним для ограничения возрастного раздела 18+. */
@@ -185,7 +199,7 @@ class Session(context: Context) {
     /** Если текущий пользователь — создатель, автоматически сбрасывает флаг возрастной блокировки. */
     fun resetAgeBlockIfCreator(): Boolean {
         if (!isCreator) return false
-        if (sp.getBoolean(KEY_UNDERAGE_BLOCKED, false) || !sp.getBoolean(KEY_AGE_OK, false)) {
+        if (getBooleanSafe(KEY_UNDERAGE_BLOCKED, false) || !getBooleanSafe(KEY_AGE_OK, false)) {
             sp.edit()
                 .putBoolean(KEY_UNDERAGE_BLOCKED, false)
                 .putBoolean(KEY_AGE_OK, true)
@@ -195,48 +209,48 @@ class Session(context: Context) {
     }
 
     var onboarded: Boolean
-        get() = sp.getBoolean(KEY_ONBOARDED, false)
+        get() = getBooleanSafe(KEY_ONBOARDED, false)
         set(v) { sp.edit().putBoolean(KEY_ONBOARDED, v).commit() }
 
     var isInvisible: Boolean
-        get() = sp.getBoolean(KEY_INVISIBLE, false)
+        get() = getBooleanSafe(KEY_INVISIBLE, false)
         set(v) = sp.edit().putBoolean(KEY_INVISIBLE, v).apply()
 
     var showBattery: Boolean
-        get() = sp.getBoolean(KEY_SHOW_BATTERY, true)
+        get() = getBooleanSafe(KEY_SHOW_BATTERY, true)
         set(v) = sp.edit().putBoolean(KEY_SHOW_BATTERY, v).apply()
 
     var profileIsPro: Boolean
-        get() = sp.getBoolean(KEY_IS_PRO, false)
+        get() = getBooleanSafe(KEY_IS_PRO, false)
         set(v) = sp.edit().putBoolean(KEY_IS_PRO, v).apply()
 
     /** Синяя галочка (автоматическая проверка личности). */
     var isVerified: Boolean
-        get() = sp.getBoolean(KEY_VERIFIED, false)
+        get() = getBooleanSafe(KEY_VERIFIED, false)
         set(v) { sp.edit().putBoolean(KEY_VERIFIED, v).commit() }
 
     /** Персональный проверочный код вида ALTSVYAZ-XXXX. */
     var verifyCode: String
-        get() = sp.getString(KEY_VERIFY_CODE, "") ?: ""
+        get() = getStringSafe(KEY_VERIFY_CODE, "") ?: ""
         set(v) = sp.edit().putString(KEY_VERIFY_CODE, v).apply()
 
     var needsAutoVerify: Boolean
-        get() = sp.getBoolean(KEY_NEEDS_AUTO_VERIFY, false)
+        get() = getBooleanSafe(KEY_NEEDS_AUTO_VERIFY, false)
         set(v) = sp.edit().putBoolean(KEY_NEEDS_AUTO_VERIFY, v).apply()
 
     // -------- Дополнительные настройки (Шаг 2) --------
     /** Старое поле (совместимость с PrivacySecurityScreen): хранит хэш ПИН-кода, не открытый код. */
     var pinCode: String
-        get() = sp.getString(KEY_PIN_HASH, "") ?: ""
+        get() = getStringSafe(KEY_PIN_HASH, "") ?: ""
         set(v) = if (v.isBlank()) clearPin() else setPinHash(v)
 
     /** Включён ли вход по 4-значному коду-паролю. */
     var pinEnabled: Boolean
-        get() = sp.getBoolean(KEY_PIN_ENABLED, false) && (sp.getString(KEY_PIN_HASH, "") ?: "").isNotEmpty()
+        get() = getBooleanSafe(KEY_PIN_ENABLED, false) && (getStringSafe(KEY_PIN_HASH, "") ?: "").isNotEmpty()
         set(v) = sp.edit().putBoolean(KEY_PIN_ENABLED, v).apply()
 
     var biometricEnabled: Boolean
-        get() = sp.getBoolean(KEY_BIOMETRIC, false)
+        get() = getBooleanSafe(KEY_BIOMETRIC, false)
         set(v) = sp.edit().putBoolean(KEY_BIOMETRIC, v).apply()
 
     private fun sha256Hex(text: String): String {
@@ -263,8 +277,8 @@ class Session(context: Context) {
 
     /** Проверить 4-значный ПИН-код. */
     fun verifyPin(pin: String): Boolean {
-        val hash = sp.getString(KEY_PIN_HASH, "") ?: ""
-        val salt = sp.getString(KEY_PIN_SALT, "") ?: ""
+        val hash = getStringSafe(KEY_PIN_HASH, "") ?: ""
+        val salt = getStringSafe(KEY_PIN_SALT, "") ?: ""
         if (hash.isEmpty() || salt.isEmpty()) return false
         return sha256Hex(salt + ":" + pin) == hash
     }
@@ -280,30 +294,30 @@ class Session(context: Context) {
 
     /** Автоудаление сообщений: 0 = выкл., 24 = 24 ч, 168 = 7 дн. */
     var autoDeleteHours: Int
-        get() = sp.getInt(KEY_AUTO_DELETE, 0)
+        get() = getIntSafe(KEY_AUTO_DELETE, 0)
         set(v) = sp.edit().putInt(KEY_AUTO_DELETE, v).apply()
 
     var focusMode: Boolean
-        get() = sp.getBoolean(KEY_FOCUS, false)
+        get() = getBooleanSafe(KEY_FOCUS, false)
         set(v) = sp.edit().putBoolean(KEY_FOCUS, v).apply()
 
     var notificationsOn: Boolean
-        get() = sp.getBoolean(KEY_NOTIF, true)
+        get() = getBooleanSafe(KEY_NOTIF, true)
         set(v) = sp.edit().putBoolean(KEY_NOTIF, v).apply()
 
     var soundsOn: Boolean
-        get() = sp.getBoolean(KEY_SOUNDS, true)
+        get() = getBooleanSafe(KEY_SOUNDS, true)
         set(v) = sp.edit().putBoolean(KEY_SOUNDS, v).apply()
 
     /** Мгновенные фоновые уведомления (постоянный фоновый сервис, без Google Play). */
     var pushEnabled: Boolean
-        get() = sp.getBoolean(KEY_PUSH, true)
+        get() = getBooleanSafe(KEY_PUSH, true)
         set(v) = sp.edit().putBoolean(KEY_PUSH, v).apply()
 
     // -------- Звук сообщений: индивидуальный переключатель по chatId --------
     private fun mutedKey(chatId: String): String = "chat_muted_" + chatId.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
-    fun isChatMuted(chatId: String): Boolean = sp.getBoolean(mutedKey(chatId), false)
+    fun isChatMuted(chatId: String): Boolean = getBooleanSafe(mutedKey(chatId), false)
 
     fun toggleChatMute(chatId: String): Boolean {
         val now = !isChatMuted(chatId)
@@ -312,65 +326,65 @@ class Session(context: Context) {
     }
 
     var profilePhotoVisible: Boolean
-        get() = sp.getBoolean(KEY_PHOTO_VISIBLE, true)
+        get() = getBooleanSafe(KEY_PHOTO_VISIBLE, true)
         set(v) = sp.edit().putBoolean(KEY_PHOTO_VISIBLE, v).apply()
 
     /** Основной цвет мессенджера: royal | emerald | violet | coral. */
     var themeMode: String
-        get() = sp.getString(KEY_THEME, "royal") ?: "royal"
+        get() = getStringSafe(KEY_THEME, "royal") ?: "royal"
         set(v) = sp.edit().putString(KEY_THEME, v).apply()
 
     /** Тёмная тема (false = светлая). */
     var darkTheme: Boolean
-        get() = sp.getBoolean(KEY_DARK, false)
+        get() = getBooleanSafe(KEY_DARK, false)
         set(v) = sp.edit().putBoolean(KEY_DARK, v).apply()
 
     var fontScale: Float
-        get() = sp.getFloat(KEY_FONT_SCALE, 1f)
+        get() = getFloatSafe(KEY_FONT_SCALE, 1f)
         set(v) = sp.edit().putFloat(KEY_FONT_SCALE, v).apply()
 
     var statusText: String
-        get() = sp.getString(KEY_STATUS_TEXT, "") ?: ""
+        get() = getStringSafe(KEY_STATUS_TEXT, "") ?: ""
         set(v) = sp.edit().putString(KEY_STATUS_TEXT, v).apply()
 
     /** «Кто может писать мне»: all | contacts | nobody. */
     var dmPrivacy: String
-        get() = sp.getString(KEY_DM_PRIVACY, "all") ?: "all"
+        get() = getStringSafe(KEY_DM_PRIVACY, "all") ?: "all"
         set(v) = sp.edit().putString(KEY_DM_PRIVACY, v).apply()
 
     /** Уведомлять о входах с новых устройств. */
     var notifyNewLogins: Boolean
-        get() = sp.getBoolean(KEY_NOTIFY_NEW_LOGINS, true)
+        get() = getBooleanSafe(KEY_NOTIFY_NEW_LOGINS, true)
         set(v) = sp.edit().putBoolean(KEY_NOTIFY_NEW_LOGINS, v).apply()
 
     /** Запретить скриншоты в чатах (FLAG_SECURE). */
     var flagSecure: Boolean
-        get() = sp.getBoolean(KEY_FLAG_SECURE, false)
+        get() = getBooleanSafe(KEY_FLAG_SECURE, false)
         set(v) = sp.edit().putBoolean(KEY_FLAG_SECURE, v).apply()
 
     /** Усиленный щит от мошенников и фишинга: авто-проверка входящих ссылок и попыток выманить коды/деньги. */
     var antiScamEnabled: Boolean
-        get() = sp.getBoolean(KEY_ANTI_SCAM, true)
+        get() = getBooleanSafe(KEY_ANTI_SCAM, true)
         set(v) = sp.edit().putBoolean(KEY_ANTI_SCAM, v).apply()
 
     /** Резервный код восстановления пароля вида ALT-XXXX-XXXX. */
     var recoveryCode: String
-        get() = sp.getString(KEY_RECOVERY_CODE, "") ?: ""
+        get() = getStringSafe(KEY_RECOVERY_CODE, "") ?: ""
         set(v) = sp.edit().putString(KEY_RECOVERY_CODE, v).apply()
 
     var favorites: String
-        get() = sp.getString(KEY_FAVORITES, "") ?: ""
+        get() = getStringSafe(KEY_FAVORITES, "") ?: ""
         set(v) = sp.edit().putString(KEY_FAVORITES, v).apply()
 
     /** Режим автора официального канала «АльтСвязь · Новости»: разрешает публикацию постов. */
     var channelAuthorMode: Boolean
-        get() = sp.getBoolean(KEY_CHANNEL_AUTHOR, false)
+        get() = getBooleanSafe(KEY_CHANNEL_AUTHOR, false)
         set(v) = sp.edit().putBoolean(KEY_CHANNEL_AUTHOR, v).apply()
 
     /** Создатель приложения: @username начинается с rod/rids или имя Родион/Родя. */
     var isCreator: Boolean
         get() {
-            if (sp.getBoolean(KEY_IS_CREATOR, false)) return true
+            if (getBooleanSafe(KEY_IS_CREATOR, false)) return true
             val u = username.trim().lowercase()
             if (u.startsWith("rod") || u.startsWith("rids")) return true
             val d = displayName.trim().lowercase().replace("ё", "е")
@@ -382,9 +396,9 @@ class Session(context: Context) {
     private fun readAccounts(): MutableList<Account> {
         // saved_accounts_list — основной список сохранённых на устройстве аккаунтов.
         // Для совместимости читаем также прежний ключ saved_profiles и старый accounts_v2.
-        val raw = sp.getString(KEY_SAVED_ACCOUNTS_LIST, "")?.takeIf { it.isNotBlank() }
-            ?: sp.getString(KEY_SAVED_PROFILES, "")?.takeIf { it.isNotBlank() }
-            ?: sp.getString(KEY_ACCOUNTS_LEGACY, "") ?: ""
+        val raw = getStringSafe(KEY_SAVED_ACCOUNTS_LIST, "")?.takeIf { it.isNotBlank() }
+            ?: getStringSafe(KEY_SAVED_PROFILES, "")?.takeIf { it.isNotBlank() }
+            ?: getStringSafe(KEY_ACCOUNTS_LEGACY, "") ?: ""
         if (raw.isBlank()) return mutableListOf()
         return try {
             val arr = JSONArray(raw)
@@ -499,7 +513,7 @@ class Session(context: Context) {
         return list
     }
 
-    fun activeAccountIndex(): Int = sp.getInt(KEY_ACTIVE_ACCOUNT, 0)
+    fun activeAccountIndex(): Int = getIntSafe(KEY_ACTIVE_ACCOUNT, 0)
 
     fun setActiveAccountIndex(i: Int) {
         sp.edit().putInt(KEY_ACTIVE_ACCOUNT, i).commit()
@@ -693,7 +707,7 @@ class Session(context: Context) {
      * После явного выхода (logout) не срабатывает.
      */
     fun restoreSessionFromSaved(): Boolean {
-        if (sp.getBoolean(KEY_LOGGED_OUT, false)) return false
+        if (getBooleanSafe(KEY_LOGGED_OUT, false)) return false
         if (username.isNotEmpty() && sessionToken.isNotEmpty() && onboarded) return false
         val list = accounts()
         if (list.isEmpty()) return false

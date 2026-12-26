@@ -17,20 +17,35 @@ import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handlePushIntent(intent)
+        // Обработка push-интента до отрисовки не должна ломать запуск.
+        try { handlePushIntent(intent) } catch (_: Exception) { }
         // Фирменный синий фон окна до отрисовки Compose — без белого мигания перед сплэшем.
-        window.setBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#1A6DFF"))
-        )
-        enableEdgeToEdge()
-        val session = Session(this).also { it.ensureDeviceIdentity() }
+        try {
+            window.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#1A6DFF"))
+            )
+        } catch (_: Exception) { }
+        try { enableEdgeToEdge() } catch (_: Exception) { }
+        // Чтение темы и сессии — в безопасном блоке: повреждённые старые
+        // SharedPreferences не должны блокировать первый кадр Compose.
+        try {
+            val session = Session(this).also { it.ensureDeviceIdentity() }
+            val mode = session.themeMode.takeIf { it.isNotBlank() } ?: "royal"
+            val scale = session.fontScale.takeIf { it in 0.7f..2.0f } ?: 1f
+            AltThemeState.mode = mode
+            AltThemeState.dark = session.darkTheme
+            AltThemeState.fontScale = scale
+        } catch (_: Exception) {
+            AltThemeState.mode = "royal"
+            AltThemeState.dark = false
+            AltThemeState.fontScale = 1f
+        }
         // Скриншоты и запись экрана работают свободно: FLAG_SECURE не устанавливается.
         try {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         } catch (_: Exception) { }
-        AltThemeState.mode = session.themeMode
-        AltThemeState.dark = session.darkTheme
-        AltThemeState.fontScale = session.fontScale
+        // setContent рисует корневой экран сразу: никаких сетевых запросов и
+        // ожиданий heartbeat на главном потоке — только локальные чтения выше.
         setContent {
             val mode = AltThemeState.mode
             val scale = AltThemeState.fontScale

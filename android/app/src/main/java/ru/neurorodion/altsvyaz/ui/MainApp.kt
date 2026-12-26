@@ -132,7 +132,9 @@ fun MainApp() {
     val scope = rememberCoroutineScope()
     // Восстановление активного аккаунта из saved_profiles до чтения onboarded:
     // если процесс был убит/телефон перезагружен, сессия не слетает на экран входа.
-    val restoredFromDisk = remember(session) { session.restoreSessionFromSaved() }
+    val restoredFromDisk = remember(session) {
+        try { session.restoreSessionFromSaved() } catch (_: Exception) { false }
+    }
 
     var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
     var pendingCallAudioOnly by remember { mutableStateOf<Boolean?>(null) }

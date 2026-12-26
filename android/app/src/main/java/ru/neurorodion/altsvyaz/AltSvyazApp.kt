@@ -15,8 +15,8 @@ class AltSvyazApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        Session(this).ensureDeviceIdentity()
-        ru.neurorodion.altsvyaz.data.PrefsManager.init(this)
+        try { Session(this).ensureDeviceIdentity() } catch (_: Exception) { }
+        try { ru.neurorodion.altsvyaz.data.PrefsManager.init(this) } catch (_: Exception) { }
         // При обновлении с версии с ForegroundService сразу убираем старую
         // несвайпываемую плашку и её канал, затем поднимаем лёгкий опрос.
         try { ru.neurorodion.altsvyaz.push.AltSvyazPushService.ensureChannels(this) } catch (_: Exception) { }
