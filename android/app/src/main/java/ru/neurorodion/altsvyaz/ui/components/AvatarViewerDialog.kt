@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -241,6 +242,8 @@ fun AvatarViewerDialog(
                     )
                 } else {
                     val initials = initialsOf(seed.ifBlank { name.ifBlank { "?" } })
+                    val isSupport = name.contains("Поддержк", ignoreCase = true) ||
+                        seed.contains("support", ignoreCase = true)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -253,17 +256,24 @@ fun AvatarViewerDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isChannel) {
+                            // Фирменная эмблема канала на всю ширину экрана (без мелкого кружка).
                             BrandAvatar(
                                 kind = BrandKind.CHANNEL,
-                                size = 220,
-                                modifier = Modifier.size(220.dp),
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                stretch = true,
+                            )
+                        } else if (isSupport) {
+                            // Фирменная иконка поддержки на всю ширину экрана.
+                            SupportAvatar(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                stretch = true,
                             )
                         } else {
                             val base = avatarColor(seed.ifBlank { "alt" })
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(420.dp)
+                                    .aspectRatio(1f)
                                     .background(
                                         Brush.linearGradient(
                                             listOf(Color(base), Color(darken(base))),
@@ -274,7 +284,7 @@ fun AvatarViewerDialog(
                                 Text(
                                     text = initials,
                                     color = Color.White,
-                                    fontSize = 108.sp,
+                                    fontSize = 148.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
                                 )

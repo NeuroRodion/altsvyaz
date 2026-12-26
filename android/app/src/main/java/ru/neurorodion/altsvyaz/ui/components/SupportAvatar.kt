@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -27,16 +30,18 @@ import androidx.compose.ui.unit.dp
 fun SupportAvatar(
     size: Int = 54,
     modifier: Modifier = Modifier,
+    /** Растянуть эмблему на всю ширину (полноэкранный просмотрщик аватарки). */
+    stretch: Boolean = false,
 ) {
+    val gradientEnd = if (stretch) 1080f else size.toFloat()
     val gradient = Brush.linearGradient(
         colors = listOf(Color(0xFF1A6DFF), Color(0xFF0099FF)),
         start = Offset(0f, 0f),
-        end = Offset(size.toFloat(), size.toFloat()),
+        end = Offset(gradientEnd, gradientEnd),
     )
     Box(
-        modifier = modifier
-            .size(size.dp)
-            .shadow(3.dp, CircleShape, clip = false)
+        modifier = (if (stretch) modifier.fillMaxWidth().aspectRatio(1f) else modifier.size(size.dp))
+            .shadow(if (stretch) 0.dp else 3.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(gradient, CircleShape)
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), CircleShape),
@@ -46,7 +51,7 @@ fun SupportAvatar(
             Icons.Rounded.SupportAgent,
             contentDescription = "Поддержка",
             tint = Color.White,
-            modifier = Modifier.size((size * 0.52f).dp),
+            modifier = if (stretch) Modifier.fillMaxSize(0.52f) else Modifier.size((size * 0.52f).dp),
         )
     }
 }

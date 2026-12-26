@@ -1307,6 +1307,28 @@ class NetworkRepository(private val session: Session) {
         Json.bool(Json.obj(raw), "ok")
     }
 
+    /**
+     * URL собственной страницы звонка /call.html на нашем сервере (WebView WebRTC).
+     * Передаёт комнату, собеседника, ключ устройства, токен сессии и роль вызывающего.
+     */
+    fun callPageUrl(
+        room: String,
+        peer: String,
+        audioOnly: Boolean,
+        isCaller: Boolean,
+    ): String {
+        val base = ru.neurorodion.altsvyaz.net.Config.API_BASE.trimEnd('/')
+        return android.net.Uri.parse(base + "/call.html").buildUpon()
+            .appendQueryParameter("room", room)
+            .appendQueryParameter("peer", peer)
+            .appendQueryParameter("user_key", session.userKey)
+            .appendQueryParameter("token", session.sessionToken)
+            .appendQueryParameter("audio_only", if (audioOnly) "1" else "0")
+            .appendQueryParameter("caller", if (isCaller) "1" else "0")
+            .build()
+            .toString()
+    }
+
     /** Сигнал входящего звонка собеседнику (POST /api/calls/invite). */
     suspend fun callInvite(peer: String, room: String, audioOnly: Boolean): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         if (peer.isBlank() || room.isBlank()) return@withContext (null to false)

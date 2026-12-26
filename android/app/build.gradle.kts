@@ -12,8 +12,8 @@ android {
         applicationId = "ru.neurorodion.altsvyaz"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "2.0.9"
+        versionCode = 12
+        versionName = "2.1.0"
     }
 
     flavorDimensions += "edition"
@@ -22,12 +22,10 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".site"
             buildConfigField("boolean", "HAS_PRO_TAB", "true")
-            versionNameSuffix = "-site"
         }
         create("rustore") {
             dimension = "edition"
             buildConfigField("boolean", "HAS_PRO_TAB", "false")
-            versionNameSuffix = "-rustore"
         }
     }
 
@@ -74,10 +72,6 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-        // Корректная распаковка нативных .so библиотек WebRTC на всех устройствах.
-        jniLibs {
-            useLegacyPackaging = true
-        }
     }
 }
 
@@ -104,8 +98,8 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
-    // Нативный P2P WebRTC (аудио/видео звонки АльтСвязь 2.0.7) — без WebView и сторонних сайтов.
-    implementation("io.getstream:stream-webrtc-android:1.1.3")
+    // Звонки АльтСвязь 2.1.0: без нативных WebRTC .so (stream-webrtc-android удалён).
+    // Голос и видео идут через системный WebView на собственную страницу /call.html.
 
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.6")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.7.6")

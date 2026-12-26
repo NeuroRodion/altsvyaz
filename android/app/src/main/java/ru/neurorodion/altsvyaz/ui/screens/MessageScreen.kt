@@ -199,6 +199,9 @@ fun MessageScreen(
         )
 
     var messages by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
+    // Оптимистично добавленные исходящие сообщения (мгновенная отправка до ответа сервера).
+    // Не затираются фоновым опросом /api/dm, пока сервер не подтвердил отправку.
+    var pendingOptimistic by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
     // Меню долгого нажатия на сообщение: действия «Ответить» / «Скопировать текст» / «Удалить».
     var actionMsg by remember { mutableStateOf<UiMessage?>(null) }
     // Шаг выбора удаления: «Удалить для всех» / «Удалить только у себя».
@@ -212,7 +215,20 @@ fun MessageScreen(
     var peerOnline by remember { mutableStateOf(false) }
     var peerOnlineLabel by remember { mutableStateOf("") }
     var peerGender by remember { mutableStateOf("") }
-    var peerTyping by remember { mutableStateOf(false) }
+    // «печатает...»: включается на 4 секунды при WS-событии typing или is_typing == true
+    // из статуса собеседника; опрос онлайна его не затирает.
+    var peerIsTyping by remember { mutableStateOf(false) }
+    var peerTypingTick by remember { mutableStateOf(0) }
+    fun markPeerTyping() {
+        peerIsTyping = true
+        peerTypingTick++
+    }
+    LaunchedEffect(peerIsTyping, peerTypingTick) {
+        if (peerIsTyping) {
+            delay(4000)
+            peerIsTyping = false
+        }
+    }
     var peerBattery by remember { mutableStateOf(-1) }
     var peerLastSeen by remember { mutableStateOf(0L) }
     var peerAvatarUrl by remember { mutableStateOf("") }
@@ -410,12 +426,14 @@ fun MessageScreen(
                             it.reaction,
                             it.reactionBy,
                         )
-                    }
+                    } + pendingOptimistic
                     if (peer != null) {
                         peerOnline = peer["is_online"] as? Boolean ?: false
                         peerOnlineLabel = peer["online_label"] as? String ?: ""
                         peerGender = (peer["gender"] as? String) ?: ""
-                        peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: false
+                        if ((peer["peer_typing"] as? Boolean) == true || (peer["is_typing"] as? Boolean) == true) {
+                            markPeerTyping()
+                        }
                         peerBattery = peer["battery_pct"] as? Int ?: -1
                         // Единый числовой UTC timestamp в секундах: last_seen_ts, иначе last_seen_at.
                         peerLastSeen = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
@@ -468,10 +486,12 @@ fun MessageScreen(
             else -> ""
         }
         // Оптимистичная мгновенная вставка отправленного сообщения (без ожидания сервера).
+        var optimisticId: Long? = null
         if (!isChannel && !isUserChannel && (trimmed.isNotBlank() || attachmentB64.isNotEmpty())) {
-            val optimisticId = -(System.currentTimeMillis() % 1_000_000_000L) - 1L
+            val newId = -(System.currentTimeMillis() % 1_000_000_000L) - 1L
+            optimisticId = newId
             val optimistic = UiMessage(
-                id = optimisticId,
+                id = newId,
                 text = trimmed,
                 mine = true,
                 nick = session.displayName.ifBlank { session.username }.ifBlank { "Я" },
@@ -480,7 +500,13 @@ fun MessageScreen(
                 attachmentType = attachType,
                 durationMs = durationMs,
             )
+            pendingOptimistic = pendingOptimistic + optimistic
             messages = messages + optimistic
+        }
+        fun dropOptimistic(id: Long?) {
+            if (id == null) return
+            pendingOptimistic = pendingOptimistic.filterNot { it.id == id }
+            messages = messages.filterNot { it.id == id }
         }
         scope.launch {
             try {
@@ -490,9 +516,16 @@ fun MessageScreen(
                         if (!ok) {
                             val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось опубликовать пост"
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        } else {
+                            delay(120)
+                            loadUnpaused()
                         }
                     }
-                    isUserChannel -> repository.sendChannelPost(trimmed)
+                    isUserChannel -> {
+                        repository.sendChannelPost(trimmed)
+                        delay(120)
+                        loadUnpaused()
+                    }
                     else -> {
                         // E2EE 100% личных сообщений: шифруем на телефоне до отправки на сервер.
                         var pk = peerPublicKey
@@ -514,19 +547,41 @@ fun MessageScreen(
                         val msgTtl = if (!isChannel && !isUserChannel && trimmed.isNotBlank()) ttlSec else 0
                         val (resp, ok) = repository.sendDm(code, wireText, attachmentB64, attachType, durationMs, msgTtl)
                         if (!ok) {
+                            dropOptimistic(optimisticId)
                             val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось отправить сообщение"
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                        } else if (msgTtl > 0) {
-                            ttlSec = 0
+                        } else {
+                            if (msgTtl > 0) ttlSec = 0
+                            val serverMsg = resp?.optJSONObject("message")
+                            val realId = serverMsg?.optLong("id", 0L) ?: 0L
+                            pendingOptimistic = pendingOptimistic.filterNot { it.id == optimisticId }
+                            if (optimisticId != null && realId > 0L && serverMsg != null) {
+                                val real = UiMessage(
+                                    id = realId,
+                                    text = decryptForDisplay(serverMsg.optString("text", wireText), pk),
+                                    mine = true,
+                                    nick = serverMsg.optString("sender_nick", session.displayName.ifBlank { session.username }),
+                                    created = serverMsg.optString("created", ""),
+                                    attachmentB64 = attachmentB64,
+                                    attachmentType = attachType,
+                                    durationMs = durationMs,
+                                    ttlSec = msgTtl,
+                                    expiresAt = serverMsg.optDouble("expires_at", 0.0),
+                                )
+                                messages = (messages.filterNot { it.id == optimisticId } + real).sortedBy { it.id }
+                            } else {
+                                dropOptimistic(optimisticId)
+                                loadUnpaused()
+                            }
                         }
                     }
                 }
                 if (!isChannel && !isUserChannel) {
                     MessageSoundPlayer.playOutgoing(context, session, chatIdForMute)
                 }
-                delay(120)
-                loadUnpaused()
-            } catch (_: Exception) { }
+            } catch (_: Exception) {
+                dropOptimistic(optimisticId)
+            }
         }
     }
 
@@ -877,7 +932,9 @@ fun MessageScreen(
                 if (peer != null) {
                     peerOnline = peer["is_online"] as? Boolean ?: false
                     peerGender = (peer["gender"] as? String) ?: peerGender
-                    peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: peerTyping
+                    if ((peer["peer_typing"] as? Boolean) == true || (peer["is_typing"] as? Boolean) == true) {
+                        markPeerTyping()
+                    }
                     val ts = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
                         ?: (peer["last_seen_at"] as? Number)?.toLong()
                     if (ts != null && ts > 0L) peerLastSeen = ts
@@ -975,8 +1032,11 @@ fun MessageScreen(
                     "typing" -> {
                         if (isChannel || isUserChannel) return@collect
                         val from = ev.json.optString("from", "")
-                        if (from == code || (peerUserKey.isNotBlank() && from == peerUserKey)) {
-                            peerTyping = true
+                        if (from.isNotEmpty() && from != session.userKey &&
+                            (from == code || (peerUserKey.isNotBlank() && from == peerUserKey))
+                        ) {
+                            // «печатает...» держится 4 секунды и не затирается опросом онлайна.
+                            markPeerTyping()
                         }
                     }
                 }
@@ -1154,7 +1214,7 @@ fun MessageScreen(
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerTyping -> "печатает..."
+            peerIsTyping -> "печатает..."
             else -> formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
         }
         // Человеческий @username с сервера; технический PA-XXXX не показываем.
@@ -1392,15 +1452,15 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
-                                val status = remember(peerTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
-                                    if (peerTyping) "печатает..."
+                                val status = remember(peerIsTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
+                                    if (peerIsTyping) "печатает..."
                                     else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
                                 }
                                 Text(
                                     status,
                                     style = AltType.Caption,
-                                    color = if (peerOnline || peerTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
-                                    fontWeight = if (peerOnline || peerTyping) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (peerOnline || peerIsTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
+                                    fontWeight = if (peerOnline || peerIsTyping) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
