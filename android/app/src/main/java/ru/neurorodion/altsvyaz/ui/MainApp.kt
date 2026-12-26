@@ -130,6 +130,9 @@ fun MainApp() {
     val session = rememberSession(context)
     val repository = rememberRepository(session)
     val scope = rememberCoroutineScope()
+    // Восстановление активного аккаунта из saved_profiles до чтения onboarded:
+    // если процесс был убит/телефон перезагружен, сессия не слетает на экран входа.
+    val restoredFromDisk = remember(session) { session.restoreSessionFromSaved() }
 
     var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
     var pendingCallAudioOnly by remember { mutableStateOf<Boolean?>(null) }
@@ -143,7 +146,7 @@ fun MainApp() {
     var selectedTab by remember { mutableStateOf(0) }
     var ageOk by remember { mutableStateOf(session.ageOk) }
     var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
-    var onboarded by remember { mutableStateOf(session.onboarded) }
+    var onboarded by remember { mutableStateOf(session.onboarded || restoredFromDisk) }
     var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
     // РќРѕРјРµСЂ СЃРјРµРЅС‹ Р°РєРєР°СѓРЅС‚Р°: РјРіРЅРѕРІРµРЅРЅРѕ РїРµСЂРµСЃРѕР·РґР°С‘С‚ СЌРєСЂР°РЅС‹ СЃ РґР°РЅРЅС‹РјРё РЅРѕРІРѕРіРѕ РїСЂРѕС„РёР»СЏ.
     var accountNonce by remember { mutableStateOf(0) }
@@ -225,7 +228,11 @@ fun MainApp() {
         AuthScreen(
             session = session,
             repository = repository,
-            onSuccess = { onboarded = true },
+            onSuccess = {
+                // Ещё раз фиксируем только что созданный/введённый аккаунт на диск.
+                session.persistCurrentSessionToDisk()
+                onboarded = true
+            },
         )
         return
     }
@@ -244,6 +251,7 @@ fun MainApp() {
     // РѕСЃС‚Р°С‘С‚СЃСЏ С‚РѕР»СЊРєРѕ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ) Рё РїСѓР±Р»РёРєСѓРµРј РїСѓР±Р»РёС‡РЅС‹Р№ РєР»СЋС‡ РЅР° СЃРµСЂРІРµСЂ.
     LaunchedEffect(session.userKey, session.username, onboarded) {
         if (onboarded && session.username.isNotEmpty()) {
+            try { session.persistCurrentSessionToDisk() } catch (_: Exception) { }
             try { repository.publishOwnKey(context) } catch (_: Exception) { }
         }
     }

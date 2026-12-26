@@ -16,6 +16,7 @@ data class Account(
     val token: String = "",
     val avatarPath: String = "",
     val avatarB64: String = "",
+    val avatarUrl: String = "",
     val isVerified: Boolean = false,
     val isCreator: Boolean = false,
     val isPro: Boolean = false,
@@ -61,7 +62,12 @@ class Session(context: Context) {
     /** Последняя загруженная аватарка в base64 (JPEG) для синхронизации с сервером. */
     var avatarB64: String
         get() = sp.getString(KEY_AVATAR_B64, "") ?: ""
-        set(v) { sp.edit().putString(KEY_AVATAR_B64, v).apply() }
+        set(v) { sp.edit().putString(KEY_AVATAR_B64, v).commit() }
+
+    /** Адрес аватарки с сервера (data:image/... или URL) — сохраняется на диск сразу. */
+    var avatarUrl: String
+        get() = sp.getString(KEY_AVATAR_URL, "") ?: ""
+        set(v) { sp.edit().putString(KEY_AVATAR_URL, v).commit() }
 
     var sessionToken: String
         get() = sp.getString(KEY_SESSION_TOKEN, "") ?: ""
@@ -69,7 +75,7 @@ class Session(context: Context) {
 
     var avatarPath: String
         get() = sp.getString(KEY_AVATAR_PATH, "") ?: ""
-        set(v) = sp.edit().putString(KEY_AVATAR_PATH, v).apply()
+        set(v) { sp.edit().putString(KEY_AVATAR_PATH, v).commit() }
 
     // -------- Локальная аватарка и синхронизация с сервером --------
 
@@ -161,7 +167,7 @@ class Session(context: Context) {
 
     var onboarded: Boolean
         get() = sp.getBoolean(KEY_ONBOARDED, false)
-        set(v) = sp.edit().putBoolean(KEY_ONBOARDED, v).apply()
+        set(v) { sp.edit().putBoolean(KEY_ONBOARDED, v).commit() }
 
     var isInvisible: Boolean
         get() = sp.getBoolean(KEY_INVISIBLE, false)
@@ -178,7 +184,7 @@ class Session(context: Context) {
     /** Синяя галочка (автоматическая проверка личности). */
     var isVerified: Boolean
         get() = sp.getBoolean(KEY_VERIFIED, false)
-        set(v) = sp.edit().putBoolean(KEY_VERIFIED, v).apply()
+        set(v) { sp.edit().putBoolean(KEY_VERIFIED, v).commit() }
 
     /** Персональный проверочный код вида ALTSVYAZ-XXXX. */
     var verifyCode: String
@@ -333,13 +339,15 @@ class Session(context: Context) {
         set(v) = sp.edit().putBoolean(KEY_CHANNEL_AUTHOR, v).apply()
 
     /** Создатель приложения: @username начинается с rod/rids или имя Родион/Родя. */
-    val isCreator: Boolean
+    var isCreator: Boolean
         get() {
+            if (sp.getBoolean(KEY_IS_CREATOR, false)) return true
             val u = username.trim().lowercase()
             if (u.startsWith("rod") || u.startsWith("rids")) return true
             val d = displayName.trim().lowercase().replace("ё", "е")
             return d.contains("родион") || d.contains("родя")
         }
+        set(v) { sp.edit().putBoolean(KEY_IS_CREATOR, v).commit() }
 
     // -------- Аккаунты (до 3, быстрое переключение АльтСвязь) --------
     private fun readAccounts(): MutableList<Account> {
@@ -361,6 +369,7 @@ class Session(context: Context) {
                         token = o.optString("token", "").ifEmpty { o.optString("session_token", "") },
                         avatarPath = o.optString("avatar_path", ""),
                         avatarB64 = o.optString("avatar_b64", ""),
+                        avatarUrl = o.optString("avatar_url", ""),
                         isVerified = o.optBoolean("is_verified", false),
                         isCreator = o.optBoolean("is_creator", false) ||
                             ru.neurorodion.altsvyaz.DeviceUtils.isCreator(
@@ -388,6 +397,7 @@ class Session(context: Context) {
                     .put("token", a.token)
                     .put("avatar_path", a.avatarPath)
                     .put("avatar_b64", a.avatarB64)
+                    .put("avatar_url", a.avatarUrl)
                     .put("is_verified", a.isVerified)
                     .put("is_creator", a.isCreator)
                     .put("is_pro", a.isPro)
@@ -412,6 +422,7 @@ class Session(context: Context) {
             token = sessionToken,
             avatarPath = avatarPath,
             avatarB64 = avatarB64,
+            avatarUrl = avatarUrl,
             isVerified = isVerified,
             isCreator = isCreator,
             isPro = profileIsPro,
@@ -440,6 +451,7 @@ class Session(context: Context) {
                     token = sessionToken,
                     avatarPath = avatarPath,
                     avatarB64 = avatarB64,
+                    avatarUrl = avatarUrl,
                     isVerified = isVerified,
                     isCreator = isCreator,
                     isPro = profileIsPro,
@@ -468,12 +480,15 @@ class Session(context: Context) {
         displayName = acc.displayName
         sessionToken = acc.token
         avatarPath = acc.avatarPath
+        avatarUrl = acc.avatarUrl
         if (acc.userId.isNotEmpty()) userKey = acc.userId
         isVerified = acc.isVerified
+        isCreator = acc.isCreator
         profileIsPro = acc.isPro
         recoveryCode = acc.recoveryCode
         if (acc.avatarB64.isNotEmpty()) avatarB64 = acc.avatarB64
         refreshAvatarB64FromFile(acc.avatarPath, acc.username)
+        sp.edit().putBoolean(KEY_LOGGED_OUT, false).putBoolean(KEY_ONBOARDED, true).commit()
         return true
     }
 
@@ -504,13 +519,16 @@ class Session(context: Context) {
         displayName = acc.displayName
         sessionToken = acc.token
         avatarPath = acc.avatarPath
+        avatarUrl = acc.avatarUrl
         if (acc.userId.isNotEmpty()) userKey = acc.userId
         isVerified = acc.isVerified
+        isCreator = acc.isCreator
         profileIsPro = acc.isPro
         if (acc.recoveryCode.isNotEmpty()) recoveryCode = acc.recoveryCode
         refreshAvatarB64FromFile(acc.avatarPath, acc.username)
         if (acc.avatarB64.isNotEmpty() && avatarB64.isEmpty()) avatarB64 = acc.avatarB64
         setActiveAccountIndex(index)
+        sp.edit().putBoolean(KEY_LOGGED_OUT, false).putBoolean(KEY_ONBOARDED, true).commit()
     }
 
     /**
@@ -526,14 +544,16 @@ class Session(context: Context) {
         displayName = acc.displayName.ifEmpty { acc.username }
         sessionToken = acc.token
         avatarPath = acc.avatarPath
+        avatarUrl = acc.avatarUrl
         if (acc.userId.isNotEmpty()) userKey = acc.userId
         isVerified = acc.isVerified
+        isCreator = acc.isCreator
         profileIsPro = acc.isPro
         if (acc.recoveryCode.isNotEmpty()) recoveryCode = acc.recoveryCode
         refreshAvatarB64FromFile(acc.avatarPath, acc.username)
         if (acc.avatarB64.isNotEmpty() && avatarB64.isEmpty()) avatarB64 = acc.avatarB64
         setActiveAccountIndex(idx)
-        onboarded = true
+        sp.edit().putBoolean(KEY_ONBOARDED, true).putBoolean(KEY_LOGGED_OUT, false).commit()
         return acc
     }
 
@@ -557,6 +577,111 @@ class Session(context: Context) {
         if (deviceFp.isEmpty()) deviceFp = "altsvyaz_" + UUID.randomUUID().toString().replace("-", "").take(16)
     }
 
+    /**
+     * Мгновенно (через commit) сохраняет активный аккаунт после входа/регистрации
+     * (POST /api/auth/quick): token, userId, username, displayName, avatarUrl,
+     * isVerified, isCreator + запись в saved_profiles (список сохранённых аккаунтов).
+     */
+    fun persistAccountOnDisk(
+        token: String,
+        userId: String,
+        usernameValue: String,
+        displayNameValue: String,
+        avatarUrlValue: String = "",
+        verified: Boolean = false,
+        creator: Boolean = false,
+    ): Boolean {
+        val u = usernameValue.trim()
+        if (u.isEmpty() || token.isEmpty()) return false
+        val dn = displayNameValue.trim().ifEmpty { u }
+        val creatorFlag = creator || ru.neurorodion.altsvyaz.DeviceUtils.isCreator(u, dn)
+        val ok = sp.edit()
+            .putString(KEY_SESSION_TOKEN, token)
+            .putString(KEY_USER_KEY, userId)
+            .putString(KEY_USERNAME, u)
+            .putString(KEY_DISPLAY, dn)
+            .putString(KEY_AVATAR_URL, avatarUrlValue)
+            .putBoolean(KEY_VERIFIED, verified)
+            .putBoolean(KEY_IS_CREATOR, creatorFlag)
+            .putBoolean(KEY_ONBOARDED, true)
+            .putBoolean(KEY_LOGGED_OUT, false)
+            .commit()
+
+        val list = accounts().toMutableList()
+        val idx = list.indexOfFirst { it.username.equals(u, ignoreCase = true) }
+        val old = if (idx >= 0) list[idx] else null
+        val acc = Account(
+            userId = userId.ifEmpty { old?.userId ?: "" },
+            username = u,
+            displayName = dn,
+            token = token,
+            avatarPath = old?.avatarPath ?: avatarPath,
+            avatarB64 = old?.avatarB64 ?: avatarB64,
+            avatarUrl = avatarUrlValue.ifEmpty { old?.avatarUrl ?: "" },
+            isVerified = verified,
+            isCreator = creatorFlag,
+            isPro = profileIsPro,
+            recoveryCode = old?.recoveryCode ?: recoveryCode,
+        )
+        if (idx >= 0) list[idx] = acc else list.add(acc)
+        persistAccounts(list)
+        setActiveAccountIndex(if (idx >= 0) idx else list.size - 1)
+        return ok
+    }
+
+    /** Принудительно фиксирует на диске текущую сессию и добавляет её в список сохранённых аккаунтов. */
+    fun persistCurrentSessionToDisk(): Boolean {
+        if (username.isEmpty() || sessionToken.isEmpty()) return false
+        val ok = sp.edit()
+            .putString(KEY_USER_KEY, userKey)
+            .putString(KEY_USERNAME, username)
+            .putString(KEY_DISPLAY, displayName)
+            .putString(KEY_SESSION_TOKEN, sessionToken)
+            .putString(KEY_AVATAR_PATH, avatarPath)
+            .putString(KEY_AVATAR_URL, avatarUrl)
+            .putBoolean(KEY_VERIFIED, isVerified)
+            .putBoolean(KEY_IS_CREATOR, isCreator)
+            .putBoolean(KEY_ONBOARDED, true)
+            .putBoolean(KEY_LOGGED_OUT, false)
+            .commit()
+        syncCurrentAccount()
+        return ok
+    }
+
+    /**
+     * Восстанавливает активную сессию из сохранённого списка аккаунтов, если
+     * process был убит/телефон перезагружен и основные ключи не успели записаться.
+     * После явного выхода (logout) не срабатывает.
+     */
+    fun restoreSessionFromSaved(): Boolean {
+        if (sp.getBoolean(KEY_LOGGED_OUT, false)) return false
+        if (username.isNotEmpty() && sessionToken.isNotEmpty() && onboarded) return false
+        val list = accounts()
+        if (list.isEmpty()) return false
+        val preferred = activeAccountIndex().coerceIn(0, list.size - 1)
+        val candidates = listOf(list[preferred]) + list
+        val acc = candidates.firstOrNull { it.username.isNotBlank() && it.token.isNotBlank() } ?: return false
+        val realIdx = list.indexOfFirst { it.username.equals(acc.username, ignoreCase = true) }.coerceAtLeast(0)
+        val ok = sp.edit()
+            .putString(KEY_USERNAME, acc.username)
+            .putString(KEY_DISPLAY, acc.displayName.ifEmpty { acc.username })
+            .putString(KEY_SESSION_TOKEN, acc.token)
+            .putString(KEY_USER_KEY, acc.userId)
+            .putString(KEY_AVATAR_PATH, acc.avatarPath)
+            .putString(KEY_AVATAR_URL, acc.avatarUrl)
+            .putBoolean(KEY_VERIFIED, acc.isVerified)
+            .putBoolean(KEY_IS_CREATOR, acc.isCreator)
+            .putBoolean(KEY_ONBOARDED, true)
+            .putBoolean(KEY_LOGGED_OUT, false)
+            .putInt(KEY_ACTIVE_ACCOUNT, realIdx)
+            .commit()
+        if (ok) {
+            if (acc.avatarB64.isNotEmpty()) avatarB64 = acc.avatarB64
+            refreshAvatarB64FromFile(acc.avatarPath, acc.username)
+        }
+        return ok
+    }
+
     fun logout() {
         sp.edit()
             .remove(KEY_USERNAME)
@@ -565,17 +690,20 @@ class Session(context: Context) {
             .remove(KEY_SESSION_TOKEN)
             .remove(KEY_IS_PRO)
             .remove(KEY_VERIFIED)
+            .remove(KEY_IS_CREATOR)
             .remove(KEY_VERIFY_CODE)
             .remove(KEY_NEEDS_AUTO_VERIFY)
             .remove(KEY_AVATAR_PATH)
+            .remove(KEY_AVATAR_URL)
             .remove(KEY_BIO)
             .remove(KEY_AVATAR_B64)
             .remove(KEY_RECOVERY_CODE)
             .putBoolean(KEY_ONBOARDED, false)
+            .putBoolean(KEY_LOGGED_OUT, true)
             // Список сохранённых аккаунтов (saved_profiles) и возрастная отметка НЕ стираются:
             // после выхода на экране входа доступна карточка «Быстрый вход».
             .putBoolean(KEY_INVISIBLE, false)
-            .apply()
+            .commit()
     }
 
     companion object {
@@ -589,6 +717,9 @@ class Session(context: Context) {
         private const val KEY_AVATAR_B64 = "avatar_b64"
         private const val KEY_SESSION_TOKEN = "session_token"
         private const val KEY_AVATAR_PATH = "avatar_path"
+        private const val KEY_AVATAR_URL = "avatar_url"
+        private const val KEY_IS_CREATOR = "is_creator"
+        private const val KEY_LOGGED_OUT = "logged_out"
         private const val KEY_AGE_OK = "age_ok"
         private const val KEY_UNDERAGE_BLOCKED = "underage_blocked"
         private const val KEY_ONBOARDED = "onboarded"

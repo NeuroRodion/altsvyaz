@@ -187,6 +187,8 @@ fun AuthScreen(
         val uk = Json.get(obj, "user_key")
         val isPro = obj.optBoolean("is_pro", false)
         val verified = obj.optBoolean("verified", false) || obj.optBoolean("is_verified", false)
+        val creator = obj.optBoolean("is_creator", false) ||
+            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(u, dn)
         val verifyCode = Json.get(obj, "verify_code")
         val recovery = Json.get(obj, "recovery_code")
         if (uk.isNotEmpty()) session.userKey = uk
@@ -196,6 +198,7 @@ fun AuthScreen(
         if (token.isNotEmpty()) session.sessionToken = token
         session.profileIsPro = isPro
         session.isVerified = verified
+        session.isCreator = creator
         if (verifyCode.isNotEmpty()) session.verifyCode = verifyCode
         if (recovery.isNotEmpty()) session.recoveryCode = recovery
         lastRecoveryCode = recovery
@@ -204,8 +207,23 @@ fun AuthScreen(
         val serverAvatar = Json.get(obj, "avatar_b64")
             .ifEmpty { Json.get(obj, "avatar_url") }
             .ifEmpty { Json.get(obj, "avatar") }
+        val avatarUrlValue = Json.get(obj, "avatar_url").ifEmpty {
+            if (serverAvatar.isNotEmpty()) "data:image/jpeg;base64,$serverAvatar" else ""
+        }
         val needUpload = session.applyServerAvatar(serverAvatar)
+        if (avatarUrlValue.isNotEmpty()) session.avatarUrl = avatarUrlValue
         session.onboarded = true
+        // Немедленная фиксация на диск (commit) + запись в saved_profiles:
+        // после перезагрузки телефона или закрытия приложения аккаунт не слетает.
+        session.persistAccountOnDisk(
+            token = session.sessionToken,
+            userId = session.userKey,
+            usernameValue = u,
+            displayNameValue = dn,
+            avatarUrlValue = session.avatarUrl,
+            verified = verified,
+            creator = creator,
+        )
         session.syncCurrentAccount()
         if (needUpload.isNotEmpty()) {
             scope.launch {
