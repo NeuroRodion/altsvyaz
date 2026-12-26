@@ -1,16 +1,14 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,79 +21,65 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import android.widget.Toast
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import ru.neurorodion.altsvyaz.DeviceUtils
 import ru.neurorodion.altsvyaz.data.Message
 import ru.neurorodion.altsvyaz.data.NetworkRepository
-import ru.neurorodion.altsvyaz.data.Person
+import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
-import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
-import ru.neurorodion.altsvyaz.ui.theme.Background
-import ru.neurorodion.altsvyaz.ui.theme.Hairline
-import ru.neurorodion.altsvyaz.ui.theme.InkMain
-import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
-import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
-import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
-import ru.neurorodion.altsvyaz.ui.theme.Paper
-import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
-import ru.neurorodion.altsvyaz.ui.theme.SearchBg
+import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
+import ru.neurorodion.altsvyaz.DeviceUtils
 
 data class ProfileData(
     val title: String,
@@ -122,72 +106,107 @@ data class ProfileData(
     val lastSeenAt: Long = 0,
 )
 
-private val TabMedia = 0
-private val TabVoice = 1
-private val TabLinks = 2
-private val TabMembers = 3
+private val ProfileBg = Color(0xFFF4F6FA)
+private val ProfileCard = Color(0xFFFFFFFF)
+private val ProfileDivider = Color(0xFFE9EDF3)
+private val StatusBlue = Color(0xFF1A6DFF)
+private val StatusGrey = Color(0xFF64748B)
+private val InkBlack = Color(0xFF0F172A)
+
+private const val TabMedia = 0
+private const val TabVoice = 1
+private const val TabLinks = 2
 
 private val TabIcons = listOf(
     Icons.Rounded.Image,
     Icons.Rounded.AudioFile,
     Icons.Rounded.Link,
-    Icons.Rounded.Group,
 )
 private val TabEmptyTexts = listOf(
     "Пока нет фото и видео",
     "Пока нет голосовых сообщений",
     "Пока нет ссылок",
-    "Пока нет участников",
 )
 
-private const val HeaderStart = 0xFF1A6DFF
-private const val HeaderMid = 0xFF0F7DF6
-private const val HeaderEnd = 0xFF0099FF
-
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * «Профиль собеседника» / «Профиль канала» — строгий минимализм:
+ * единый светлый фон #F4F6FA, круглая аватарка 96.dp по центру, крупное имя,
+ * 4 белые карточки-кнопки и единый белый списочный блок с тонкими разделителями.
+ * Вкладка «Подписчики» у канала отсутствует: посты публикуются от имени канала.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatProfileScreen(
     profile: ProfileData,
     onClose: () -> Unit,
-    session: ru.neurorodion.altsvyaz.data.Session? = null,
+    session: Session? = null,
     onChannelAuthorModeChanged: (Boolean) -> Unit = {},
     repository: NetworkRepository? = null,
     onOpenChat: (String, String) -> Unit = { _, _ -> },
     onStartCall: (Boolean) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var selectedTab by remember { mutableStateOf(TabMedia) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     val muteId = profile.chatId.ifBlank { profile.subtitle.removePrefix("@") }
-    val isCreator = session != null && (DeviceUtils.isCreator(session.username, session.displayName) || session.isCreator)
-    var pendingDelete by remember { mutableStateOf<Person?>(null) }
-    var deleting by remember { mutableStateOf(false) }
     var muted by remember(muteId) { mutableStateOf(session?.isChatMuted(muteId) ?: false) }
-    var e2eeCardOpen by remember { mutableStateOf(false) }
-    var fingerprintInput by remember { mutableStateOf("") }
-    var fingerprintChecked by remember { mutableStateOf<Boolean?>(null) }
-    var myInterests by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var e2eeSheetOpen by remember { mutableStateOf(false) }
     var mediaMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
     var voiceMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
     var linkMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
 
-    // Мои интересы — для подсветки общих тегов в карточке собеседника.
-    LaunchedEffect(repository) {
-        if (repository != null) {
+    // «О себе», живой статус, интересы, статус присутствия (с учётом пола).
+    var bio by remember(profile.chatId, profile.username) { mutableStateOf(profile.bio) }
+    var mood by remember(profile.chatId, profile.username) { mutableStateOf(profile.moodStatus) }
+    var interests by remember(profile.chatId, profile.username) { mutableStateOf(profile.interests) }
+    var presenceOnline by remember(profile.chatId, profile.username) { mutableStateOf(profile.isOnline) }
+    var presenceLastSeen by remember(profile.chatId, profile.username) { mutableStateOf(profile.lastSeenAt) }
+    var presenceGender by remember(profile.chatId, profile.username) { mutableStateOf("") }
+    var subscribersCount by remember(profile.title) { mutableStateOf(profile.membersCount) }
+
+    LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
+        if (repository == null || profile.official || profile.isChannel || profile.username.isBlank()) return@LaunchedEffect
+        while (true) {
             try {
-                val me = repository.userProfile()
-                if (me != null && me.optBoolean("ok", false)) {
-                    val arr = me.optJSONArray("interests")
+                val p = repository.userProfile(username = profile.username)
+                if (p != null && p.optBoolean("ok", false)) {
+                    val b = Json.get(p, "bio")
+                    if (b.isNotBlank()) bio = b
+                    val m = Json.get(p, "mood_status")
+                    if (m.isNotBlank()) mood = m
+                    val arr = p.optJSONArray("interests")
                     if (arr != null) {
-                        val s = mutableSetOf<String>()
+                        val loaded = mutableListOf<String>()
                         for (i in 0 until arr.length()) {
-                            val t = arr.optString(i, "").trim().lowercase()
-                            if (t.isNotEmpty()) s.add(t)
+                            val t = arr.optString(i, "").trim()
+                            if (t.isNotEmpty()) loaded.add(t)
                         }
-                        myInterests = s
+                        if (loaded.isNotEmpty()) interests = loaded
                     }
+                    presenceOnline = p.optBoolean("is_online", false)
+                    val ts = p.optDouble("last_seen_ts", 0.0).toLong()
+                    presenceLastSeen = if (ts > 0) ts else p.optLong("last_seen_at", 0)
+                    presenceGender = p.optString("gender", "")
                 }
             } catch (_: Exception) { }
+            // Живой статус обновляется каждые 3 секунды.
+            delay(3000)
+        }
+    }
+
+    // Счётчик подписчиков официального канала (без аккаунта создателя).
+    LaunchedEffect(profile.official, repository) {
+        if (profile.official && repository != null) {
+            while (true) {
+                try {
+                    val (st, ok) = repository.channelStatus()
+                    if (ok && st != null) {
+                        val subs = st.optInt("subscribers", 0)
+                        if (subs >= 0) subscribersCount = subs
+                    }
+                } catch (_: Exception) { }
+                delay(15000)
+            }
         }
     }
 
@@ -203,819 +222,405 @@ fun ChatProfileScreen(
         }
     }
 
-    // Детали флагманского профиля (статус, «О себе», интересы)
-    var bio by remember(profile.chatId, profile.username) { mutableStateOf(profile.bio) }
-    var mood by remember(profile.chatId, profile.username) { mutableStateOf(profile.moodStatus) }
-    var interests by remember(profile.chatId, profile.username) { mutableStateOf(profile.interests) }
-    // Реальный статус присутствия собеседника (личный профиль, не канал).
-    var presenceOnline by remember(profile.chatId, profile.username) { mutableStateOf(profile.isOnline) }
-    var presenceLastSeen by remember(profile.chatId, profile.username) { mutableStateOf(profile.lastSeenAt) }
-    LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
-        if (repository != null && !profile.official && !profile.isChannel && profile.username.isNotBlank()) {
-            while (true) {
-                try {
-                    val p = repository.userProfile(username = profile.username)
-                    if (p != null && p.optBoolean("ok", false)) {
-                        val b = Json.get(p, "bio")
-                        if (b.isNotBlank()) bio = b
-                        val m = Json.get(p, "mood_status")
-                        if (m.isNotBlank()) mood = m
-                        val arr = p.optJSONArray("interests")
-                        if (arr != null) {
-                            val loaded = mutableListOf<String>()
-                            for (i in 0 until arr.length()) {
-                                val t = arr.optString(i, "").trim()
-                                if (t.isNotEmpty()) loaded.add(t)
-                            }
-                            if (loaded.isNotEmpty()) interests = loaded
-                        }
-                        presenceOnline = p.optBoolean("is_online", false)
-                        val ts = p.optDouble("last_seen_ts", 0.0).toLong()
-                        presenceLastSeen = if (ts > 0) ts else p.optLong("last_seen_at", 0)
-                    }
-                } catch (_: Exception) { }
-                delay(2500)
-            }
-        }
+    val isPersonal = !profile.isChannel && !profile.official
+    val canCall = isPersonal && profile.chatId.isNotBlank()
+    val usernameLine = when {
+        profile.official -> "Официальный канал"
+        profile.isChannel -> if (subscribersCount > 0) "$subscribersCount подписчиков" else "Канал"
+        else -> if (profile.username.isNotBlank()) "@${profile.username}" else profile.subtitle
+    }
+    val statusLine = when {
+        profile.isChannel || profile.official -> ""
+        presenceOnline -> "в сети"
+        else -> formatShortStatus(false, presenceLastSeen, presenceGender)
     }
 
-    val roomKey = if (profile.official) "channel" else ""
-    var members by remember(roomKey) { mutableStateOf<List<Person>>(emptyList()) }
-    var membersTotal by remember(roomKey) { mutableStateOf(profile.membersCount) }
-    var onlineTotal by remember(roomKey) { mutableStateOf(profile.onlineCount) }
-    LaunchedEffect(roomKey, repository) {
-        if (roomKey.isNotBlank() && repository != null) {
-            while (true) {
-                try {
-                    val (rm, ok) = repository.roomMembers(roomKey)
-                    if (ok && rm != null) {
-                        members = rm.members
-                        membersTotal = rm.totalCount
-                        onlineTotal = rm.onlineCount
-                    }
-                } catch (_: Exception) { }
-                delay(2500)
-            }
-        }
-    }
-
-    val subtitleText = when (roomKey) {
-        "channel" -> if (membersTotal > 0) "$membersTotal подписчиков" else profile.subtitle
-        else -> profile.subtitle
-    }
-    val tabs = buildList {
-        add("Медиа")
-        add("Голосовые")
-        add("Ссылки")
-        if (roomKey.isNotBlank()) {
-            add(if (roomKey == "channel") "Подписчики ($membersTotal)" else "Участники ($membersTotal)")
-        }
-    }
-    val canCall = !profile.isChannel && !profile.official && profile.chatId.isNotBlank() &&
-        (session?.isVerified == true || session?.isCreator == true ||
-            (session != null && DeviceUtils.isCreator(session.username, session.displayName)))
-
-    Scaffold(
-        containerColor = Background,
-    ) { padding ->
+    Scaffold(containerColor = ProfileBg) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .background(ProfileBg)
+                .padding(padding)
+                .verticalScroll(rememberScrollState()),
         ) {
-            // ===== Премиальная фирменная шапка =====
-            Box(
+            // Верхняя строка: только стрелка «Назад».
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(HeaderStart), Color(HeaderEnd)),
-                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                            end = androidx.compose.ui.geometry.Offset(1080f, 760f),
-                        )
-                    )
                     .statusBarsPadding()
-                    .padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
+                    .padding(start = 6.dp, end = 12.dp, top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Кнопка «Назад»
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.align(Alignment.TopStart),
-                ) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Назад", tint = Color.White)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 30.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (profile.official) {
-                            BrandAvatar(kind = BrandKind.CHANNEL, size = 104, modifier = Modifier.size(104.dp))
-                        } else {
-                            AvatarCircle(
-                                seed = profile.seed,
-                                size = 104,
-                                isChannel = profile.isChannel,
-                                bitmap = profile.bitmap,
-                                modifier = Modifier.size(104.dp).border(3.5.dp, Color.White, CircleShape),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            profile.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            lineHeight = 24.sp,
-                        )
-                        // Крупная синяя галочка — только для официального канала,
-                        // подтверждённого профиля или создателя.
-                        if (profile.official || profile.verified || profile.creator) {
-                            Spacer(Modifier.width(8.dp))
-                            VerifiedBadge(size = 24.dp, tint = Color(0xFF1A6DFF), onLightChip = true)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            subtitleText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f),
-                        )
-                    }
-                    // Реальный статус присутствия собеседника сразу под именем и @username:
-                    // зелёная точка и «● в сети» либо точное время последнего визита.
-                    if (!profile.isChannel && !profile.official) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (presenceOnline) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(Color(0xFF22C55E), CircleShape)
-                                        .border(1.5.dp, Color.White, CircleShape),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "в сети",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            } else {
-                                Text(
-                                    formatLastSeen(false, presenceLastSeen),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-                    if (profile.e2ee) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF16A34A).copy(alpha = 0.92f))
-                                .clickable {
-                                    fingerprintInput = ""
-                                    fingerprintChecked = null
-                                    e2eeCardOpen = true
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Lock,
-                                contentDescription = "Сквозное шифрование E2EE",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "Сквозное шифрование E2EE 🔒",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                    if (profile.description.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            profile.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.75f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    // 4 быстрые кнопки действий в ряд
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        QuickAction(
-                            icon = Icons.Rounded.ChatBubble,
-                            label = "Написать",
-                            onClick = {
-                                if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (canCall) {
-                            QuickAction(
-                                icon = Icons.Rounded.Call,
-                                label = "Аудио",
-                                onClick = { onStartCall(true) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            QuickAction(
-                                icon = Icons.Rounded.Videocam,
-                                label = "Видео",
-                                onClick = { onStartCall(false) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        QuickAction(
-                            icon = if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
-                            label = "Звук",
-                            active = !muted,
-                            onClick = {
-                                if (session != null && muteId.isNotBlank()) {
-                                    muted = !muted
-                                    session.toggleChatMute(muteId)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Назад",
+                        tint = InkBlack,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
 
-            // ===== Карточки 20.dp: защита, живой статус, «О себе», интересы =====
-            // Для канала (isChannel == true) личные блоки «Живой статус», «О себе»
-            // и «Интересы» скрыты — они не относятся к каналу.
-            if (!profile.isChannel) {
+            // Центр: круглая аватарка 96.dp, крупное имя + синяя галочка, @username, статус.
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Заметная карточка «🛡️ Защита АльтСвязь: Включена» сразу под шапкой собеседника:
-                // сквозное шифрование + щит от мошенников + проверка 8-значного отпечатка.
-                if (!profile.official) {
-                    Surface(
-                        color = Color(0xFFECFDF5),
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.5.dp, Color(0xFF22C55E).copy(alpha = 0.55f)),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                fingerprintInput = ""
-                                fingerprintChecked = null
-                                e2eeCardOpen = true
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .background(Color(0xFF16A34A), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Shield,
-                                    contentDescription = "Защита АльтСвязь",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(11.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(Color(0xFF22C55E), CircleShape),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "🛡️ Защита АльтСвязь: Включена",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFF14532D),
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    "Сквозное шифрование и щит от мошенников активны",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF166534),
-                                    maxLines = 2,
-                                )
-                                if (profile.e2ee && profile.e2eeFingerprint.isNotBlank()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Surface(
-                                        color = Color.White,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f)),
-                                    ) {
-                                        Text(
-                                            "Отпечаток: ${profile.e2eeFingerprint} · Проверить ›",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color(0xFF0B3B8C),
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "Ключ E2EE ещё не получен — откройте чат позже",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color(0xFF166534),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                if (profile.official) {
+                    BrandAvatar(kind = BrandKind.CHANNEL, size = 96, modifier = Modifier.size(96.dp))
+                } else {
+                    AvatarCircle(
+                        seed = profile.seed,
+                        size = 96,
+                        isChannel = profile.isChannel,
+                        showOnline = isPersonal && presenceOnline,
+                        bitmap = profile.bitmap,
+                        modifier = Modifier.size(96.dp),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        profile.title,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkBlack,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        lineHeight = 28.sp,
+                    )
+                    if (profile.verified || profile.creator || profile.official || profile.isChannel) {
+                        Spacer(Modifier.width(6.dp))
+                        VerifiedBadge(size = 22.dp, tint = StatusBlue)
                     }
                 }
-                // Живой статус-настроение собеседника
-                Surface(color = Paper, shape = RoundedCornerShape(20.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(
-                            "Живой статус",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = InkTertiary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (mood.isNotBlank()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(RoyalBlue.copy(alpha = 0.12f))
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(modifier = Modifier.size(8.dp).background(OnlineGreen, CircleShape))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    mood,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InkMain,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        } else {
-                            Text(
-                                "Статус пока не указан",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary,
-                            )
-                        }
-                    }
+                if (usernameLine.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        usernameLine,
+                        fontSize = 15.sp,
+                        color = StatusGrey,
+                        fontWeight = FontWeight.Normal,
+                    )
                 }
-                // О себе
-                Surface(color = Paper, shape = RoundedCornerShape(20.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "О себе",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = InkTertiary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            bio.ifBlank { "Пока ничего не рассказал(а) о себе." },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (bio.isNotBlank()) InkMain else InkSecondary,
-                        )
-                    }
-                }
-                // Теги интересов собеседника (общие подсвечиваются зелёным)
-                Surface(color = Paper, shape = RoundedCornerShape(20.dp), shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "Интересы",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = InkTertiary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (interests.isNotEmpty()) {
-                            // Многострочная сетка чипсов FlowRow — без обрезки длинных тегов.
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                interests.forEach { tag ->
-                                    val common = tag.lowercase() in myInterests
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(
-                                                if (common) Color(0xFF16A34A).copy(alpha = 0.14f)
-                                                else RoyalBlue.copy(alpha = 0.10f)
-                                            )
-                                            .padding(vertical = 7.dp, horizontal = 11.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            if (common) "✓ $tag" else tag,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (common) Color(0xFF15803D) else RoyalBlue,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
-                                "Интересы пока не выбраны",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary,
-                            )
-                        }
-                    }
+                if (statusLine.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        statusLine,
+                        fontSize = 14.sp,
+                        color = if (presenceOnline) StatusBlue else StatusGrey,
+                        fontWeight = if (presenceOnline) FontWeight.Medium else FontWeight.Normal,
+                    )
                 }
             }
+
+            Spacer(Modifier.height(20.dp))
+
+            // 4 белые карточки-кнопки: Написать, Аудио, Видео, Звук.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionCard(
+                    icon = Icons.Rounded.ChatBubble,
+                    label = "Написать",
+                    enabled = isPersonal && profile.chatId.isNotBlank(),
+                    onClick = { if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title) },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionCard(
+                    icon = Icons.Rounded.Call,
+                    label = "Аудио",
+                    enabled = canCall,
+                    onClick = { if (canCall) onStartCall(true) },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionCard(
+                    icon = Icons.Rounded.Videocam,
+                    label = "Видео",
+                    enabled = canCall,
+                    onClick = { if (canCall) onStartCall(false) },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionCard(
+                    icon = if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
+                    label = "Звук",
+                    enabled = true,
+                    muted = muted,
+                    onClick = {
+                        if (session != null && muteId.isNotBlank()) {
+                            muted = !muted
+                            session.toggleChatMute(muteId)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
 
-            // ===== Табы =====
-            ScrollTabRow(
-                labels = tabs,
-                icons = if (roomKey.isNotBlank()) TabIcons else TabIcons.dropLast(1),
-                selected = selectedTab,
-                onSelect = { selectedTab = it },
-            )
+            Spacer(Modifier.height(14.dp))
 
-            // ===== Содержимое =====
-            if (roomKey.isNotBlank() && selectedTab == TabMembers) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (members.isEmpty()) {
-                        item {
-                            Text(
-                                if (roomKey == "channel") "Пока нет подписчиков" else "Пока нет участников",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = InkSecondary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(28.dp),
-                            )
-                        }
-                    }
-                    items(members, key = { it.userKey.ifEmpty { it.username } }) { person ->
-                        val canDelete = isCreator && session != null &&
-                            (person.userKey.isNotBlank() || person.username.isNotBlank() || person.nick.isNotBlank()) &&
-                            person.userKey != session.userKey &&
-                            !person.username.equals(session.username, ignoreCase = true)
-                        MemberRow(
-                            person = person,
-                            canDelete = canDelete,
-                            onDelete = { pendingDelete = person },
-                            onClick = {
-                                if (person.code.isNotBlank()) {
-                                    onOpenChat(person.code, person.nick.ifEmpty { person.username })
-                                }
-                            },
-                        )
-                    }
+            // Единый белый списочный блок (RoundedCornerShape(16.dp)) с тонкими разделителями 0.5.dp.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(ProfileCard),
+            ) {
+                if (isPersonal) {
+                    ProfileListRow(
+                        title = "О себе",
+                        value = bio.ifBlank { "Пока ничего не рассказано" },
+                        showChevron = false,
+                    )
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
+                    ProfileListRow(
+                        title = "Живой статус",
+                        value = mood.ifBlank { "Статус пока не указан" },
+                        showChevron = false,
+                    )
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
+                    ProfileListRow(
+                        title = "Интересы",
+                        value = if (interests.isNotEmpty()) interests.joinToString(" · ") else "Интересы пока не выбраны",
+                        showChevron = false,
+                    )
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
+                } else if (profile.description.isNotBlank()) {
+                    ProfileListRow(
+                        title = "О канале",
+                        value = profile.description,
+                        showChevron = false,
+                    )
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
                 }
-            } else {
+                ProfileListRow(
+                    title = "Шифрование и безопасность",
+                    value = if (profile.e2ee) "Сквозное шифрование E2EE" else "Защита АльтСвязь",
+                    showChevron = true,
+                    onClick = { e2eeSheetOpen = true },
+                )
+            }
+
+            // Вложения переписки (только личный чат): Медиа / Голосовые / Ссылки.
+            // Вкладки «Подписчики» у канала нет — посты публикуются от имени канала.
+            if (isPersonal) {
+                Spacer(Modifier.height(18.dp))
+                ScrollTabRow(
+                    labels = listOf("Медиа", "Голосовые", "Ссылки"),
+                    icons = TabIcons,
+                    selected = selectedTab,
+                    onSelect = { selectedTab = it },
+                )
                 val currentList: List<Message> = when (selectedTab) {
                     TabMedia -> mediaMsgs
                     TabVoice -> voiceMsgs
-                    TabLinks -> linkMsgs
-                    else -> emptyList()
+                    else -> linkMsgs
                 }
-                if (currentList.isNotEmpty()) {
+                if (currentList.isEmpty()) {
+                    Text(
+                        TabEmptyTexts.getOrNull(selectedTab) ?: "Пусто",
+                        fontSize = 14.sp,
+                        color = StatusGrey,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    )
+                } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                        modifier = Modifier.fillMaxWidth().height(320.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (selectedTab == TabMedia) {
-                            items(currentList, key = { "m_" + it.id }) { msg ->
-                                Surface(color = Paper, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        val bmp = remember(msg.attachmentB64) { decodeBase64Image(msg.attachmentB64) }
-                                        if (bmp != null) {
-                                            Image(
-                                                bitmap = bmp.asImageBitmap(),
-                                                contentDescription = "Фото из переписки",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(200.dp)
-                                                    .clip(RoundedCornerShape(14.dp)),
-                                            )
-                                            Spacer(Modifier.height(6.dp))
-                                        }
-                                        if (msg.text.isNotBlank()) {
-                                            Text(
-                                                msg.text,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = InkMain,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Text(
-                                            msg.created,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = InkTertiary,
-                                            modifier = Modifier.padding(horizontal = 4.dp),
+                        items(currentList, key = { it.id }) { msg ->
+                            SurfaceCard {
+                                if (selectedTab == TabMedia) {
+                                    val bmp = remember(msg.attachmentB64) { decodeBase64Image(msg.attachmentB64) }
+                                    if (bmp != null) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Фото из переписки",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
                                         )
+                                        Spacer(Modifier.height(6.dp))
                                     }
-                                }
-                            }
-                        } else if (selectedTab == TabVoice) {
-                            items(currentList, key = { "v_" + it.id }) { msg ->
-                                Surface(color = Paper, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .background(RoyalBlue.copy(alpha = 0.12f), CircleShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.AudioFile,
-                                                contentDescription = null,
-                                                tint = RoyalBlue,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
+                                    if (msg.text.isNotBlank()) {
+                                        Text(msg.text, fontSize = 14.sp, color = InkBlack, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(msg.created, fontSize = 11.sp, color = StatusGrey)
+                                } else if (selectedTab == TabVoice) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = StatusBlue, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                if (msg.durationMs > 0) "Голосовое · ${msg.durationMs / 1000} с"
-                                                else "Голосовое сообщение",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = InkMain,
-                                                fontWeight = FontWeight.SemiBold,
+                                                if (msg.durationMs > 0) "Голосовое · ${msg.durationMs / 1000} с" else "Голосовое сообщение",
+                                                fontSize = 14.sp, color = InkBlack, fontWeight = FontWeight.SemiBold,
                                             )
-                                            Text(
-                                                msg.created,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = InkTertiary,
-                                            )
+                                            Text(msg.created, fontSize = 11.sp, color = StatusGrey)
                                         }
                                     }
+                                } else {
+                                    Text(msg.text, fontSize = 14.sp, color = StatusBlue, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(msg.created, fontSize = 11.sp, color = StatusGrey)
                                 }
-                            }
-                        } else {
-                            items(currentList, key = { "l_" + it.id }) { msg ->
-                                Surface(color = Paper, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Text(
-                                            msg.text,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = RoyalBlue,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            msg.created,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = InkTertiary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            color = Paper,
-                            shadowElevation = 5.dp,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth(0.88f),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(28.dp)
-                                    .fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                val tabIcon = TabIcons.getOrNull(selectedTab) ?: Icons.Rounded.Image
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .background(RoyalBlue.copy(alpha = 0.12f), CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(tabIcon, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(26.dp))
-                                }
-                                Spacer(Modifier.height(14.dp))
-                                Text(
-                                    TabEmptyTexts.getOrNull(selectedTab) ?: "Пусто",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = InkMain,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "Содержимое появится здесь, когда станет доступно.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary,
-                                    textAlign = TextAlign.Center,
-                                )
                             }
                         }
                     }
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 
-    // Подтверждение удаления пользователя/аккаунта создателем
-    val deleteTarget = pendingDelete
-    if (deleteTarget != null) {
-        AlertDialog(
-            onDismissRequest = { if (!deleting) pendingDelete = null },
-            containerColor = Paper,
-            shape = RoundedCornerShape(20.dp),
-            title = { Text("Удалить пользователя?", color = InkMain, fontWeight = FontWeight.Bold) },
-            text = { Text("Удалить пользователя и его аккаунт?", color = InkSecondary) },
-            confirmButton = {
-                TextButton(
-                    enabled = !deleting,
-                    onClick = {
-                        val repo = repository
-                        // Берём реальный user_key участника; если вдруг пуст — пробуем найти по username.
-                        val targetKey = deleteTarget.userKey.trim().ifEmpty {
-                            members.firstOrNull {
-                                it.username.isNotBlank() &&
-                                    it.username.equals(deleteTarget.username, ignoreCase = true)
-                            }?.userKey?.trim().orEmpty()
-                        }
-                        val targetDisplayName = deleteTarget.nick.trim().ifEmpty {
-                            members.firstOrNull { it.userKey.trim() == targetKey }?.nick?.trim().orEmpty()
-                        }
-                        // Сразу убираем участника из списка на экране (без ожидания сервера).
-                        val removedKey = targetKey.ifBlank { deleteTarget.userKey.trim() }
-                        members = members.filterNot {
-                            (removedKey.isNotBlank() && it.userKey == removedKey) ||
-                                (deleteTarget.username.isNotBlank() &&
-                                    it.username.equals(deleteTarget.username, ignoreCase = true)) ||
-                                (targetDisplayName.isNotBlank() &&
-                                    it.nick.equals(targetDisplayName, ignoreCase = true))
-                        }
-                        membersTotal = (membersTotal - 1).coerceAtLeast(0)
-                        pendingDelete = null
-                        if (repo == null) {
-                            android.widget.Toast.makeText(
-                                context, "Пользователь убран из списка", android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            deleting = true
-                            scope.launch {
-                                try {
-                                    val (resp, ok) = repo.adminDeleteUser(targetKey, deleteTarget.username, targetDisplayName)
-                                    if (ok) {
-                                        session?.removeSavedAccount(deleteTarget.username, deleteTarget.userKey)
-                                        android.widget.Toast.makeText(
-                                            context, "Пользователь и аккаунт удалены", android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        val err = Json.get(resp, "error").ifEmpty { "Не удалось удалить пользователя" }
-                                        android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_LONG).show()
-                                    }
-                                } catch (_: Exception) {
-                                    android.widget.Toast.makeText(
-                                        context, "Нет связи с сервером", android.widget.Toast.LENGTH_SHORT
-                                    ).show()
-                                } finally {
-                                    deleting = false
-                                }
-                            }
-                        }
-                    },
-                ) {
-                    Text("Удалить", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }, enabled = !deleting) {
-                    Text("Отмена", color = InkSecondary)
-                }
-            },
-        )
-    }
-
-    if (e2eeCardOpen) {
-        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // Плавная шторка снизу «Шифрование и безопасность» с отпечатком ключа.
+    if (e2eeSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val fpRaw = profile.e2eeFingerprint.uppercase().replace(" ", "").replace("-", "")
         val fpGroups = if (fpRaw.isBlank()) "—" else fpRaw.chunked(4).take(4).joinToString(" ")
-        androidx.compose.ui.window.Dialog(onDismissRequest = { e2eeCardOpen = false }) {
-            Surface(color = Paper, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
-                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        "Шифрование и безопасность",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = InkMain,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        "ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkTertiary,
-                        letterSpacing = 0.8.sp,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            fpGroups,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            fontSize = 17.sp,
-                            color = InkMain,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = {
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(fpRaw))
-                                Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.size(36.dp),
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = RoyalBlue, modifier = Modifier.size(18.dp))
-                        }
+        ModalBottomSheet(
+            onDismissRequest = { e2eeSheetOpen = false },
+            sheetState = sheetState,
+            containerColor = Color.White,
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier.size(36.dp).background(Color(0xFFEBF3FF), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = StatusBlue, modifier = Modifier.size(20.dp))
                     }
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
-                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
-                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Антифрод-фильтр", if (session?.antiScamEnabled != false) "Включён" else "Выключен")
-                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Код-пароль на вход", if (session?.pinEnabled == true) "Включён" else "Выключен")
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Шифрование и безопасность", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = InkBlack)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ", fontSize = 11.sp, color = StatusGrey, letterSpacing = 0.8.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Сверьте отпечаток с собеседником по другому каналу связи, чтобы исключить подмену ключей.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
+                        fpGroups,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 17.sp,
+                        color = InkBlack,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = { e2eeCardOpen = false }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(fpRaw))
+                            Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = StatusBlue, modifier = Modifier.size(18.dp))
                     }
                 }
+                if (profile.e2eeSymbols.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Символы проверки: " + profile.e2eeSymbols.joinToString("  "), fontSize = 13.sp, color = StatusGrey)
+                }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                SecureParamRow("Антифрод-фильтр", if (session?.antiScamEnabled != false) "Включён" else "Выключен")
+                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                SecureParamRow("Код-пароль на вход", if (session?.pinEnabled == true) "Включён" else "Выключен")
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (fpRaw.isBlank()) "Ключ собеседника ещё не получен — откройте чат позже."
+                    else "Сверьте отпечаток с собеседником по другому каналу связи, чтобы исключить подмену ключей.",
+                    fontSize = 13.sp,
+                    color = StatusGrey,
+                )
             }
         }
     }
+}
+
+/** Белая карточка-кнопка быстрого действия (Написать / Аудио / Видео / Звук). */
+@Composable
+private fun ActionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    muted: Boolean = false,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(ProfileCard)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (!enabled) Color(0xFFCBD5E1) else if (muted) StatusGrey else StatusBlue,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = if (!enabled) Color(0xFFCBD5E1) else InkBlack,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Строка единого белого списочного блока профиля. */
+@Composable
+private fun ProfileListRow(
+    title: String,
+    value: String,
+    showChevron: Boolean,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+            if (value.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(value, fontSize = 13.sp, color = StatusGrey, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (showChevron) {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SurfaceCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(ProfileCard)
+            .padding(12.dp),
+    ) { content() }
 }
 
 /** Строка списка параметров безопасности (моноширинный инженерный стиль). */
@@ -1025,52 +630,9 @@ internal fun SecureParamRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = InkSecondary, modifier = Modifier.weight(1f))
+        Text(label, fontSize = 14.sp, color = StatusGrey, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = InkMain,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.End,
-        )
-    }
-}
-
-/** Круглая кнопка быстрого действия в шапке профиля. */
-@Composable
-private fun QuickAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    active: Boolean = true,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = if (active) 0.95f else 0.6f),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(value, fontSize = 14.sp, color = InkBlack, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
     }
 }
 
@@ -1084,11 +646,9 @@ private fun ScrollTabRow(
     androidx.compose.material3.ScrollableTabRow(
         selectedTabIndex = selected,
         edgePadding = 12.dp,
-        containerColor = Background,
-        contentColor = RoyalBlue,
-        divider = {
-            androidx.compose.material3.HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-        },
+        containerColor = ProfileBg,
+        contentColor = StatusBlue,
+        divider = { HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp) },
     ) {
         labels.forEachIndexed { index, label ->
             androidx.compose.material3.Tab(
@@ -1098,79 +658,15 @@ private fun ScrollTabRow(
                     Text(
                         label,
                         fontWeight = if (selected == index) FontWeight.SemiBold else FontWeight.Medium,
-                        style = MaterialTheme.typography.labelLarge,
                         fontSize = 12.sp,
                         maxLines = 1,
                         softWrap = false,
-                        textAlign = TextAlign.Center,
                     )
                 },
                 icon = {
-                    Icon(icons.getOrNull(index) ?: Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(icons.getOrNull(index) ?: Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun MemberRow(
-    person: Person,
-    onClick: () -> Unit,
-    canDelete: Boolean = false,
-    onDelete: () -> Unit = {},
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = person.code.isNotBlank()) { onClick() }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AvatarCircle(
-            seed = person.nick.ifEmpty { person.username },
-            size = 46,
-            showOnline = person.isOnline,
-            bitmap = remember(person.avatarUrl) { decodeBase64Image(person.avatarUrl) },
-            modifier = Modifier.size(46.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    person.nick.ifEmpty { person.username }.ifEmpty { "Пользователь" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkMain,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (person.verified || DeviceUtils.isCreator(person.username, person.nick)) {
-                    Spacer(Modifier.width(4.dp))
-                    VerifiedBadge(size = 16.dp, tint = Color(0xFF1A6DFF))
-                }
-            }
-            Text(
-                when {
-                    person.isTyping -> "✍️ печатает…"
-                    person.isOnline -> "в сети"
-                    else -> formatLastSeen(false, person.lastSeenAt)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (person.isTyping) RoyalBlue else if (person.isOnline) Color(0xFF22C55E) else InkSecondary,
-                maxLines = 1,
-            )
-        }
-        if (canDelete) {
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Rounded.DeleteOutline,
-                    contentDescription = "Удалить пользователя",
-                    tint = Color(0xFFDC2626),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
         }
     }
 }

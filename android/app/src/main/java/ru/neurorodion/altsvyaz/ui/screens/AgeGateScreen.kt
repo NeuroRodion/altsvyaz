@@ -95,7 +95,12 @@ fun UnderageBlockedScreen(onExit: (() -> Unit)? = null) {
 }
 
 @Composable
-fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
+fun AgeGateScreen(
+    session: Session,
+    onPassed: () -> Unit,
+    onExit: () -> Unit,
+    onUnderage: () -> Unit = {},
+) {
     var ageInput by remember { mutableStateOf("") }
     var agreeChecked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -111,10 +116,12 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
     }
 
     // Ограничиваем только раздел «Знакомства 18+» (по правилам RuStore):
-    // чаты и настройки остаются доступны.
+    // чаты и настройки остаются доступны. Возраст < 18 навсегда фиксируется на сервере
+    // (POST /api/age/flag-underage) — сменить его на 18+ без создателя нельзя.
     fun restrictDating() {
         session.isUnderageBlocked = true
         session.ageOk = true
+        try { onUnderage() } catch (_: Exception) { }
         onPassed()
     }
 

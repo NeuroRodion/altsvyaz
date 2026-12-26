@@ -74,6 +74,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -116,6 +117,7 @@ import androidx.compose.material3.IconButton
 import ru.neurorodion.altsvyaz.data.Account
 import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.NetworkRepository
+import ru.neurorodion.altsvyaz.data.PrefsManager
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.push.AltSvyazPushService
@@ -203,6 +205,8 @@ fun SettingsScreen(
     var linkMsg by remember { mutableStateOf("") }
     var linkConfirmed by remember { mutableStateOf(false) }
     var linkScanning by remember { mutableStateOf(false) }
+    // Код из отсканированного QR входа: показываем диалог «Разрешить вход на новом устройстве?».
+    var linkAskCode by remember { mutableStateOf("") }
     var antiScamEnabled by remember { mutableStateOf(session.antiScamEnabled) }
     var recoveryCopied by remember { mutableStateOf(false) }
     var pinEnabled by remember { mutableStateOf(session.pinEnabled) }
@@ -317,6 +321,19 @@ fun SettingsScreen(
         }
     }
 
+    // QR-код входа (altsvyaz://login?code=…): сначала спрашиваем разрешение владельца.
+    fun askLinkCode(raw: String) {
+        val code = ru.neurorodion.altsvyaz.ui.components.parseLinkCode(raw)
+            ?: raw.filter { it.isDigit() }.take(6)
+        if (!Regex("^\\d{6}$").matches(code)) {
+            linkMsg = "Нужен 6-значный код или QR-код АльтСвязь"
+            return
+        }
+        linkCode = code
+        linkScanning = false
+        linkAskCode = code
+    }
+
     // Скриншот QR-кода из галереи → ML Kit распознаёт код → подтверждаем устройство.
     val linkQrGalleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -328,9 +345,9 @@ fun SettingsScreen(
             scope.launch {
                 if (code == null) {
                     linkBusy = false
-                    linkMsg = "На изображении не найден QR-код АльтСвязь (altsvyaz://link?code=…)"
+                    linkMsg = "На изображении не найден QR-код АльтСвязь (altsvyaz://login?code=…)"
                 } else {
-                    confirmLinkCode(code)
+                    askLinkCode(code)
                 }
             }
         }
@@ -1262,7 +1279,7 @@ fun SettingsScreen(
                         ) {
                             ru.neurorodion.altsvyaz.ui.components.QrCameraScanner(
                                 modifier = Modifier.fillMaxSize(),
-                                onDetected = { code -> confirmLinkCode(code) },
+                                onDetected = { code -> askLinkCode(code) },
                                 onPermissionDenied = {
                                     linkScanning = false
                                     linkMsg = "Без разрешения на камеру сканирование недоступно — введите код вручную или выберите скриншот."
@@ -1375,6 +1392,40 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    // Диалог подтверждения входа на новом устройстве (после сканирования QR входа).
+    if (linkAskCode.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { linkAskCode = "" },
+            containerColor = Paper,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Разрешить вход на новом устройстве?", color = InkMain, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Кто-то пытается войти в ваш аккаунт по QR-коду (код ${linkAskCode.chunked(3).joinToString(" ")}). " +
+                        "Если это вы прямо сейчас открыли АльтСвязь на новом устройстве, нажмите «Подтвердить вход».",
+                    color = InkSecondary,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val c = linkAskCode
+                        linkAskCode = ""
+                        confirmLinkCode(c)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                ) { Text("Подтвердить вход", color = Color.White, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { linkAskCode = "" }) {
+                    Text("Отмена", color = InkSecondary, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 
     // Избранное (личные заметки)
@@ -2006,6 +2057,12 @@ private fun AppearanceDialog(
                     }
                 }
 
+                Spacer(Modifier.height(18.dp))
+                ChatAppearanceSection(
+                    context = androidx.compose.ui.platform.LocalContext.current,
+                    accent = palette.accent,
+                )
+
                 Spacer(Modifier.height(14.dp))
                 Button(
                     onClick = onDismiss,
@@ -2015,6 +2072,192 @@ private fun AppearanceDialog(
                 ) { Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold) }
             }
         }
+    }
+}
+
+/**
+ * «Оформление чатов» с живым предпросмотром мини-диалога сверху:
+ *  - Фон / обои чатов: 5 готовых тем + «Выбрать фото из галереи» (GetContent);
+ *  - Цвет своих сообщений: Синий / Изумрудный / Индиго / Графит.
+ * Выбор сохраняется в PrefsManager через .commit() и применяется во всех чатах сразу.
+ */
+@Composable
+private fun ChatAppearanceSection(
+    context: Context,
+    accent: Color,
+) {
+    LaunchedEffect(Unit) { PrefsManager.init(context) }
+    val bgTheme = PrefsManager.bgTheme
+    val currentTheme = PrefsManager.currentTheme()
+    val bubbleAccentKey = PrefsManager.bubbleAccentKey
+    val bubbleColor = Color(PrefsManager.bubbleColorArgb())
+    val photoPath = PrefsManager.bgPhotoPath
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val dir = File(context.filesDir, "chat_bg").apply { mkdirs() }
+                val dest = File(dir, "chat_bg_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { out -> input.copyTo(out) }
+                }
+                PrefsManager.setBgPhoto(dest.absolutePath)
+                Toast.makeText(context, "Обои чатов обновлены", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Не удалось выбрать фото", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("ОФОРМЛЕНИЕ ЧАТОВ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+        Spacer(Modifier.height(8.dp))
+
+        // Живой предпросмотр мини-диалога.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(146.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(chatPreviewBrush(currentTheme, photoPath)),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        "Привет! Как дела?",
+                        fontSize = 14.sp,
+                        color = if (bgTheme == 4) Color(0xFF0F172A) else Color(0xFF0F172A),
+                    )
+                }
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(bubbleColor)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("Всё отлично, спасибо!", fontSize = 14.sp, color = Color.White)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        Text("ФОН / ОБОИ ЧАТОВ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+        Spacer(Modifier.height(6.dp))
+        PrefsManager.bgThemes.forEach { theme ->
+            val selected = photoPath.isBlank() && theme.id == bgTheme
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) accent.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable { PrefsManager.selectBgTheme(theme.id) }
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(chatPreviewBrush(theme, "")),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(theme.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkMain)
+                    Text(theme.subtitle, fontSize = 12.sp, color = InkSecondary)
+                }
+                if (selected) {
+                    Icon(Icons.Rounded.Check, contentDescription = "Выбран", tint = accent, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        OutlinedButton(
+            onClick = { try { galleryLauncher.launch("image/*") } catch (_: Exception) { } },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                if (photoPath.isNotBlank()) "Фото из галереи выбрано · заменить" else "Выбрать фото из галереи",
+                color = accent,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text("ЦВЕТ СВОИХ СООБЩЕНИЙ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PrefsManager.bubbleAccents.forEach { item ->
+                val selected = bubbleAccentKey == item.key
+                val c = Color(android.graphics.Color.parseColor(item.hex))
+                Column(
+                    modifier = Modifier.weight(1f).clickable { PrefsManager.setBubbleAccent(item.key) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(c)
+                            .border(if (selected) 2.5.dp else 1.dp, if (selected) InkMain else Hairline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) Icon(Icons.Rounded.Check, contentDescription = "Выбран", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        item.title,
+                        fontSize = 11.sp,
+                        color = if (selected) InkMain else InkSecondary,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Фон предпросмотра/чата для выбранной темы (0..4) или фото из галереи. */
+@Composable
+fun chatPreviewBrush(theme: PrefsManager.BgTheme, photoPath: String): Brush {
+    if (photoPath.isNotBlank()) {
+        val bmp = remember(photoPath) {
+            try {
+                android.graphics.BitmapFactory.decodeFile(photoPath)
+            } catch (_: Exception) { null }
+        }
+        if (bmp != null) {
+            return Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.35f))
+            )
+        }
+    }
+    return when (theme.id) {
+        1 -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF)))
+        2 -> Brush.linearGradient(listOf(Color(0xFFE3F2FF), Color(0xFFF4F8FF), Color(0xFFDCEBFF)))
+        3 -> Brush.linearGradient(listOf(Color(0xFFE6F7F1), Color(0xFFF3FBF8), Color(0xFFD9F2E8)))
+        4 -> Brush.linearGradient(listOf(Color(0xFF1E293B), Color(0xFF0F172A)))
+        else -> Brush.linearGradient(
+            listOf(Color(0xFFEAF1FF), Color(0xFFF4F6FA), Color(0xFFE7EEFB), Color(0xFFF4F6FA))
+        )
     }
 }
 

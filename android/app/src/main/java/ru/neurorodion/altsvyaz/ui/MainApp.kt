@@ -187,7 +187,13 @@ fun MainApp() {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> appResumed = true
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> appResumed = false
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    // При сворачивании сразу сообщаем серверу офлайн с точным временем last_seen.
+                    appResumed = false
+                    scope.launch {
+                        try { repository.presenceOffline() } catch (_: Exception) { }
+                    }
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
                     appResumed = false
                     scope.launch {
@@ -220,6 +226,12 @@ fun MainApp() {
             session = session,
             onPassed = { ageOk = true },
             onExit = { (context as? android.app.Activity)?.finish() },
+            onUnderage = {
+                // Навсегда фиксируем возраст < 18 на сервере (userId + устройство).
+                scope.launch {
+                    try { repository.flagUnderage() } catch (_: Exception) { }
+                }
+            },
         )
         return
     }
@@ -285,12 +297,24 @@ fun MainApp() {
     }
 
     // Живой статус «в сети»: пока приложение на экране (ON_RESUME) —
-    // POST /api/users/heartbeat каждые 15 секунд. При ON_STOP — POST /api/users/offline.
+    // POST /api/users/heartbeat каждые 8 секунд (сервер считает онлайн не дольше 25 с).
+    // При сворачивании (ON_PAUSE) — сразу POST /api/users/offline.
     LaunchedEffect(appResumed, session.userKey, session.username, accountNonce) {
         if (!appResumed || session.username.isEmpty()) return@LaunchedEffect
         while (appResumed) {
             try { repository.presencePing() } catch (_: Exception) { }
-            delay(2500)
+            delay(8000)
+        }
+    }
+
+    // Статусы собеседников в чатах и переписке обновляются каждые 3 секунды:
+    // счётчик-тик передаётся дочерним экранам, чтобы они перезапрашивали presence.
+    var presenceTick by remember { mutableStateOf(0L) }
+    LaunchedEffect(appResumed, onboarded, session.username) {
+        if (!appResumed || !onboarded || session.username.isEmpty()) return@LaunchedEffect
+        while (appResumed) {
+            delay(3000)
+            presenceTick++
         }
     }
 
@@ -352,18 +376,27 @@ fun MainApp() {
 
     Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Плавный переход вложенных экранов: выезд справа с fadeIn, назад — уезд вправо.
+            // Чистая непрозрачная iOS-анимация: только горизонтальный слайд на плотном
+            // фоне #F4F6FA, без полупрозрачного fadeIn/Crossfade и наложения экранов.
             AnimatedContent(
                 targetState = chatOpen,
                 transitionSpec = {
                     if (targetState != null) {
-                        (slideInHorizontally(
-                            animationSpec = tween(260, easing = FastOutSlowInEasing),
-                        ) { it } + fadeIn(tween(220))) togetherWith fadeOut(tween(160))
+                        slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                        ) togetherWith slideOutHorizontally(
+                            targetOffsetX = { -it / 4 },
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                        )
                     } else {
-                        fadeIn(tween(180)) togetherWith slideOutHorizontally(
-                            animationSpec = tween(240, easing = FastOutSlowInEasing),
-                        ) { it }
+                        slideInHorizontally(
+                            initialOffsetX = { -it / 4 },
+                            animationSpec = tween(230, easing = FastOutSlowInEasing),
+                        ) togetherWith slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = tween(230, easing = FastOutSlowInEasing),
+                        )
                     }
                 },
                 label = "chat-transition",
@@ -604,7 +637,9 @@ fun MainApp() {
 
 /**
  * Вложенный экран (чат, профиль, безопасность, поддержка и т.п.):
- * при открытии плавно выезжает справа с fadeIn, при нажатии «Назад» плавно уезжает вправо.
+ * чистая непрозрачная iOS-анимация — при открытии выезжает справа (250 мс),
+ * при закрытии уезжает вправо (230 мс). Без fadeIn/Crossfade: два экрана
+ * никогда не просвечивают друг сквозь друга, фон плотный #F4F6FA.
  */
 @Composable
 private fun NestedSlideScreen(
@@ -616,19 +651,31 @@ private fun NestedSlideScreen(
         targetState = visible,
         transitionSpec = {
             if (targetState) {
-                (slideInHorizontally(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                ) { it } + fadeIn(tween(220))) togetherWith fadeOut(tween(160))
+                slideInHorizontally(
+                    initialOffsetX = { it },
+                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                ) togetherWith slideOutHorizontally(
+                    targetOffsetX = { -it / 4 },
+                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                )
             } else {
-                fadeIn(tween(180)) togetherWith slideOutHorizontally(
-                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                ) { it }
+                slideInHorizontally(
+                    initialOffsetX = { -it / 4 },
+                    animationSpec = tween(230, easing = FastOutSlowInEasing),
+                ) togetherWith slideOutHorizontally(
+                    targetOffsetX = { it },
+                    animationSpec = tween(230, easing = FastOutSlowInEasing),
+                )
             }
         },
         label = label,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6FA)),
     ) { shown ->
-        if (shown) content()
+        if (shown) {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6FA))) {
+                content()
+            }
+        }
     }
 }
 

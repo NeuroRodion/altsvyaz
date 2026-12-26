@@ -1,0 +1,100 @@
+package ru.neurorodion.altsvyaz.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Настройки оформления чатов (Настройки → Оформление).
+ * Сохраняются синхронно через SharedPreferences.Editor.commit(), чтобы выбор
+ * применялся мгновенно и не терялся при перезапуске приложения.
+ */
+object PrefsManager {
+    private const val NAME = "altsvyaz_chat_appearance"
+    private const val KEY_BG_THEME = "chat_bg_theme"
+    private const val KEY_BG_PHOTO = "chat_bg_photo"
+    private const val KEY_BUBBLE_ACCENT = "chat_bubble_accent"
+
+    /** Готовая тема фона чата. */
+    data class BgTheme(
+        val id: Int,
+        val title: String,
+        val subtitle: String,
+        val light: Boolean = true,
+    )
+
+    /** Акцент пузырей своих сообщений. */
+    data class BubbleAccent(
+        val key: String,
+        val title: String,
+        val hex: String,
+    )
+
+    /** 5 готовых тем фона чатов. */
+    val bgThemes: List<BgTheme> = listOf(
+        BgTheme(0, "Классический АльтСвязь", "Мягкий фирменный паттерн", true),
+        BgTheme(1, "Чистый белый", "Минимализм без узора", true),
+        BgTheme(2, "Небесный градиент", "Лёгкий голубой переход", true),
+        BgTheme(3, "Мягкий мятный", "Спокойный зелёный оттенок", true),
+        BgTheme(4, "Тёмный графит", "Тёмный фон для вечерних чатов", false),
+    )
+
+    /** 4 акцента цвета своих сообщений. */
+    val bubbleAccents: List<BubbleAccent> = listOf(
+        BubbleAccent("blue", "Синий", "#1A6DFF"),
+        BubbleAccent("emerald", "Изумрудный", "#0D9488"),
+        BubbleAccent("indigo", "Индиго", "#4F46E5"),
+        BubbleAccent("graphite", "Графит", "#1E293B"),
+    )
+
+    // Реактивное состояние для мгновенного применения во всех открытых чатах.
+    var bgTheme by mutableStateOf(0)
+        private set
+    var bgPhotoPath by mutableStateOf("")
+        private set
+    var bubbleAccentKey by mutableStateOf("blue")
+        private set
+
+    private var prefs: SharedPreferences? = null
+
+    /** Инициализация при старте приложения (Application / MainApp). */
+    fun init(context: Context) {
+        if (prefs != null) return
+        val sp = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        bgTheme = sp.getInt(KEY_BG_THEME, 0).coerceIn(0, bgThemes.lastIndex)
+        bgPhotoPath = sp.getString(KEY_BG_PHOTO, "") ?: ""
+        bubbleAccentKey = sp.getString(KEY_BUBBLE_ACCENT, "blue") ?: "blue"
+    }
+
+    fun selectBgTheme(value: Int) {
+        val safe = value.coerceIn(0, bgThemes.lastIndex)
+        bgTheme = safe
+        // Выбор готовой темы сбрасывает пользовательское фото обоев.
+        bgPhotoPath = ""
+        prefs?.edit()?.putInt(KEY_BG_THEME, safe)?.putString(KEY_BG_PHOTO, "")?.commit()
+    }
+
+    fun setBgPhoto(path: String) {
+        bgPhotoPath = path
+        prefs?.edit()?.putString(KEY_BG_PHOTO, path)?.commit()
+    }
+
+    fun setBubbleAccent(key: String) {
+        val safe = bubbleAccents.firstOrNull { it.key == key }?.key ?: "blue"
+        bubbleAccentKey = safe
+        prefs?.edit()?.putString(KEY_BUBBLE_ACCENT, safe)?.commit()
+    }
+
+    /** Цвет пузыря своих сообщений по выбранному акценту. */
+    fun bubbleColorArgb(): Long = when (bubbleAccentKey) {
+        "emerald" -> 0xFF0D9488
+        "indigo" -> 0xFF4F46E5
+        "graphite" -> 0xFF1E293B
+        else -> 0xFF1A6DFF
+    }
+
+    fun currentTheme(): BgTheme = bgThemes.getOrElse(bgTheme) { bgThemes[0] }
+}

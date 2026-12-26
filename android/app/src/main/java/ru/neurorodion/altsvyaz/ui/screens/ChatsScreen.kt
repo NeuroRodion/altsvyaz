@@ -103,6 +103,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
+import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
 import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.theme.AltType
@@ -215,7 +216,8 @@ fun ChatsScreen(
     LaunchedEffect(Unit) {
         refresh()
         while (true) {
-            delay(2500)
+            // Статусы собеседников обновляются каждые 3 секунды.
+            delay(3000)
             refresh()
         }
     }
@@ -457,19 +459,26 @@ fun ChatsScreen(
                                 is RowItem.PersonItem -> {
                                     val p = item.person
                                     val name = p.nick.ifEmpty { p.code }
-                                    // Живой статус: «в сети» строго при is_online, иначе точное
-                                    // локальное время выхода «был(а) в сети в HH:mm».
+                                    // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим
+                                    // Medium, офлайн — короткая серая подпись без слова «в сети»
+                                    // («была 5 мин назад», «был 2 ч назад», «была вчера в HH:mm»).
                                     val status = when {
                                         p.isTyping -> "печатает…"
                                         p.isOnline -> "в сети"
-                                        p.lastSeenAt > 0 -> formatLastSeen(false, p.lastSeenAt)
+                                        p.onlineLabel.isNotEmpty() -> p.onlineLabel
+                                        p.lastSeenAt > 0 -> formatShortStatus(false, p.lastSeenAt)
                                         else -> ""
                                     }
                                     val isCreatorPerson = DeviceUtils.isCreator(p.username, name)
                                     ChatRow(
                                         title = name,
                                         subtitle = if (p.username.isNotBlank()) "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "") else status,
-                                        subtitleColor = if (p.isTyping) RoyalBlue else if (p.isOnline) OnlineGreen else InkSecondary,
+                                        subtitleColor = when {
+                                            p.isTyping -> RoyalBlue
+                                            p.isOnline -> Color(0xFF1A6DFF)
+                                            else -> Color(0xFF64748B)
+                                        },
+                                        subtitleWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
                                         avatarSeed = name.ifEmpty { p.code },
                                         avatarUrl = p.avatarUrl,
                                         isChannel = false,
@@ -956,12 +965,13 @@ private fun SearchOverlay(
                                             p.isTyping -> "✍️ печатает…"
                                             p.isOnline -> "в сети"
                                             p.onlineLabel.isNotEmpty() -> p.onlineLabel
-                                            else -> formatLastSeen(false, p.lastSeenAt)
+                                            else -> formatShortStatus(false, p.lastSeenAt)
                                         }
                                         Text(
                                             if (p.username.isNotBlank()) "@${p.username} · $preview" else preview,
                                             style = AltType.Caption,
-                                            color = if (p.isTyping) RoyalBlue else if (p.isOnline) OnlineGreen else InkSecondary,
+                                            color = if (p.isTyping || p.isOnline) Color(0xFF1A6DFF) else Color(0xFF64748B),
+                                            fontWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1365,6 +1375,7 @@ private fun ChatRow(
     title: String,
     subtitle: String,
     subtitleColor: Color = InkSecondary,
+    subtitleWeight: FontWeight = FontWeight.Normal,
     avatarSeed: String,
     avatarUrl: String = "",
     isChannel: Boolean,
@@ -1445,6 +1456,7 @@ private fun ChatRow(
                 subtitle,
                 style = AltType.Caption,
                 color = subtitleColor,
+                fontWeight = subtitleWeight,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

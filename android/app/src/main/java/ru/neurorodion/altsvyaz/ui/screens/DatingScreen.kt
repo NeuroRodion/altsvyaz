@@ -190,6 +190,8 @@ fun DatingScreen(
     var datingAgeBlocked by remember(session.username, session.userKey) {
         mutableStateOf(session.isUnderageBlocked && !session.isCreator)
     }
+    // Сообщение сервера при отказе в доступе (попытка обхода возраста 18+).
+    var restrictedNote by remember { mutableStateOf("") }
 
     // ---- Моя анкета (редактор 18+) ----
     var age by remember { mutableStateOf("") }
@@ -266,7 +268,12 @@ fun DatingScreen(
     fun saveMyProfile() {
         val ageNum = age.trim().toIntOrNull() ?: 0
         if (ageNum < 18) {
+            // Возраст < 18 навсегда фиксируется на сервере (POST /api/age/flag-underage):
+            // сменить его на 18+ без разблокировки создателем будет невозможно.
             errorText = "Знакомства доступны только с 18 лет"
+            scope.launch {
+                try { repository.flagUnderage() } catch (_: Exception) { }
+            }
             return
         }
         if (city.trim().isEmpty()) {
@@ -390,10 +397,31 @@ fun DatingScreen(
         if (datingAgeBlocked && !session.isCreator) {
             DatingAgeRestrictedScreen(
                 palette = palette,
+                note = restrictedNote,
                 onConfirmAdult = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    session.clearAgeBlock()
-                    datingAgeBlocked = false
+                    // Проверяем на сервере: если возраст < 18 уже зафиксирован
+                    // (age_underage_flagged == 1 и нет разблокировки создателем),
+                    // доступ жёстко отклоняется, а создатель получает сигнал в «Поддержку».
+                    scope.launch {
+                        try {
+                            val resp = repository.datingFeedJson()
+                            if (resp.optBoolean("ok", false) && !resp.optBoolean("age_blocked", false)) {
+                                session.clearAgeBlock()
+                                datingAgeBlocked = false
+                                restrictedNote = ""
+                                loadFeed()
+                            } else {
+                                datingAgeBlocked = true
+                                session.isUnderageBlocked = true
+                                restrictedNote = Json.get(resp, "error").ifEmpty {
+                                    "Доступ в раздел «Знакомства 18+» ограничен: ранее указанный возраст до 18 лет."
+                                }
+                            }
+                        } catch (_: Exception) {
+                            restrictedNote = "Нет связи с сервером. Попробуйте позже."
+                        }
+                    }
                 },
             )
             return@Surface
@@ -823,6 +851,7 @@ fun DatingScreen(
 @Composable
 private fun DatingAgeRestrictedScreen(
     palette: AltPalette,
+    note: String = "",
     onConfirmAdult: () -> Unit,
 ) {
     Column(
@@ -863,6 +892,15 @@ private fun DatingAgeRestrictedScreen(
             color = InkSecondary,
             textAlign = TextAlign.Center,
         )
+        if (note.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = note,
+                style = AltType.Caption,
+                color = Color(0xFFDC2626),
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onConfirmAdult,

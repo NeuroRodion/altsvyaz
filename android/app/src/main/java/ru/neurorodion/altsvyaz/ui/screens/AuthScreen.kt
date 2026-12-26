@@ -274,11 +274,11 @@ fun AuthScreen(
                 val o = repository.deviceLinkInit()
                 if (o != null && o.optBoolean("ok", false)) {
                     val c = Json.get(o, "code")
-                    val data = Json.get(o, "qr_data").ifEmpty { "altsvyaz://link?code=$c" }
+                    val data = Json.get(o, "qr_data").ifEmpty { "altsvyaz://login?code=$c" }
                     qrCode = c
                     qrData = data
                     qrSecondsLeft = o.optInt("expires_in_seconds", 180).let { if (it <= 0) 180 else it }
-                    qrStatus = "Откройте АльтСвязь на телефоне: Настройки → Устройства → «➕ Подключить устройство» и наведите камеру на QR-код"
+                    qrStatus = "QR-код готов. Отсканируйте его камерой в АльтСвязь на телефоне, где вы уже вошли."
                 } else {
                     qrStatus = Json.get(o, "error").ifEmpty { "Не удалось создать QR-код. Проверьте подключение к интернету." }
                 }
@@ -655,7 +655,7 @@ fun AuthScreen(
                         border = BorderStroke(1.5.dp, AuthBlue),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
                     ) {
-                        Text("📷 Войти по QR-коду", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Войти по QR-коду", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(Modifier.height(12.dp))
@@ -674,9 +674,11 @@ fun AuthScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
                     ) {
                         Text(
-                            "Восстановить по резервному коду",
-                            fontSize = 15.sp,
+                            "Забыли пароль? Войти по резервному коду",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -722,8 +724,20 @@ fun AuthScreen(
                             CircularProgressIndicator(color = AuthBlue, strokeWidth = 3.dp)
                         }
                     } else if (qrCode.isNotEmpty() && qrData.isNotEmpty()) {
-                        QrCodeView(data = qrData, sizeDp = 236)
+                        QrCodeView(data = qrData, sizeDp = 260)
                         Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFF1F5FB)).padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text("Как войти на этом устройстве:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AuthInk)
+                            Spacer(Modifier.height(4.dp))
+                            Text("1. Возьмите телефон, где уже выполнен вход в АльтСвязь.", fontSize = 12.sp, color = AuthInkSecondary)
+                            Text("2. Откройте Настройки → Устройства → «Подключить устройство».", fontSize = 12.sp, color = AuthInkSecondary)
+                            Text("3. Наведите камеру на этот QR-код.", fontSize = 12.sp, color = AuthInkSecondary)
+                            Text("4. На телефоне нажмите «Подтвердить вход» — вход произойдёт автоматически.", fontSize = 12.sp, color = AuthInkSecondary)
+                        }
+                        Spacer(Modifier.height(10.dp))
                         Text(
                             "или введите код на телефоне:",
                             fontSize = 12.sp,
@@ -744,7 +758,7 @@ fun AuthScreen(
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 4.dp),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             qrStatus,
                             fontSize = 12.sp,
@@ -863,12 +877,12 @@ fun AuthScreen(
             onDismissRequest = { if (!resetBusy) resetOpen = false },
             containerColor = AuthCard,
             title = {
-                Text("Восстановление доступа", color = AuthInk, fontWeight = FontWeight.Bold)
+                Text("Восстановление по резервному коду", color = AuthInk, fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Введите @username, резервный код ALT-XXXX-XXXX из Настроек и новый пароль.",
+                        "Забыли пароль? Укажите @username, резервный код ALT-XXXX-XXXX из раздела «Настройки → Профиль» и новый пароль. После смены войдите с новым паролем.",
                         color = AuthInkSecondary,
                         fontSize = 13.sp,
                     )

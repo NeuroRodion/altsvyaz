@@ -114,6 +114,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.Message
 import ru.neurorodion.altsvyaz.data.NetworkRepository
+import ru.neurorodion.altsvyaz.data.PrefsManager
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
@@ -121,6 +122,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
+import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.ChatTarget
 import ru.neurorodion.altsvyaz.DeviceUtils
@@ -186,6 +188,7 @@ fun MessageScreen(
     var messages by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
     var peerOnline by remember { mutableStateOf(false) }
     var peerOnlineLabel by remember { mutableStateOf("") }
+    var peerGender by remember { mutableStateOf("") }
     var peerTyping by remember { mutableStateOf(false) }
     var peerBattery by remember { mutableStateOf(-1) }
     var peerLastSeen by remember { mutableStateOf(0L) }
@@ -384,6 +387,7 @@ fun MessageScreen(
                     if (peer != null) {
                         peerOnline = peer["is_online"] as? Boolean ?: false
                         peerOnlineLabel = peer["online_label"] as? String ?: ""
+                        peerGender = (peer["gender"] as? String) ?: ""
                         peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: false
                         peerBattery = peer["battery_pct"] as? Int ?: -1
                         peerLastSeen = peer["last_seen_at"] as? Long ?: 0L
@@ -916,10 +920,9 @@ fun MessageScreen(
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerTyping -> "✍️ печатает..."
-            peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
+            peerTyping -> "печатает…"
             peerOnline -> "в сети"
-            else -> if (peerLastSeen > 0) formatLastSeen(false, peerLastSeen) else "был(а) недавно"
+            else -> formatShortStatus(false, peerLastSeen, peerGender)
         }
         val data = ProfileData(
             title = target.title,
@@ -1090,7 +1093,7 @@ fun MessageScreen(
                             .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Фирменная эмблема для официального канала
+                        // Чистая шапка: круглая аватарка (зелёная точка только когда онлайн)
                         if (isChannel) {
                             BrandAvatar(kind = BrandKind.CHANNEL, size = 40, modifier = Modifier.size(40.dp))
                         } else {
@@ -1098,6 +1101,7 @@ fun MessageScreen(
                                 seed = chatTitle,
                                 size = 40,
                                 isChannel = isUserChannel,
+                                showOnline = peerOnline && !isChannel && !isUserChannel && !isSelf,
                                 bitmap = decodeBase64Image(peerAvatarUrl),
                                 modifier = Modifier.size(40.dp),
                             )
@@ -1107,7 +1111,7 @@ fun MessageScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     chatTitle,
-                                    style = AltType.ItemTitle,
+                                    style = AltType.ItemTitle.copy(fontSize = 17.sp),
                                     color = InkMain,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1124,19 +1128,6 @@ fun MessageScreen(
                                         modifier = Modifier.padding(start = 4.dp),
                                     )
                                 }
-                                if (!isChannel && !isUserChannel && peerPublicKey.isNotBlank()) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(OnlineGreen.copy(alpha = 0.16f))
-                                            .clickable { e2eeCardOpen = true },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.Lock, contentDescription = "Сквозное шифрование E2EE", tint = OnlineGreen, modifier = Modifier.size(13.dp))
-                                    }
-                                }
                             }
                             if (isChannel || isUserChannel) {
                                 val roomSubtitle = when {
@@ -1146,40 +1137,32 @@ fun MessageScreen(
                                 Text(
                                     roomSubtitle,
                                     style = AltType.Caption,
-                                    color = InkSecondary,
+                                    color = Color(0xFF64748B),
                                     maxLines = 1,
                                 )
                             } else if (isSelf) {
                                 Text(
                                     "Заметки и файлы",
                                     style = AltType.Caption,
-                                    color = InkSecondary,
+                                    color = Color(0xFF64748B),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
                                 val status = when {
-                                    peerTyping -> "✍️ печатает…"
-                                    peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
+                                    peerTyping -> "печатает…"
                                     peerOnline -> "в сети"
-                                    else -> formatLastSeen(false, peerLastSeen)
+                                    else -> formatShortStatus(false, peerLastSeen, peerGender)
                                 }
                                 Text(
                                     status,
                                     style = AltType.Caption,
-                                    color = if (peerOnline || peerTyping) OnlineGreen else InkSecondary,
+                                    color = if (peerOnline || peerTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
+                                    fontWeight = if (peerOnline || peerTyping) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                    }
-                        if (!isChannel && !isUserChannel && selfVerified) {
-                            IconButton(onClick = { startCall(true) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Call, contentDescription = "Аудиозвонок", tint = InkMain, modifier = Modifier.size(22.dp))
-                        }
-                        IconButton(onClick = { startCall(false) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = "Видеозвонок", tint = InkMain, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -1636,12 +1619,31 @@ fun MessageScreen(
             }
         },
     ) { padding ->
+        // Фон чата из «Настройки → Оформление → Оформление чатов» (применяется мгновенно).
+        val chatBgTheme = PrefsManager.bgThemes.getOrElse(PrefsManager.bgTheme) { PrefsManager.bgThemes[0] }
+        val chatBgPhoto = PrefsManager.bgPhotoPath
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .background(Background),
+                .padding(padding),
         ) {
+            if (chatBgPhoto.isNotBlank()) {
+                val bgBitmap = remember(chatBgPhoto) {
+                    try { android.graphics.BitmapFactory.decodeFile(chatBgPhoto) } catch (_: Exception) { null }
+                }
+                if (bgBitmap != null) {
+                    Image(
+                        bitmap = bgBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(chatPreviewBrush(chatBgTheme, "")))
+                }
+            } else {
+                Box(Modifier.fillMaxSize().background(chatPreviewBrush(chatBgTheme, "")))
+            }
             if (!loading && messages.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyStateCard()
@@ -2067,10 +2069,19 @@ private fun Bubble(
                 .widthIn(max = 290.dp)
                 .then(
                     if (mine) {
+                        val ownColor = Color(PrefsManager.bubbleColorArgb())
                         Modifier
                             .clip(shape)
                             .background(
-                                Brush.horizontalGradient(listOf(Color(0xFF1A6DFF), Color(0xFF0D55D8))),
+                                Brush.horizontalGradient(
+                                    listOf(ownColor, Color(
+                                        android.graphics.Color.rgb(
+                                            (ownColor.red * 255 * 0.86f).toInt().coerceIn(0, 255),
+                                            (ownColor.green * 255 * 0.86f).toInt().coerceIn(0, 255),
+                                            (ownColor.blue * 255 * 0.90f).toInt().coerceIn(0, 255),
+                                        )
+                                    )),
+                                ),
                                 shape,
                             )
                     } else {

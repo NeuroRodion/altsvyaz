@@ -132,21 +132,40 @@ class NetworkRepository(private val session: Session) {
         Json.bool(Json.obj(raw), "ok")
     }
 
-    /** Сброс забытого пароля по резервному коду ALT-XXXX-XXXX. */
+    /** Сброс забытого пароля по резервному коду ALT-XXXX-XXXX (POST /api/auth/recover). */
     suspend fun resetPassword(
         login: String,
         recoveryCode: String,
         newPassword: String,
     ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         val body = Json.body(
+            "username", login.trim().removePrefix("@"),
             "login", login.trim(),
             "recovery_code", recoveryCode.trim().uppercase(),
             "new_password", newPassword,
+            "password", newPassword,
         )
-        val raw = ApiClient.request("POST", "/api/auth/reset_password", body, session.userKey, session.deviceFp)
+        val raw = ApiClient.request("POST", "/api/auth/recover", body, session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         o to Json.bool(o, "ok")
     }
+
+    /** Зафиксировать на сервере возраст < 18 (навсегда, для userId и устройства). */
+    suspend fun flagUnderage(): Boolean = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("POST", "/api/age/flag-underage", "{}", session.userKey, session.deviceFp)
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Создатель разблокирует раздел «Знакомства 18+» для пользователя (POST /api/admin/age-unblock). */
+    suspend fun adminAgeUnblock(userKey: String = "", username: String = ""): Pair<JSONObject?, Boolean> =
+        withContext(Dispatchers.IO) {
+            val o = JSONObject()
+            if (userKey.isNotBlank()) o.put("user_key", userKey)
+            if (username.isNotBlank()) o.put("username", username)
+            val raw = ApiClient.request("POST", "/api/admin/age-unblock", o.toString(), session.userKey, session.deviceFp)
+            val resp = Json.obj(raw)
+            resp to Json.bool(resp, "ok")
+        }
 
     /** Сохранить анкету «Знакомства 18+». */
     suspend fun saveDatingProfile(
@@ -168,6 +187,12 @@ class NetworkRepository(private val session: Session) {
         val raw = ApiClient.request("POST", "/api/dating/profile", o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         resp to Json.bool(resp, "ok")
+    }
+
+    /** Сырой ответ ленты 18+ (для проверки серверного запрета age_blocked). */
+    suspend fun datingFeedJson(): JSONObject = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/dating/feed", null, session.userKey, session.deviceFp)
+        Json.obj(raw)
     }
 
     /** Анкеты 18+ с фильтрами gender (all/female/male), city (пусто / my / название) и возрастом ageMin..ageMax. */
@@ -958,29 +983,29 @@ class NetworkRepository(private val session: Session) {
 
     // -------- Подключение нового устройства по 6-значному коду --------
 
-    /** Создать одноразовый 6-значный код для подключения нового устройства (действует 5 минут). */
+    /** Создать одноразовый 6-значный код для входа по QR на новом устройстве (действует 3 минуты). */
     suspend fun deviceLinkInit(): JSONObject? = withContext(Dispatchers.IO) {
-        val raw = ApiClient.request("POST", "/api/devices/link_init", "{}", session.userKey, session.deviceFp)
+        val raw = ApiClient.request("POST", "/api/auth/qr/init", "{}", session.userKey, session.deviceFp)
         Json.obj(raw)
     }
 
-    /** Подтвердить код со стороны основного устройства. */
+    /** Подтвердить вход на новом устройстве со стороны авторизованного телефона (POST /api/auth/qr/confirm). */
     suspend fun deviceLinkConfirm(code: String): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         val o = JSONObject()
         o.put("code", code.trim())
-        val raw = ApiClient.request("POST", "/api/devices/link_confirm", o.toString(), session.userKey, session.deviceFp)
+        val raw = ApiClient.request("POST", "/api/auth/qr/confirm", o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         resp to Json.bool(resp, "ok")
     }
 
     /**
-     * Ожидание подтверждения кода на новом устройстве (не требует сессии).
+     * Опрос статуса входа по QR на новом устройстве (GET /api/auth/qr/status раз в 2 секунды).
      * При подтверждении возвращает одноразовый session_token.
      */
     suspend fun deviceLinkPoll(code: String): JSONObject? = withContext(Dispatchers.IO) {
         val raw = ApiClient.request(
             "GET",
-            "/api/devices/link_poll?code=" + java.net.URLEncoder.encode(code.trim(), "UTF-8"),
+            "/api/auth/qr/status?code=" + java.net.URLEncoder.encode(code.trim(), "UTF-8"),
             null, session.userKey, session.deviceFp,
         )
         Json.obj(raw)
