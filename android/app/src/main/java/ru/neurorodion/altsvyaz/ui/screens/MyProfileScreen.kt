@@ -97,6 +97,7 @@ import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
+import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.SearchBg
@@ -155,10 +156,7 @@ fun MyProfileScreen(
     var scanDialogOpen by remember { mutableStateOf(false) }
     var scanResult by remember { mutableStateOf("") }
     var securityDialogOpen by remember { mutableStateOf(false) }
-    var postsDialogOpen by remember { mutableStateOf(false) }
     var archiveDialogOpen by remember { mutableStateOf(false) }
-    var publications by remember { mutableStateOf<List<Story>>(emptyList()) }
-    var publicationsLoading by remember { mutableStateOf(false) }
 
     val displayName = session.displayName.ifEmpty { session.username }
     val isCreator = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
@@ -337,6 +335,20 @@ fun MyProfileScreen(
                                 )
                             },
                     )
+                    // Зелёная точка онлайн с белой обводкой.
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(24.dp)
+                            .background(Paper, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .background(OnlineGreen, CircleShape),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -370,6 +382,22 @@ fun MyProfileScreen(
                         color = InkSecondary,
                         maxLines = 1,
                     )
+                    Spacer(Modifier.width(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(OnlineGreen, CircleShape),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "в сети",
+                            style = AltType.Caption,
+                            color = OnlineGreen,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
@@ -408,27 +436,12 @@ fun MyProfileScreen(
 
             Spacer(Modifier.height(14.dp))
 
-            // ===== Блок 2: QR-код профиля · Мои публикации · Архив чатов =====
+            // ===== Блок 2: QR-код профиля · Архив чатов =====
             ProfileBlock(modifier = Modifier.padding(horizontal = 16.dp)) {
                 ProfileRow(
                     title = "QR-код профиля",
                     subtitle = "@${session.username}",
                     onClick = { qrDialogOpen = true },
-                )
-                ProfileDivider()
-                ProfileRow(
-                    title = "Мои публикации",
-                    subtitle = if (publications.isEmpty()) "Пока нет публикаций" else "${publications.size}",
-                    onClick = {
-                        postsDialogOpen = true
-                        publicationsLoading = true
-                        scope.launch {
-                            try {
-                                publications = repository.stories().filter { it.mine }
-                            } catch (_: Exception) { }
-                            publicationsLoading = false
-                        }
-                    },
                 )
                 ProfileDivider()
                 ProfileRow(
@@ -634,13 +647,18 @@ fun MyProfileScreen(
         }
     }
 
-    // ===== Диалог «QR-код профиля» =====
+    // ===== Шторка «QR-код профиля» (плавно выезжает снизу) =====
     if (qrDialogOpen) {
-        Dialog(onDismissRequest = { qrDialogOpen = false }) {
+        val qrSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { qrDialogOpen = false },
+            sheetState = qrSheetState,
+            containerColor = SearchBg,
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SearchBg, RoundedCornerShape(24.dp))
+                    .background(SearchBg, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .padding(0.dp),
             ) {
                 // Лёгкий узорчатый фон мессенджера
@@ -793,67 +811,25 @@ fun MyProfileScreen(
         }
     }
 
-    // ===== Диалог «Мои публикации» =====
-    if (postsDialogOpen) {
-        Dialog(onDismissRequest = { postsDialogOpen = false }) {
-            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text("Мои публикации", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(10.dp))
-                    if (publicationsLoading) {
-                        Text("Загрузка…", style = AltType.Body, color = InkSecondary)
-                    } else if (publications.isEmpty()) {
-                        Text("Пока нет публикаций", style = AltType.Body, color = InkSecondary)
-                    } else {
-                        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                            publications.take(20).forEach { story ->
-                                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                    Text(
-                                        story.caption.ifBlank { "Публикация" },
-                                        style = AltType.Body,
-                                        color = InkMain,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        story.createdAt.take(16).replace("T", " "),
-                                        style = AltType.Meta,
-                                        color = InkTertiary,
-                                    )
-                                }
-                                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = {
-                            postsDialogOpen = false
-                            onAddStory()
-                        }) { Text("Добавить историю", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
-                        TextButton(onClick = { postsDialogOpen = false }) { Text("Закрыть", color = InkSecondary) }
-                    }
-                }
-            }
-        }
-    }
-
-    // ===== Диалог «Архив чатов» =====
+    // ===== Шторка «Архив чатов» (плавно выезжает снизу) =====
     if (archiveDialogOpen) {
-        Dialog(onDismissRequest = { archiveDialogOpen = false }) {
-            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text("Архив чатов", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Архив чатов пуст. Диалоги, которые вы архивируете, появятся здесь.",
-                        style = AltType.Body,
-                        color = InkSecondary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { archiveDialogOpen = false }) { Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
-                    }
+        val archiveSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { archiveDialogOpen = false },
+            sheetState = archiveSheetState,
+            containerColor = Paper,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(18.dp)) {
+                Text("Архив чатов", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Архив чатов пуст. Диалоги, которые вы архивируете, появятся здесь.",
+                    style = AltType.Body,
+                    color = InkSecondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { archiveDialogOpen = false }) { Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }

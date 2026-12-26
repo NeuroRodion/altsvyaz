@@ -135,6 +135,7 @@ import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
+import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.SearchBg
@@ -380,6 +381,20 @@ fun SettingsScreen(
                                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                                 }
                             }
+                            // Зелёная точка онлайн с белой обводкой.
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(18.dp)
+                                    .background(Color.White, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(OnlineGreen, CircleShape),
+                                )
+                            }
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -401,7 +416,30 @@ fun SettingsScreen(
                                 }
                             }
                             Spacer(Modifier.height(2.dp))
-                            Text("@$username", style = AltType.Caption, color = RoyalBlue, maxLines = 2)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "@$username",
+                                    style = AltType.Caption,
+                                    color = RoyalBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(OnlineGreen, CircleShape),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "в сети",
+                                    style = AltType.Caption,
+                                    color = OnlineGreen,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text("ID: ${session.userKey.take(8).uppercase()}", style = AltType.Meta, color = InkTertiary)
                         }
@@ -1614,21 +1652,24 @@ private fun SettingsRow(
     ) {
         SectionIcon(icon)
         Spacer(Modifier.width(12.dp))
-        Text(
-            title,
-            style = AltType.Body,
-            color = InkMain,
-            maxLines = 2,
-            modifier = Modifier.weight(1f),
-        )
-        if (subtitle.isNotEmpty()) {
-            Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                subtitle,
-                style = AltType.Caption,
-                color = if (subtitleAccent) RoyalBlue else InkTertiary,
-                maxLines = 2,
+                title,
+                style = AltType.Body,
+                color = InkMain,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (subtitle.isNotEmpty()) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    subtitle,
+                    style = AltType.Caption,
+                    color = if (subtitleAccent) RoyalBlue else InkTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(18.dp))

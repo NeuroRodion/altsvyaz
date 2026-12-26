@@ -1,4 +1,4 @@
-package ru.neurorodion.altsvyaz.ui
+﻿package ru.neurorodion.altsvyaz.ui
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -90,7 +90,7 @@ import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 
-/** Показывает push-уведомление Android о входе с нового устройства. */
+/** РџРѕРєР°Р·С‹РІР°РµС‚ push-СѓРІРµРґРѕРјР»РµРЅРёРµ Android Рѕ РІС…РѕРґРµ СЃ РЅРѕРІРѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°. */
 private fun pushLoginAlert(context: Context, alert: LoginAlert) {
     try {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -99,22 +99,22 @@ private fun pushLoginAlert(context: Context, alert: LoginAlert) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Вход в аккаунт",
+                "Р’С…РѕРґ РІ Р°РєРєР°СѓРЅС‚",
                 NotificationManager.IMPORTANCE_HIGH,
             )
-            channel.description = "Уведомления о входе с новых устройств"
+            channel.description = "РЈРІРµРґРѕРјР»РµРЅРёСЏ Рѕ РІС…РѕРґРµ СЃ РЅРѕРІС‹С… СѓСЃС‚СЂРѕР№СЃС‚РІ"
             manager.createNotificationChannel(channel)
         }
         val place = listOf(alert.city, alert.os).filter { it.isNotBlank() }.joinToString(", ")
         val text = buildString {
-            append("Новый вход: ")
-            append(alert.device.ifBlank { "Устройство" })
-            if (place.isNotEmpty()) append(" · ").append(place)
-            append(". Если это не вы — завершите сеансы в Настройках.")
+            append("РќРѕРІС‹Р№ РІС…РѕРґ: ")
+            append(alert.device.ifBlank { "РЈСЃС‚СЂРѕР№СЃС‚РІРѕ" })
+            if (place.isNotEmpty()) append(" В· ").append(place)
+            append(". Р•СЃР»Рё СЌС‚Рѕ РЅРµ РІС‹ вЂ” Р·Р°РІРµСЂС€РёС‚Рµ СЃРµР°РЅСЃС‹ РІ РќР°СЃС‚СЂРѕР№РєР°С….")
         }
         val builder = androidx.core.app.NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("АльтСвязь · Новый вход в аккаунт")
+            .setContentTitle("РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІС‹Р№ РІС…РѕРґ РІ Р°РєРєР°СѓРЅС‚")
             .setContentText(text)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
@@ -145,7 +145,7 @@ fun MainApp() {
     var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
     var onboarded by remember { mutableStateOf(session.onboarded) }
     var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
-    // Номер смены аккаунта: мгновенно пересоздаёт экраны с данными нового профиля.
+    // РќРѕРјРµСЂ СЃРјРµРЅС‹ Р°РєРєР°СѓРЅС‚Р°: РјРіРЅРѕРІРµРЅРЅРѕ РїРµСЂРµСЃРѕР·РґР°С‘С‚ СЌРєСЂР°РЅС‹ СЃ РґР°РЅРЅС‹РјРё РЅРѕРІРѕРіРѕ РїСЂРѕС„РёР»СЏ.
     var accountNonce by remember { mutableStateOf(0) }
     fun onAccountSwitched() {
         ChatsMemoryCache.activePeople = emptyList()
@@ -159,7 +159,7 @@ fun MainApp() {
         accountNonce++
     }
 
-    // Запрос разрешения на уведомления (Android 13+).
+    // Р—Р°РїСЂРѕСЃ СЂР°Р·СЂРµС€РµРЅРёСЏ РЅР° СѓРІРµРґРѕРјР»РµРЅРёСЏ (Android 13+).
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -173,7 +173,7 @@ fun MainApp() {
         }
     }
 
-    // Отслеживаем ON_RESUME/ON_PAUSE для фонового presence-цикла «в сети».
+    // РћС‚СЃР»РµР¶РёРІР°РµРј ON_RESUME/ON_PAUSE РґР»СЏ С„РѕРЅРѕРІРѕРіРѕ presence-С†РёРєР»Р° В«РІ СЃРµС‚РёВ».
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var appResumed by remember { mutableStateOf(true) }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -195,7 +195,7 @@ fun MainApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Короткая фирменная заставка (0.7 сек) при старте приложения
+    // РљРѕСЂРѕС‚РєР°СЏ С„РёСЂРјРµРЅРЅР°СЏ Р·Р°СЃС‚Р°РІРєР° (0.7 СЃРµРє) РїСЂРё СЃС‚Р°СЂС‚Рµ РїСЂРёР»РѕР¶РµРЅРёСЏ
     var splashVisible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(700)
@@ -206,7 +206,7 @@ fun MainApp() {
         return
     }
 
-    // Жёсткая блокировка 18+: перекрывает весь доступ к чатам, звонкам и знакомствам.
+    // Р–С‘СЃС‚РєР°СЏ Р±Р»РѕРєРёСЂРѕРІРєР° 18+: РїРµСЂРµРєСЂС‹РІР°РµС‚ РІРµСЃСЊ РґРѕСЃС‚СѓРї Рє С‡Р°С‚Р°Рј, Р·РІРѕРЅРєР°Рј Рё Р·РЅР°РєРѕРјСЃС‚РІР°Рј.
     if (underageBlocked || session.isUnderageBlocked) {
         UnderageBlockedScreen(onExit = { (context as? android.app.Activity)?.finish() })
         return
@@ -230,7 +230,7 @@ fun MainApp() {
         return
     }
 
-    // Код-пароль / биометрия на вход: если включён 4-значный ПИН, не пускаем к чатам до разблокировки.
+    // РљРѕРґ-РїР°СЂРѕР»СЊ / Р±РёРѕРјРµС‚СЂРёСЏ РЅР° РІС…РѕРґ: РµСЃР»Рё РІРєР»СЋС‡С‘РЅ 4-Р·РЅР°С‡РЅС‹Р№ РџРРќ, РЅРµ РїСѓСЃРєР°РµРј Рє С‡Р°С‚Р°Рј РґРѕ СЂР°Р·Р±Р»РѕРєРёСЂРѕРІРєРё.
     var pinUnlocked by remember(session.username, onboarded) { mutableStateOf(!session.pinEnabled) }
     if (!pinUnlocked) {
         ru.neurorodion.altsvyaz.ui.components.PinLockScreen(
@@ -240,23 +240,23 @@ fun MainApp() {
         return
     }
 
-    // E2EE: при старте/входе генерируем пару ключей ECDH P-256 (закрытый ключ
-    // остаётся только на устройстве) и публикуем публичный ключ на сервер.
+    // E2EE: РїСЂРё СЃС‚Р°СЂС‚Рµ/РІС…РѕРґРµ РіРµРЅРµСЂРёСЂСѓРµРј РїР°СЂСѓ РєР»СЋС‡РµР№ ECDH P-256 (Р·Р°РєСЂС‹С‚С‹Р№ РєР»СЋС‡
+    // РѕСЃС‚Р°С‘С‚СЃСЏ С‚РѕР»СЊРєРѕ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ) Рё РїСѓР±Р»РёРєСѓРµРј РїСѓР±Р»РёС‡РЅС‹Р№ РєР»СЋС‡ РЅР° СЃРµСЂРІРµСЂ.
     LaunchedEffect(session.userKey, session.username, onboarded) {
         if (onboarded && session.username.isNotEmpty()) {
             try { repository.publishOwnKey(context) } catch (_: Exception) { }
         }
     }
 
-    // Синхронизация профиля и аватарки с сервером (GET /api/me) при входе:
-    // пустой avatar_url с сервера не затирает локальное фото, а доотправляет его.
+    // РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РїСЂРѕС„РёР»СЏ Рё Р°РІР°С‚Р°СЂРєРё СЃ СЃРµСЂРІРµСЂРѕРј (GET /api/me) РїСЂРё РІС…РѕРґРµ:
+    // РїСѓСЃС‚РѕР№ avatar_url СЃ СЃРµСЂРІРµСЂР° РЅРµ Р·Р°С‚РёСЂР°РµС‚ Р»РѕРєР°Р»СЊРЅРѕРµ С„РѕС‚Рѕ, Р° РґРѕРѕС‚РїСЂР°РІР»СЏРµС‚ РµРіРѕ.
     LaunchedEffect(onboarded, session.userKey, session.username) {
         if (onboarded && session.username.isNotEmpty()) {
             try { repository.syncMe() } catch (_: Exception) { }
         }
     }
 
-    // Оповещения о входе с нового устройства: push + защитный баннер в приложении.
+    // РћРїРѕРІРµС‰РµРЅРёСЏ Рѕ РІС…РѕРґРµ СЃ РЅРѕРІРѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°: push + Р·Р°С‰РёС‚РЅС‹Р№ Р±Р°РЅРЅРµСЂ РІ РїСЂРёР»РѕР¶РµРЅРёРё.
     LaunchedEffect(appResumed, onboarded, session.userKey, session.username) {
         if (!onboarded || session.username.isEmpty()) return@LaunchedEffect
         while (appResumed) {
@@ -272,18 +272,18 @@ fun MainApp() {
         }
     }
 
-    // Живой статус «в сети»: пока приложение на экране (ON_RESUME) —
-    // POST /api/users/heartbeat каждые 15 секунд. При ON_STOP — POST /api/users/offline.
+    // Р–РёРІРѕР№ СЃС‚Р°С‚СѓСЃ В«РІ СЃРµС‚РёВ»: РїРѕРєР° РїСЂРёР»РѕР¶РµРЅРёРµ РЅР° СЌРєСЂР°РЅРµ (ON_RESUME) вЂ”
+    // POST /api/users/heartbeat РєР°Р¶РґС‹Рµ 15 СЃРµРєСѓРЅРґ. РџСЂРё ON_STOP вЂ” POST /api/users/offline.
     LaunchedEffect(appResumed, session.userKey, session.username, accountNonce) {
         if (!appResumed || session.username.isEmpty()) return@LaunchedEffect
         while (appResumed) {
             try { repository.presencePing() } catch (_: Exception) { }
-            delay(15000)
+            delay(2500)
         }
     }
 
-    // Фоновая доставка push-уведомлений без Google Play: запускаем сервис после
-    // входа и останавливаем при выходе из аккаунта.
+    // Р¤РѕРЅРѕРІР°СЏ РґРѕСЃС‚Р°РІРєР° push-СѓРІРµРґРѕРјР»РµРЅРёР№ Р±РµР· Google Play: Р·Р°РїСѓСЃРєР°РµРј СЃРµСЂРІРёСЃ РїРѕСЃР»Рµ
+    // РІС…РѕРґР° Рё РѕСЃС‚Р°РЅР°РІР»РёРІР°РµРј РїСЂРё РІС‹С…РѕРґРµ РёР· Р°РєРєР°СѓРЅС‚Р°.
     LaunchedEffect(appResumed, onboarded, session.username) {
         PushRuntime.appInForeground = appResumed
         if (onboarded && session.username.isNotEmpty()) {
@@ -296,7 +296,7 @@ fun MainApp() {
         }
     }
 
-    // Нажатие на push-уведомление (в т.ч. при холодном старте): открываем чат / поддержку / знакомства.
+    // РќР°Р¶Р°С‚РёРµ РЅР° push-СѓРІРµРґРѕРјР»РµРЅРёРµ (РІ С‚.С‡. РїСЂРё С…РѕР»РѕРґРЅРѕРј СЃС‚Р°СЂС‚Рµ): РѕС‚РєСЂС‹РІР°РµРј С‡Р°С‚ / РїРѕРґРґРµСЂР¶РєСѓ / Р·РЅР°РєРѕРјСЃС‚РІР°.
     LaunchedEffect(Unit) {
         PushRuntime.openChat.collect { target ->
             if (target != null) {
@@ -327,26 +327,35 @@ fun MainApp() {
     val aiTab = 2
 
     val tabs = buildList {
-        add(TabSpec("Чаты", Icons.Rounded.Chat))
+        add(TabSpec("Р§Р°С‚С‹", Icons.Rounded.Chat))
         add(
             TabSpec(
-                "Знакомства",
+                "Р—РЅР°РєРѕРјСЃС‚РІР°",
                 if (selectedTab == datingTab) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             )
         )
-        add(TabSpec("ИИ-Напарник", Icons.Rounded.Groups))
-        add(TabSpec("Настройки", Icons.Rounded.Settings))
+        add(TabSpec("РР-РќР°РїР°СЂРЅРёРє", Icons.Rounded.Groups))
+        add(TabSpec("РќР°СЃС‚СЂРѕР№РєРё", Icons.Rounded.Settings))
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Р§РёСЃС‚С‹Р№ iOS-РїРµСЂРµС…РѕРґ РІР»РѕР¶РµРЅРЅС‹С… СЌРєСЂР°РЅРѕРІ: С‚РѕР»СЊРєРѕ СЃР»Р°Р№Рґ, Р±РµР· РїРѕР»СѓРїСЂРѕР·СЂР°С‡РЅРѕРіРѕ РЅР°Р»РѕР¶РµРЅРёСЏ.
             AnimatedContent(
                 targetState = chatOpen,
                 transitionSpec = {
                     if (targetState != null) {
-                        slideInHorizontally(tween(240)) { it } + fadeIn(tween(240)) togetherWith fadeOut(tween(160))
+                        slideInHorizontally(
+                            animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        ) { it } togetherWith slideOutHorizontally(
+                            animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        ) { -it / 5 }
                     } else {
-                        fadeIn(tween(240)) togetherWith slideOutHorizontally(tween(240)) { it } + fadeOut(tween(160))
+                        slideInHorizontally(
+                            animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        ) { -it / 5 } togetherWith slideOutHorizontally(
+                            animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        ) { it }
                     }
                 },
                 label = "chat-transition",
@@ -365,23 +374,16 @@ fun MainApp() {
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                            AnimatedContent(
-                                targetState = selectedTab,
-                                transitionSpec = {
-                                    val forward = targetState > initialState
-                                    (slideInHorizontally(tween(240)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(240))) togetherWith
-                                        (slideOutHorizontally(tween(240)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(180)))
-                                },
-                                label = "tab-transition",
-                            ) { tab ->
-                                androidx.compose.runtime.key(accountNonce) {
-                                when (tab) {
+                            // РќРёР¶РЅРёРµ РІРєР»Р°РґРєРё РїРµСЂРµРєР»СЋС‡Р°СЋС‚СЃСЏ РјРіРЅРѕРІРµРЅРЅРѕ Рё С‡РёСЃС‚Рѕ, РєР°Рє РІ Telegram:
+                            // Р±РµР· РєСЂРѕСЃСЃС„РµР№РґР° Рё РЅР°Р»РѕР¶РµРЅРёСЏ СЌРєСЂР°РЅРѕРІ РґСЂСѓРі РЅР° РґСЂСѓРіР°.
+                            androidx.compose.runtime.key(accountNonce, selectedTab) {
+                                when (selectedTab) {
                                     chatTab -> ChatsScreen(
                                         session = session,
                                         repository = repository,
                                         onOpenChat = { code, title ->
-                                            // «Избранное» открывается как личный чат с самим собой
-                                            // по собственному userKey (как из Настроек и app.html).
+                                            // В«РР·Р±СЂР°РЅРЅРѕРµВ» РѕС‚РєСЂС‹РІР°РµС‚СЃСЏ РєР°Рє Р»РёС‡РЅС‹Р№ С‡Р°С‚ СЃ СЃР°РјРёРј СЃРѕР±РѕР№
+                                            // РїРѕ СЃРѕР±СЃС‚РІРµРЅРЅРѕРјСѓ userKey (РєР°Рє РёР· РќР°СЃС‚СЂРѕРµРє Рё app.html).
                                             val targetCode = code.ifBlank { session.userKey }
                                             chatOpen = ChatTarget(code = targetCode, title = title)
                                         },
@@ -403,7 +405,7 @@ fun MainApp() {
                                             session.logout()
                                             ChatsMemoryCache.activePeople = emptyList()
                                             ChatsMemoryCache.loaded = false
-                                            // saved_profiles сохраняются — на экране входа доступен «Быстрый вход»
+                                            // saved_profiles СЃРѕС…СЂР°РЅСЏСЋС‚СЃСЏ вЂ” РЅР° СЌРєСЂР°РЅРµ РІС…РѕРґР° РґРѕСЃС‚СѓРїРµРЅ В«Р‘С‹СЃС‚СЂС‹Р№ РІС…РѕРґВ»
                                             onboarded = false
                                             selectedTab = chatTab
                                             myProfileOpen = false
@@ -417,7 +419,6 @@ fun MainApp() {
                                         },
                                         onAccountSwitched = { onAccountSwitched() },
                                     )
-                                }
                                 }
                             }
                         }
@@ -460,7 +461,7 @@ fun MainApp() {
                 }
             }
 
-            // Защитный баннер о входе с нового устройства
+            // Р—Р°С‰РёС‚РЅС‹Р№ Р±Р°РЅРЅРµСЂ Рѕ РІС…РѕРґРµ СЃ РЅРѕРІРѕРіРѕ СѓСЃС‚СЂРѕР№СЃС‚РІР°
             AnimatedVisibility(
                 visible = loginBanner != null,
                 enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(220)),
@@ -488,7 +489,7 @@ fun MainApp() {
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "Новый вход в аккаунт",
+                                    "РќРѕРІС‹Р№ РІС…РѕРґ РІ Р°РєРєР°СѓРЅС‚",
                                     color = InkMain,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp,
@@ -497,10 +498,10 @@ fun MainApp() {
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "${alert.device.ifBlank { "Устройство" }}" +
-                                    (if (alert.city.isNotBlank()) " · ${alert.city}" else "") +
-                                    (if (alert.os.isNotBlank()) " · ${alert.os}" else "") +
-                                    ". Если это были не вы — смените пароль и завершите сеансы в Настройках.",
+                                "${alert.device.ifBlank { "РЈСЃС‚СЂРѕР№СЃС‚РІРѕ" }}" +
+                                    (if (alert.city.isNotBlank()) " В· ${alert.city}" else "") +
+                                    (if (alert.os.isNotBlank()) " В· ${alert.os}" else "") +
+                                    ". Р•СЃР»Рё СЌС‚Рѕ Р±С‹Р»Рё РЅРµ РІС‹ вЂ” СЃРјРµРЅРёС‚Рµ РїР°СЂРѕР»СЊ Рё Р·Р°РІРµСЂС€РёС‚Рµ СЃРµР°РЅСЃС‹ РІ РќР°СЃС‚СЂРѕР№РєР°С….",
                                 color = InkMain.copy(alpha = 0.82f),
                                 fontSize = 13.sp,
                             )
@@ -509,10 +510,10 @@ fun MainApp() {
                                 horizontalArrangement = Arrangement.End,
                             ) {
                                 TextButton(onClick = { privacyOpen = true }) {
-                                    Text("Сеансы", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                                    Text("РЎРµР°РЅСЃС‹", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                                 }
                                 TextButton(onClick = { loginBanner = null }) {
-                                    Text("Это я", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                                    Text("Р­С‚Рѕ СЏ", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -563,7 +564,16 @@ fun MainApp() {
                     onClose = { supportOpen = false },
                 )
             }
-            if (myProfileOpen) {
+            // В«РњРѕР№ РїСЂРѕС„РёР»СЊВ» вЂ” С‡РёСЃС‚С‹Р№ iOS-СЃР»Р°Р№Рґ Р±РµР· РЅР°Р»РѕР¶РµРЅРёСЏ СЃР»РѕС‘РІ.
+            AnimatedVisibility(
+                visible = myProfileOpen,
+                enter = slideInHorizontally(
+                    animationSpec = tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                ) { it },
+                exit = slideOutHorizontally(
+                    animationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                ) { it },
+            ) {
                 MyProfileScreen(
                     session = session,
                     repository = repository,
@@ -572,7 +582,7 @@ fun MainApp() {
                     onOpenEditProfile = { editProfileOpen = true },
                     refreshKey = profileRefreshKey,
                     onOpenSecurity = {
-                        // Переход из капсулы «🛡️ Защита АльтСвязь: Включена» в настройки защиты.
+                        // РџРµСЂРµС…РѕРґ РёР· РєР°РїСЃСѓР»С‹ В«рџ›ЎпёЏ Р—Р°С‰РёС‚Р° РђР»СЊС‚РЎРІСЏР·СЊ: Р’РєР»СЋС‡РµРЅР°В» РІ РЅР°СЃС‚СЂРѕР№РєРё Р·Р°С‰РёС‚С‹.
                         myProfileOpen = false
                         privacyOpen = true
                     },

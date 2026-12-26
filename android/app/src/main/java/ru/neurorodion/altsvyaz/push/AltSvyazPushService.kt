@@ -71,9 +71,10 @@ object AltSvyazPushService {
 
     /** Старый канал служебного уведомления — только для очистки на обновлении. */
     const val CH_SERVICE = "altsvyaz_push_service_v1"
-    const val CH_DM = "altsvyaz_push_messages_v1"
-    const val CH_SUPPORT = "altsvyaz_push_support_v1"
-    const val CH_DATING = "altsvyaz_push_dating_v1"
+    // v2: новые мягкие фирменные звуки уведомлений (старые каналы с прежним звуком не используются).
+    const val CH_DM = "altsvyaz_push_messages_v2"
+    const val CH_SUPPORT = "altsvyaz_push_support_v2"
+    const val CH_DATING = "altsvyaz_push_dating_v2"
     const val CH_SILENT = "altsvyaz_push_silent_v1"
 
     const val FG_ID = 1
@@ -92,11 +93,11 @@ object AltSvyazPushService {
     private const val KEY_LAST_POLL_AT = "last_poll_at"
     private const val KEY_FORCE_POLL = "force_poll"
 
-    private const val SUPPORT_EVERY = 3
-    private const val DATING_EVERY = 10
+    private const val SUPPORT_EVERY = 1
+    private const val DATING_EVERY = 4
 
-    /** Интервал точного будильника опроса (в диапазоне 15–30 секунд). */
-    const val POLL_ALARM_INTERVAL_MS = 20_000L
+    /** Интервал точного будильника опроса — 2.5 секунды, чтобы сообщения и обращения приходили без задержки. */
+    const val POLL_ALARM_INTERVAL_MS = 2_500L
     private const val WORK_NAME = "altsvyaz_push_periodic"
     private const val ALARM_REQUEST_CODE = 4201
 

@@ -1350,12 +1350,11 @@ private fun DatingInviteCard(
     onRefresh: () -> Unit,
     onCreateProfile: () -> Unit,
 ) {
-    Surface(
-        color = Paper,
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 0.dp,
-        border = BorderStroke(0.5.dp, Hairline),
-        modifier = Modifier.fillMaxSize(),
+    // Чистый ровный светлый экран на всю ширину — без серо-белой карточки-рамки.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background),
     ) {
         Column(
             modifier = Modifier

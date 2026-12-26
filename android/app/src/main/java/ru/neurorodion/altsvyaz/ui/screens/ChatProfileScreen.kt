@@ -234,7 +234,7 @@ fun ChatProfileScreen(
                         presenceLastSeen = if (ts > 0) ts else p.optLong("last_seen_at", 0)
                     }
                 } catch (_: Exception) { }
-                delay(15000)
+                delay(2500)
             }
         }
     }
@@ -254,7 +254,7 @@ fun ChatProfileScreen(
                         onlineTotal = rm.onlineCount
                     }
                 } catch (_: Exception) { }
-                delay(15000)
+                delay(2500)
             }
         }
     }

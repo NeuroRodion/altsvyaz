@@ -1,4 +1,4 @@
-package ru.neurorodion.altsvyaz.ui.screens
+﻿package ru.neurorodion.altsvyaz.ui.screens
 
 import android.content.Context
 import android.net.Uri
@@ -152,14 +152,14 @@ fun MessageScreen(
     val isChannel = target.code == "channel"
     val userChannelId = if (target.code.startsWith("userchannel:")) target.code.substringAfter("userchannel:").toLongOrNull() else null
     val isUserChannel = userChannelId != null
-    // Чат с самим собой — «Избранное» (Заметки и файлы): открывается по своему userKey.
+    // Р§Р°С‚ СЃ СЃР°РјРёРј СЃРѕР±РѕР№ вЂ” В«РР·Р±СЂР°РЅРЅРѕРµВ» (Р—Р°РјРµС‚РєРё Рё С„Р°Р№Р»С‹): РѕС‚РєСЂС‹РІР°РµС‚СЃСЏ РїРѕ СЃРІРѕРµРјСѓ userKey.
     val isSelf = !isChannel && !isUserChannel &&
         session.userKey.isNotBlank() && target.code == session.userKey
-    val chatTitle = if (isSelf) "Избранное" else target.title
+    val chatTitle = if (isSelf) "РР·Р±СЂР°РЅРЅРѕРµ" else target.title
     val code = if (target.code.startsWith("userchannel:")) "" else target.code
 
-    // Какой чат сейчас открыт на экране — чтобы фоновая доставка не дублировала
-    // уведомление по сообщению, которое пользователь и так читает.
+    // РљР°РєРѕР№ С‡Р°С‚ СЃРµР№С‡Р°СЃ РѕС‚РєСЂС‹С‚ РЅР° СЌРєСЂР°РЅРµ вЂ” С‡С‚РѕР±С‹ С„РѕРЅРѕРІР°СЏ РґРѕСЃС‚Р°РІРєР° РЅРµ РґСѓР±Р»РёСЂРѕРІР°Р»Р°
+    // СѓРІРµРґРѕРјР»РµРЅРёРµ РїРѕ СЃРѕРѕР±С‰РµРЅРёСЋ, РєРѕС‚РѕСЂРѕРµ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ Рё С‚Р°Рє С‡РёС‚Р°РµС‚.
     DisposableEffect(code) {
         if (code.isNotEmpty()) ru.neurorodion.altsvyaz.push.PushRuntime.activeChatCode = code
         onDispose {
@@ -172,8 +172,8 @@ fun MessageScreen(
     val isOfficialChannel = isChannel
     val selfVerified = session.isVerified || session.isCreator ||
         DeviceUtils.isCreator(session.username, session.displayName)
-    // Публиковать посты в «АльтСвязь · Новости» может создатель (Родион / Родя / ник rod…)
-    // либо любой пользователь с включённым «Режимом автора канала» в профиле канала.
+    // РџСѓР±Р»РёРєРѕРІР°С‚СЊ РїРѕСЃС‚С‹ РІ В«РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚РёВ» РјРѕР¶РµС‚ СЃРѕР·РґР°С‚РµР»СЊ (Р РѕРґРёРѕРЅ / Р РѕРґСЏ / РЅРёРє rodвЂ¦)
+    // Р»РёР±Рѕ Р»СЋР±РѕР№ РїРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЃ РІРєР»СЋС‡С‘РЅРЅС‹Рј В«Р РµР¶РёРјРѕРј Р°РІС‚РѕСЂР° РєР°РЅР°Р»Р°В» РІ РїСЂРѕС„РёР»Рµ РєР°РЅР°Р»Р°.
     val canPostOfficial = isOfficialChannel && (
         DeviceUtils.isCreator(session.username, session.displayName) ||
             channelAuthorMode ||
@@ -193,7 +193,7 @@ fun MessageScreen(
     var peerUsername by remember { mutableStateOf("") }
     var peerKeyWarning by remember { mutableStateOf(false) }
     var e2eeCardOpen by remember { mutableStateOf(false) }
-    // «Щит от мошенников»: локальный анализ входящих от незнакомцев (после расшифровки).
+    // В«Р©РёС‚ РѕС‚ РјРѕС€РµРЅРЅРёРєРѕРІВ»: Р»РѕРєР°Р»СЊРЅС‹Р№ Р°РЅР°Р»РёР· РІС…РѕРґСЏС‰РёС… РѕС‚ РЅРµР·РЅР°РєРѕРјС†РµРІ (РїРѕСЃР»Рµ СЂР°СЃС€РёС„СЂРѕРІРєРё).
     val antiScamPeerId = code
     var scamVerdict by remember { mutableStateOf<AntiScamGuard.Verdict?>(null) }
     var scamBlocked by remember(antiScamPeerId) {
@@ -204,46 +204,46 @@ fun MessageScreen(
     var lastSoundMsgId by remember { mutableStateOf(-1L) }
     val chatIdForMute = target.code
 
-    // Фото-вложение
+    // Р¤РѕС‚Рѕ-РІР»РѕР¶РµРЅРёРµ
     var pendingImageB64 by remember { mutableStateOf("") }
 
-    // ИИ-помощник над строкой ввода: 3 умных ответа + улучшение текста (вежливо / с юмором / кратко)
+    // РР-РїРѕРјРѕС‰РЅРёРє РЅР°Рґ СЃС‚СЂРѕРєРѕР№ РІРІРѕРґР°: 3 СѓРјРЅС‹С… РѕС‚РІРµС‚Р° + СѓР»СѓС‡С€РµРЅРёРµ С‚РµРєСЃС‚Р° (РІРµР¶Р»РёРІРѕ / СЃ СЋРјРѕСЂРѕРј / РєСЂР°С‚РєРѕ)
     var aiMenuOpen by remember { mutableStateOf(false) }
     var aiBusy by remember { mutableStateOf(false) }
     var aiSuggestBusy by remember { mutableStateOf(false) }
     var aiSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var aiError by remember { mutableStateOf("") }
 
-    // Сгорающие сообщения: 0 — выкл., 10 — 10 сек, 60 — 1 минута.
+    // РЎРіРѕСЂР°СЋС‰РёРµ СЃРѕРѕР±С‰РµРЅРёСЏ: 0 вЂ” РІС‹РєР»., 10 вЂ” 10 СЃРµРє, 60 вЂ” 1 РјРёРЅСѓС‚Р°.
     var ttlSec by remember { mutableStateOf(0) }
-    // Живой тик для обратного отсчёта в пузырях сгорающих сообщений и автоудаления.
+    // Р–РёРІРѕР№ С‚РёРє РґР»СЏ РѕР±СЂР°С‚РЅРѕРіРѕ РѕС‚СЃС‡С‘С‚Р° РІ РїСѓР·С‹СЂСЏС… СЃРіРѕСЂР°СЋС‰РёС… СЃРѕРѕР±С‰РµРЅРёР№ Рё Р°РІС‚РѕСѓРґР°Р»РµРЅРёСЏ.
     var nowSec by remember { mutableStateOf(System.currentTimeMillis() / 1000.0) }
-    // Усиленный щит от мошенников (тумблер в Настройках).
+    // РЈСЃРёР»РµРЅРЅС‹Р№ С‰РёС‚ РѕС‚ РјРѕС€РµРЅРЅРёРєРѕРІ (С‚СѓРјР±Р»РµСЂ РІ РќР°СЃС‚СЂРѕР№РєР°С…).
     var antiScamEnabled by remember { mutableStateOf(session.antiScamEnabled) }
 
-    // Голосовая запись
+    // Р“РѕР»РѕСЃРѕРІР°СЏ Р·Р°РїРёСЃСЊ
     var isRecording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableStateOf(0) }
     var recordDotAlpha by remember { mutableStateOf(1f) }
     var recorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
 
-    // Режим записи: "voice" (🎤 Голосовое) ↔ "video_note" (📹 Видеокружочек)
+    // Р РµР¶РёРј Р·Р°РїРёСЃРё: "voice" (рџЋ¤ Р“РѕР»РѕСЃРѕРІРѕРµ) в†” "video_note" (рџ“№ Р’РёРґРµРѕРєСЂСѓР¶РѕС‡РµРє)
     var recordMode by remember { mutableStateOf("voice") }
     var videoDialogOpen by remember { mutableStateOf(false) }
 
-    // Уведомления канала (только читатели официального канала)
+    // РЈРІРµРґРѕРјР»РµРЅРёСЏ РєР°РЅР°Р»Р° (С‚РѕР»СЊРєРѕ С‡РёС‚Р°С‚РµР»Рё РѕС„РёС†РёР°Р»СЊРЅРѕРіРѕ РєР°РЅР°Р»Р°)
     var notificationsOn by remember { mutableStateOf(true) }
-    // Подписка на официальный канал: только по явному нажатию «Подписаться».
+    // РџРѕРґРїРёСЃРєР° РЅР° РѕС„РёС†РёР°Р»СЊРЅС‹Р№ РєР°РЅР°Р»: С‚РѕР»СЊРєРѕ РїРѕ СЏРІРЅРѕРјСѓ РЅР°Р¶Р°С‚РёСЋ В«РџРѕРґРїРёСЃР°С‚СЊСЃСЏВ».
     var channelSubscribed by remember { mutableStateOf(false) }
     var channelSubBusy by remember { mutableStateOf(false) }
 
-    // Живой счётчик участников сообщества / подписчиков канала
+    // Р–РёРІРѕР№ СЃС‡С‘С‚С‡РёРє СѓС‡Р°СЃС‚РЅРёРєРѕРІ СЃРѕРѕР±С‰РµСЃС‚РІР° / РїРѕРґРїРёСЃС‡РёРєРѕРІ РєР°РЅР°Р»Р°
     var roomTotal by remember { mutableStateOf(0) }
     var roomOnline by remember { mutableStateOf(0) }
     LaunchedEffect(target.code) {
         if (isChannel) {
-            // Открытие канала НЕ подписывает автоматически: показываем кнопку «Подписаться».
+            // РћС‚РєСЂС‹С‚РёРµ РєР°РЅР°Р»Р° РќР• РїРѕРґРїРёСЃС‹РІР°РµС‚ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё: РїРѕРєР°Р·С‹РІР°РµРј РєРЅРѕРїРєСѓ В«РџРѕРґРїРёСЃР°С‚СЊСЃСЏВ».
             try {
                 val (st, ok) = repository.channelStatus()
                 if (ok) {
@@ -260,7 +260,7 @@ fun MessageScreen(
                         roomOnline = rm.onlineCount
                     }
                 } catch (_: Exception) { }
-                delay(15000)
+                delay(2500)
             }
         }
     }
@@ -278,23 +278,23 @@ fun MessageScreen(
                     if (subs > 0) roomTotal = subs
                     Toast.makeText(
                         context,
-                        if (channelSubscribed) "Вы подписались на «АльтСвязь · Новости»" else "Подписка отменена",
+                        if (channelSubscribed) "Р’С‹ РїРѕРґРїРёСЃР°Р»РёСЃСЊ РЅР° В«РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚РёВ»" else "РџРѕРґРїРёСЃРєР° РѕС‚РјРµРЅРµРЅР°",
                         Toast.LENGTH_SHORT,
                     ).show()
                 } else {
-                    Toast.makeText(context, "Не удалось изменить подписку", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РјРµРЅРёС‚СЊ РїРѕРґРїРёСЃРєСѓ", Toast.LENGTH_SHORT).show()
                 }
             } catch (_: Exception) {
-                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "РќРµС‚ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј", Toast.LENGTH_SHORT).show()
             }
             channelSubBusy = false
         }
     }
 
-    // Расшифровка текста личного сообщения (обычный текст — безопасный fallback).
+    // Р Р°СЃС€РёС„СЂРѕРІРєР° С‚РµРєСЃС‚Р° Р»РёС‡РЅРѕРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ (РѕР±С‹С‡РЅС‹Р№ С‚РµРєСЃС‚ вЂ” Р±РµР·РѕРїР°СЃРЅС‹Р№ fallback).
     fun decryptForDisplay(raw: String, pk: String): String {
         if (!CryptoE2EE.isE2ee(raw)) return raw
-        return CryptoE2EE.decrypt(context, session.userKey, pk, raw) ?: "🔒 Зашифрованное сообщение"
+        return CryptoE2EE.decrypt(context, session.userKey, pk, raw) ?: "рџ”’ Р—Р°С€РёС„СЂРѕРІР°РЅРЅРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ"
     }
 
     suspend fun loadUnpaused() {
@@ -302,27 +302,27 @@ fun MessageScreen(
             when {
                 isChannel -> {
                     val (posts, _) = repository.channelPosts()
-                    // Стартовый контент канала, если постов ещё меньше двух.
+                    // РЎС‚Р°СЂС‚РѕРІС‹Р№ РєРѕРЅС‚РµРЅС‚ РєР°РЅР°Р»Р°, РµСЃР»Рё РїРѕСЃС‚РѕРІ РµС‰С‘ РјРµРЅСЊС€Рµ РґРІСѓС….
                     val starter = listOf(
                         UiMessage(
                             id = -101L,
-                            text = "🚀 Добро пожаловать в АльтСвязь! Быстрый и защищённый мессенджер без привязки к номеру телефона: личные диалоги, голосовые и видеокружочки, аудио- и видеозвонки, а также встроенный ИИ-Напарник.",
+                            text = "рџљЂ Р”РѕР±СЂРѕ РїРѕР¶Р°Р»РѕРІР°С‚СЊ РІ РђР»СЊС‚РЎРІСЏР·СЊ! Р‘С‹СЃС‚СЂС‹Р№ Рё Р·Р°С‰РёС‰С‘РЅРЅС‹Р№ РјРµСЃСЃРµРЅРґР¶РµСЂ Р±РµР· РїСЂРёРІСЏР·РєРё Рє РЅРѕРјРµСЂСѓ С‚РµР»РµС„РѕРЅР°: Р»РёС‡РЅС‹Рµ РґРёР°Р»РѕРіРё, РіРѕР»РѕСЃРѕРІС‹Рµ Рё РІРёРґРµРѕРєСЂСѓР¶РѕС‡РєРё, Р°СѓРґРёРѕ- Рё РІРёРґРµРѕР·РІРѕРЅРєРё, Р° С‚Р°РєР¶Рµ РІСЃС‚СЂРѕРµРЅРЅС‹Р№ РР-РќР°РїР°СЂРЅРёРє.",
                             mine = false,
-                            nick = "АльтСвязь · Новости",
+                            nick = "РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚Рё",
                             created = "",
                         ),
                         UiMessage(
                             id = -102L,
-                            text = "🔒 Сквозное шифрование E2EE: ваши личные переписки защищены шифрованием ECDH + AES-256-GCM прямо на устройствах — доступ к тексту есть только у вас и собеседника.",
+                            text = "рџ”’ РЎРєРІРѕР·РЅРѕРµ С€РёС„СЂРѕРІР°РЅРёРµ E2EE: РІР°С€Рё Р»РёС‡РЅС‹Рµ РїРµСЂРµРїРёСЃРєРё Р·Р°С‰РёС‰РµРЅС‹ С€РёС„СЂРѕРІР°РЅРёРµРј ECDH + AES-256-GCM РїСЂСЏРјРѕ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІР°С… вЂ” РґРѕСЃС‚СѓРї Рє С‚РµРєСЃС‚Сѓ РµСЃС‚СЊ С‚РѕР»СЊРєРѕ Сѓ РІР°СЃ Рё СЃРѕР±РµСЃРµРґРЅРёРєР°.",
                             mine = false,
-                            nick = "АльтСвязь · Новости",
+                            nick = "РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚Рё",
                             created = "",
                         ),
                         UiMessage(
                             id = -103L,
-                            text = "💡 Полезные советы: делитесь своим @username или QR-кодом из раздела «Настройки», чтобы друзья находили вас за секунду.",
+                            text = "рџ’Ў РџРѕР»РµР·РЅС‹Рµ СЃРѕРІРµС‚С‹: РґРµР»РёС‚РµСЃСЊ СЃРІРѕРёРј @username РёР»Рё QR-РєРѕРґРѕРј РёР· СЂР°Р·РґРµР»Р° В«РќР°СЃС‚СЂРѕР№РєРёВ», С‡С‚РѕР±С‹ РґСЂСѓР·СЊСЏ РЅР°С…РѕРґРёР»Рё РІР°СЃ Р·Р° СЃРµРєСѓРЅРґСѓ.",
                             mine = false,
-                            nick = "АльтСвязь · Новости",
+                            nick = "РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚Рё",
                             created = "",
                         ),
                     )
@@ -331,7 +331,7 @@ fun MessageScreen(
                             id = it.id,
                             text = it.text,
                             mine = false,
-                            nick = "АльтСвязь · Новости",
+                            nick = "РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚Рё",
                             created = "",
                             attachmentB64 = it.attachmentB64,
                             attachmentType = it.attachmentType,
@@ -345,16 +345,16 @@ fun MessageScreen(
                     loading = false
                 }
                 else -> {
-                    // Таймаут защищает «Избранное» и личные чаты от бесконечного спиннера
-                    // при медленном ответе сервера — экран всё равно откроется.
+                    // РўР°Р№РјР°СѓС‚ Р·Р°С‰РёС‰Р°РµС‚ В«РР·Р±СЂР°РЅРЅРѕРµВ» Рё Р»РёС‡РЅС‹Рµ С‡Р°С‚С‹ РѕС‚ Р±РµСЃРєРѕРЅРµС‡РЅРѕРіРѕ СЃРїРёРЅРЅРµСЂР°
+                    // РїСЂРё РјРµРґР»РµРЅРЅРѕРј РѕС‚РІРµС‚Рµ СЃРµСЂРІРµСЂР° вЂ” СЌРєСЂР°РЅ РІСЃС‘ СЂР°РІРЅРѕ РѕС‚РєСЂРѕРµС‚СЃСЏ.
                     val (msgs, peer) = try {
                         kotlinx.coroutines.withTimeoutOrNull(8000) { repository.dmMessages(code) }
                             ?: (emptyList<Message>() to null)
                     } catch (_: Exception) {
                         emptyList<Message>() to null
                     }
-                    // E2EE: гарантируем публикацию собственного ключа; peer_public_key
-                    // подтягивается из ответа /api/dm.
+                    // E2EE: РіР°СЂР°РЅС‚РёСЂСѓРµРј РїСѓР±Р»РёРєР°С†РёСЋ СЃРѕР±СЃС‚РІРµРЅРЅРѕРіРѕ РєР»СЋС‡Р°; peer_public_key
+                    // РїРѕРґС‚СЏРіРёРІР°РµС‚СЃСЏ РёР· РѕС‚РІРµС‚Р° /api/dm.
                     try { repository.publishOwnKey(context) } catch (_: Exception) { }
                     val maxId = msgs.maxOfOrNull { it.id } ?: 0L
                     if (lastSoundMsgId > 0 && msgs.any { !it.mine && it.id > lastSoundMsgId }) {
@@ -394,7 +394,7 @@ fun MessageScreen(
                         peerUserKey = session.userKey
                         peerUsername = session.username
                     }
-                    // TOFU (trusted_peer_keys): предупреждаем о смене ключа собеседника
+                    // TOFU (trusted_peer_keys): РїСЂРµРґСѓРїСЂРµР¶РґР°РµРј Рѕ СЃРјРµРЅРµ РєР»СЋС‡Р° СЃРѕР±РµСЃРµРґРЅРёРєР°
                     if (!isSelf && peerPublicKey.isNotBlank()) {
                         val pid = peerUserKey.ifBlank { code }
                         if (CryptoE2EE.isPeerKeyChanged(context, pid, peerPublicKey)) {
@@ -437,16 +437,16 @@ fun MessageScreen(
                     isChannel -> {
                         val (resp, ok) = repository.sendChannelPost(trimmed, attachmentB64, attachType, durationMs)
                         if (!ok) {
-                            val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось опубликовать пост"
+                            val err = resp?.optString("error", "")?.ifBlank { null } ?: "РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСѓР±Р»РёРєРѕРІР°С‚СЊ РїРѕСЃС‚"
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                         }
                     }
                     isUserChannel -> repository.sendChannelPost(trimmed)
                     else -> {
-                        // E2EE 100% личных сообщений: шифруем на телефоне до отправки на сервер.
+                        // E2EE 100% Р»РёС‡РЅС‹С… СЃРѕРѕР±С‰РµРЅРёР№: С€РёС„СЂСѓРµРј РЅР° С‚РµР»РµС„РѕРЅРµ РґРѕ РѕС‚РїСЂР°РІРєРё РЅР° СЃРµСЂРІРµСЂ.
                         var pk = peerPublicKey
                         if (pk.isBlank()) {
-                            // Первая попытка: публикуем свой ключ и подтягиваем свежий peer_public_key.
+                            // РџРµСЂРІР°СЏ РїРѕРїС‹С‚РєР°: РїСѓР±Р»РёРєСѓРµРј СЃРІРѕР№ РєР»СЋС‡ Рё РїРѕРґС‚СЏРіРёРІР°РµРј СЃРІРµР¶РёР№ peer_public_key.
                             try { repository.publishOwnKey(context) } catch (_: Exception) { }
                             try {
                                 val (_, peer2) = repository.dmMessages(code)
@@ -454,16 +454,16 @@ fun MessageScreen(
                                 if (pk.isNotBlank()) peerPublicKey = pk
                             } catch (_: Exception) { }
                         }
-                        // Если у собеседника ещё нет E2EE-ключа, отправляем обычный текст:
-                        // сервер хранит его зашифрованным (AES-256-GCM) и отдаёт собеседнику.
+                        // Р•СЃР»Рё Сѓ СЃРѕР±РµСЃРµРґРЅРёРєР° РµС‰С‘ РЅРµС‚ E2EE-РєР»СЋС‡Р°, РѕС‚РїСЂР°РІР»СЏРµРј РѕР±С‹С‡РЅС‹Р№ С‚РµРєСЃС‚:
+                        // СЃРµСЂРІРµСЂ С…СЂР°РЅРёС‚ РµРіРѕ Р·Р°С€РёС„СЂРѕРІР°РЅРЅС‹Рј (AES-256-GCM) Рё РѕС‚РґР°С‘С‚ СЃРѕР±РµСЃРµРґРЅРёРєСѓ.
                         val wireText = if (trimmed.isNotBlank() && !CryptoE2EE.isE2ee(trimmed) && pk.isNotBlank()) {
                             CryptoE2EE.encrypt(context, session.userKey, pk, trimmed) ?: trimmed
                         } else trimmed
-                        // Сгорающее сообщение: таймер применяется только к текстовым личным сообщениям.
+                        // РЎРіРѕСЂР°СЋС‰РµРµ СЃРѕРѕР±С‰РµРЅРёРµ: С‚Р°Р№РјРµСЂ РїСЂРёРјРµРЅСЏРµС‚СЃСЏ С‚РѕР»СЊРєРѕ Рє С‚РµРєСЃС‚РѕРІС‹Рј Р»РёС‡РЅС‹Рј СЃРѕРѕР±С‰РµРЅРёСЏРј.
                         val msgTtl = if (!isChannel && !isUserChannel && trimmed.isNotBlank()) ttlSec else 0
                         val (resp, ok) = repository.sendDm(code, wireText, attachmentB64, attachType, durationMs, msgTtl)
                         if (!ok) {
-                            val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось отправить сообщение"
+                            val err = resp?.optString("error", "")?.ifBlank { null } ?: "РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РїСЂР°РІРёС‚СЊ СЃРѕРѕР±С‰РµРЅРёРµ"
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                         } else if (msgTtl > 0) {
                             ttlSec = 0
@@ -479,7 +479,7 @@ fun MessageScreen(
         }
     }
 
-    // ---------- Галерея (PickVisualMedia) ----------
+    // ---------- Р“Р°Р»РµСЂРµСЏ (PickVisualMedia) ----------
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? ->
@@ -503,16 +503,16 @@ fun MessageScreen(
                     if (b64 != null && b64.isNotEmpty()) {
                         pendingImageB64 = b64
                     } else {
-                        Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ С„РѕС‚Рѕ", Toast.LENGTH_SHORT).show()
                     }
                 } catch (_: Exception) {
-                    Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ С„РѕС‚Рѕ", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    // ---------- Голосовая запись (MediaRecorder) ----------
+    // ---------- Р“РѕР»РѕСЃРѕРІР°СЏ Р·Р°РїРёСЃСЊ (MediaRecorder) ----------
     fun startRecordingActual() {
         if (isUserChannel || (isOfficialChannel && !canPostOfficial)) return
         val file = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
@@ -544,7 +544,7 @@ fun MessageScreen(
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(context, "Запись голоса недоступна", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Р—Р°РїРёСЃСЊ РіРѕР»РѕСЃР° РЅРµРґРѕСЃС‚СѓРїРЅР°", Toast.LENGTH_LONG).show()
             recordingFile = null
         }
     }
@@ -553,7 +553,7 @@ fun MessageScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) startRecordingActual()
-        else Toast.makeText(context, "Нужно разрешение на микрофон", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, "РќСѓР¶РЅРѕ СЂР°Р·СЂРµС€РµРЅРёРµ РЅР° РјРёРєСЂРѕС„РѕРЅ", Toast.LENGTH_LONG).show()
     }
 
     fun startRecording() {
@@ -561,7 +561,7 @@ fun MessageScreen(
         micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
     }
 
-    // ---------- Видеокружочки (до 30 сек) ----------
+    // ---------- Р’РёРґРµРѕРєСЂСѓР¶РѕС‡РєРё (РґРѕ 30 СЃРµРє) ----------
     val videoPermissionLauncher = rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { perms ->
@@ -570,7 +570,7 @@ fun MessageScreen(
         if (granted) {
             videoDialogOpen = true
         } else {
-            Toast.makeText(context, "Нужны разрешения на камеру и микрофон", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "РќСѓР¶РЅС‹ СЂР°Р·СЂРµС€РµРЅРёСЏ РЅР° РєР°РјРµСЂСѓ Рё РјРёРєСЂРѕС„РѕРЅ", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -581,10 +581,12 @@ fun MessageScreen(
         )
     }
 
-    // ---------- Аудио-/видеозвонок 1-на-1 (Jitsi Meet) ----------
+    // ---------- РђСѓРґРёРѕ-/РІРёРґРµРѕР·РІРѕРЅРѕРє 1-РЅР°-1 (Jitsi Meet) ----------
     var callRoomId by remember { mutableStateOf("") }
     var callAudioOnly by remember { mutableStateOf(true) }
     var pendingCallAudioOnly by remember { mutableStateOf(true) }
+    // РљРѕРјРЅР°С‚Р°, Рє РєРѕС‚РѕСЂРѕР№ РЅСѓР¶РЅРѕ РїСЂРёСЃРѕРµРґРёРЅРёС‚СЊСЃСЏ РїРѕ РЅР°Р¶Р°С‚РёСЋ РЅР° Р±Р°Р±Р±Р» РїСЂРёРіР»Р°С€РµРЅРёСЏ.
+    var pendingJoinRoom by remember { mutableStateOf("") }
     val isPersonalChat = !isChannel && !isUserChannel
 
     val callPermissionLauncher = rememberLauncherForActivityResult(
@@ -593,40 +595,27 @@ fun MessageScreen(
         val micOk = perms[android.Manifest.permission.RECORD_AUDIO] == true
         val camOk = pendingCallAudioOnly || perms[android.Manifest.permission.CAMERA] == true
         if (micOk && camOk) {
-            val room = "AltSvyaz_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+            val joinRoom = pendingJoinRoom
+            pendingJoinRoom = ""
+            val room = joinRoom.ifBlank {
+                "AltSvyaz_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+            }
             callAudioOnly = pendingCallAudioOnly
             callRoomId = room
-            val link = "https://meet.jit.si/$room" +
-                "#config.prejoinPageEnabled=false&config.deeplinking.disabled=true" +
-                "&config.startWithVideoMuted=${if (pendingCallAudioOnly) "true" else "false"}" +
-                "&config.defaultLanguage=%22ru%22"
-            if (isSelf) {
-                // Чат с самим собой («Избранное»): тестовый звонок без отправки приглашения.
+            if (isSelf || joinRoom.isNotBlank()) {
+                // Р§Р°С‚ СЃ СЃР°РјРёРј СЃРѕР±РѕР№ (В«РР·Р±СЂР°РЅРЅРѕРµВ») РёР»Рё РїСЂРёСЃРѕРµРґРёРЅРµРЅРёРµ Рє СѓР¶Рµ СЃРѕР·РґР°РЅРЅРѕРјСѓ Р·РІРѕРЅРєСѓ.
                 callAudioOnly = pendingCallAudioOnly
                 callRoomId = room
             } else {
-                // Карточка приглашения на звонок: передаём данные собеседника.
-                val peerLine = buildString {
-                    if (peerUsername.isNotBlank()) append("Собеседник: @").append(peerUsername)
-                    if (peerUserKey.isNotBlank()) {
-                        if (isNotEmpty()) append(" · ")
-                        append(peerUserKey)
-                    }
-                }
-                val invite = buildString {
-                    append(
-                        if (pendingCallAudioOnly) "📞 Аудиозвонок в АльтСвязь\nПрисоединяйтесь: "
-                        else "📹 Видеозвонок в АльтСвязь\nПрисоединяйтесь: "
-                    )
-                    append(link)
-                    if (peerLine.isNotBlank()) append("\n").append(peerLine)
-                }
-                sendMessage(invite)
+                // РљРѕРјРїР°РєС‚РЅС‹Р№ СЃРёСЃС‚РµРјРЅС‹Р№ Р±Р°Р±Р±Р» Р·РІРѕРЅРєР° РІРјРµСЃС‚Рѕ РґР»РёРЅРЅРѕР№ С‚РµС…РЅРёС‡РµСЃРєРѕР№ СЃСЃС‹Р»РєРё:
+                // РІ С‡Р°С‚Рµ РѕРЅ РѕС‚РѕР±СЂР°Р¶Р°РµС‚СЃСЏ РєР°Рє В«рџ“ћ РђСѓРґРёРѕР·РІРѕРЅРѕРє В· РІСЂРµРјСЏ В· СЃС‚Р°С‚СѓСЃВ».
+                sendMessage(callInviteText(pendingCallAudioOnly, room))
             }
         } else {
+            pendingJoinRoom = ""
             Toast.makeText(
                 context,
-                if (pendingCallAudioOnly) "Нужно разрешение на микрофон" else "Нужны разрешения на камеру и микрофон",
+                if (pendingCallAudioOnly) "РќСѓР¶РЅРѕ СЂР°Р·СЂРµС€РµРЅРёРµ РЅР° РјРёРєСЂРѕС„РѕРЅ" else "РќСѓР¶РЅС‹ СЂР°Р·СЂРµС€РµРЅРёСЏ РЅР° РєР°РјРµСЂСѓ Рё РјРёРєСЂРѕС„РѕРЅ",
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -634,6 +623,7 @@ fun MessageScreen(
 
     fun startCall(audioOnly: Boolean) {
         if (!isPersonalChat) return
+        pendingJoinRoom = ""
         pendingCallAudioOnly = audioOnly
         val needed = if (audioOnly) {
             arrayOf(android.Manifest.permission.RECORD_AUDIO)
@@ -643,7 +633,19 @@ fun MessageScreen(
         callPermissionLauncher.launch(needed)
     }
 
-    // Звонок, инициированный из профиля собеседника («Аудио» / «Видео»).
+    fun joinCallInvite(audioOnly: Boolean, room: String) {
+        if (room.isBlank()) return
+        pendingJoinRoom = room
+        pendingCallAudioOnly = audioOnly
+        val needed = if (audioOnly) {
+            arrayOf(android.Manifest.permission.RECORD_AUDIO)
+        } else {
+            arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
+        }
+        callPermissionLauncher.launch(needed)
+    }
+
+    // Р—РІРѕРЅРѕРє, РёРЅРёС†РёРёСЂРѕРІР°РЅРЅС‹Р№ РёР· РїСЂРѕС„РёР»СЏ СЃРѕР±РµСЃРµРґРЅРёРєР° (В«РђСѓРґРёРѕВ» / В«Р’РёРґРµРѕВ»).
     LaunchedEffect(initialCallAudioOnly) {
         val audioOnly = initialCallAudioOnly
         if (audioOnly != null) {
@@ -686,26 +688,26 @@ fun MessageScreen(
         try { file?.delete() } catch (_: Exception) { }
     }
 
-    // ---------- ИИ-помощник в чате (/api/ai) ----------
+    // ---------- РР-РїРѕРјРѕС‰РЅРёРє РІ С‡Р°С‚Рµ (/api/ai) ----------
     fun buildTranscript(): String = messages
         .filter { it.text.isNotBlank() || it.attachmentType != "text" }
         .takeLast(16)
         .joinToString("\n") { m ->
-            val who = if (m.mine) "Я" else m.nick.ifBlank { target.title }
-            val body = if (m.attachmentType == "image" && m.text.isBlank()) "[фото]"
-                else if (m.attachmentType == "audio" && m.text.isBlank()) "[голосовое сообщение]"
-                else if (m.attachmentType == "video_note" && m.text.isBlank()) "[видеосообщение]"
+            val who = if (m.mine) "РЇ" else m.nick.ifBlank { target.title }
+            val body = if (m.attachmentType == "image" && m.text.isBlank()) "[С„РѕС‚Рѕ]"
+                else if (m.attachmentType == "audio" && m.text.isBlank()) "[РіРѕР»РѕСЃРѕРІРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ]"
+                else if (m.attachmentType == "video_note" && m.text.isBlank()) "[РІРёРґРµРѕСЃРѕРѕР±С‰РµРЅРёРµ]"
                 else m.text
             "$who: $body"
         }
 
-    // 3 готовых умных ответа по последним сообщениям диалога.
+    // 3 РіРѕС‚РѕРІС‹С… СѓРјРЅС‹С… РѕС‚РІРµС‚Р° РїРѕ РїРѕСЃР»РµРґРЅРёРј СЃРѕРѕР±С‰РµРЅРёСЏРј РґРёР°Р»РѕРіР°.
     fun loadAiSuggestions() {
         if (aiSuggestBusy) return
         val transcript = buildTranscript()
         if (transcript.isBlank()) {
             aiSuggestions = emptyList()
-            aiError = "В чате пока нет сообщений"
+            aiError = "Р’ С‡Р°С‚Рµ РїРѕРєР° РЅРµС‚ СЃРѕРѕР±С‰РµРЅРёР№"
             return
         }
         aiSuggestBusy = true
@@ -732,22 +734,22 @@ fun MessageScreen(
                 if (ok && parsed.isNotEmpty()) {
                     aiSuggestions = parsed.take(3)
                 } else {
-                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "ИИ не ответил"
+                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "РР РЅРµ РѕС‚РІРµС‚РёР»"
                     aiError = err
                 }
             } catch (_: Exception) {
-                aiError = "ИИ недоступен"
+                aiError = "РР РЅРµРґРѕСЃС‚СѓРїРµРЅ"
             }
             aiSuggestBusy = false
         }
     }
 
-    // Улучшение набранного текста в 1 тап: вежливо / с юмором / кратко.
+    // РЈР»СѓС‡С€РµРЅРёРµ РЅР°Р±СЂР°РЅРЅРѕРіРѕ С‚РµРєСЃС‚Р° РІ 1 С‚Р°Рї: РІРµР¶Р»РёРІРѕ / СЃ СЋРјРѕСЂРѕРј / РєСЂР°С‚РєРѕ.
     fun runAiImprove(style: String) {
         if (aiBusy) return
         val payload = input.trim()
         if (payload.isBlank()) {
-            Toast.makeText(context, "Сначала напишите текст сообщения", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "РЎРЅР°С‡Р°Р»Р° РЅР°РїРёС€РёС‚Рµ С‚РµРєСЃС‚ СЃРѕРѕР±С‰РµРЅРёСЏ", Toast.LENGTH_SHORT).show()
             return
         }
         aiBusy = true
@@ -760,18 +762,18 @@ fun MessageScreen(
                     input = result
                     aiMenuOpen = false
                     val styleLabel = when (style) {
-                        "polite" -> "вежливо"
-                        "humor" -> "с юмором"
-                        "short" -> "кратко"
-                        else -> "готово"
+                        "polite" -> "РІРµР¶Р»РёРІРѕ"
+                        "humor" -> "СЃ СЋРјРѕСЂРѕРј"
+                        "short" -> "РєСЂР°С‚РєРѕ"
+                        else -> "РіРѕС‚РѕРІРѕ"
                     }
-                    Toast.makeText(context, "Текст улучшен ($styleLabel) — проверьте в поле ввода", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "РўРµРєСЃС‚ СѓР»СѓС‡С€РµРЅ ($styleLabel) вЂ” РїСЂРѕРІРµСЂСЊС‚Рµ РІ РїРѕР»Рµ РІРІРѕРґР°", Toast.LENGTH_SHORT).show()
                 } else {
-                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "ИИ не ответил"
+                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "РР РЅРµ РѕС‚РІРµС‚РёР»"
                     Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                 }
             } catch (_: Exception) {
-                Toast.makeText(context, "ИИ недоступен", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "РР РЅРµРґРѕСЃС‚СѓРїРµРЅ", Toast.LENGTH_SHORT).show()
             }
             aiBusy = false
         }
@@ -787,7 +789,7 @@ fun MessageScreen(
         if (payload.isBlank()) {
             Toast.makeText(
                 context,
-                if (action == "improve") "Сначала напишите текст сообщения" else "В чате пока нет сообщений",
+                if (action == "improve") "РЎРЅР°С‡Р°Р»Р° РЅР°РїРёС€РёС‚Рµ С‚РµРєСЃС‚ СЃРѕРѕР±С‰РµРЅРёСЏ" else "Р’ С‡Р°С‚Рµ РїРѕРєР° РЅРµС‚ СЃРѕРѕР±С‰РµРЅРёР№",
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -800,21 +802,21 @@ fun MessageScreen(
                 val result = resp?.optString("result", "")?.trim() ?: ""
                 if (ok && result.isNotBlank()) {
                     input = result
-                    Toast.makeText(context, "Готово — проверьте текст в поле ввода", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Р“РѕС‚РѕРІРѕ вЂ” РїСЂРѕРІРµСЂСЊС‚Рµ С‚РµРєСЃС‚ РІ РїРѕР»Рµ РІРІРѕРґР°", Toast.LENGTH_SHORT).show()
                 } else {
-                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "ИИ не ответил"
+                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "РР РЅРµ РѕС‚РІРµС‚РёР»"
                     Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                 }
             } catch (_: Exception) {
-                Toast.makeText(context, "ИИ недоступен", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "РР РЅРµРґРѕСЃС‚СѓРїРµРЅ", Toast.LENGTH_SHORT).show()
             }
             aiBusy = false
         }
     }
 
     LaunchedEffect(Unit) {
-        // E2EE: при открытии любого личного чата публикуем публичный ключ устройства
-        // и подтягиваем актуальный peer_public_key собеседника (в loadUnpaused).
+        // E2EE: РїСЂРё РѕС‚РєСЂС‹С‚РёРё Р»СЋР±РѕРіРѕ Р»РёС‡РЅРѕРіРѕ С‡Р°С‚Р° РїСѓР±Р»РёРєСѓРµРј РїСѓР±Р»РёС‡РЅС‹Р№ РєР»СЋС‡ СѓСЃС‚СЂРѕР№СЃС‚РІР°
+        // Рё РїРѕРґС‚СЏРіРёРІР°РµРј Р°РєС‚СѓР°Р»СЊРЅС‹Р№ peer_public_key СЃРѕР±РµСЃРµРґРЅРёРєР° (РІ loadUnpaused).
         if (!isChannel && !isUserChannel) {
             try { repository.publishOwnKey(context) } catch (_: Exception) { }
         }
@@ -826,15 +828,15 @@ fun MessageScreen(
         }
         var presenceTick = 0
         while (true) {
-            // В личном диалоге опрашиваем чаще (3 сек), чтобы статус «в сети» и
-            // «✍️ печатает...» (TTL 4 сек) были по-настоящему живыми.
+            // Р’ Р»РёС‡РЅРѕРј РґРёР°Р»РѕРіРµ РѕРїСЂР°С€РёРІР°РµРј С‡Р°С‰Рµ (3 СЃРµРє), С‡С‚РѕР±С‹ СЃС‚Р°С‚СѓСЃ В«РІ СЃРµС‚РёВ» Рё
+            // В«вњЌпёЏ РїРµС‡Р°С‚Р°РµС‚...В» (TTL 4 СЃРµРє) Р±С‹Р»Рё РїРѕ-РЅР°СЃС‚РѕСЏС‰РµРјСѓ Р¶РёРІС‹РјРё.
             delay(if (isChannel || isUserChannel) 8000 else 3000)
             presenceTick++
             val inForeground = try {
                 androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
                     .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             } catch (_: Exception) { true }
-            // Не держим статус «в сети», пока приложение свёрнуто.
+            // РќРµ РґРµСЂР¶РёРј СЃС‚Р°С‚СѓСЃ В«РІ СЃРµС‚РёВ», РїРѕРєР° РїСЂРёР»РѕР¶РµРЅРёРµ СЃРІС‘СЂРЅСѓС‚Рѕ.
             if (inForeground && presenceTick % 4 == 0) {
                 try { repository.presencePing() } catch (_: Exception) { }
             }
@@ -845,7 +847,7 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «✍️ печатает...»: при вводе текста сообщаем серверу (TTL 4 сек).
+    // Р–РёРІРѕР№ РёРЅРґРёРєР°С‚РѕСЂ В«вњЌпёЏ РїРµС‡Р°С‚Р°РµС‚...В»: РїСЂРё РІРІРѕРґРµ С‚РµРєСЃС‚Р° СЃРѕРѕР±С‰Р°РµРј СЃРµСЂРІРµСЂСѓ (TTL 4 СЃРµРє).
     LaunchedEffect(input) {
         if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
             delay(250)
@@ -853,9 +855,9 @@ fun MessageScreen(
         }
     }
 
-    // «Усиленный щит от мошенников и фишинга» (тумблер в Настройках → Конфиденциальность
-    // и безопасность): проверяем входящие ссылки и попытки выманить коды/деньги.
-    // Работает локально и после E2EE-расшифровки — сервер и сеть не задействованы.
+    // В«РЈСЃРёР»РµРЅРЅС‹Р№ С‰РёС‚ РѕС‚ РјРѕС€РµРЅРЅРёРєРѕРІ Рё С„РёС€РёРЅРіР°В» (С‚СѓРјР±Р»РµСЂ РІ РќР°СЃС‚СЂРѕР№РєР°С… в†’ РљРѕРЅС„РёРґРµРЅС†РёР°Р»СЊРЅРѕСЃС‚СЊ
+    // Рё Р±РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ): РїСЂРѕРІРµСЂСЏРµРј РІС…РѕРґСЏС‰РёРµ СЃСЃС‹Р»РєРё Рё РїРѕРїС‹С‚РєРё РІС‹РјР°РЅРёС‚СЊ РєРѕРґС‹/РґРµРЅСЊРіРё.
+    // Р Р°Р±РѕС‚Р°РµС‚ Р»РѕРєР°Р»СЊРЅРѕ Рё РїРѕСЃР»Рµ E2EE-СЂР°СЃС€РёС„СЂРѕРІРєРё вЂ” СЃРµСЂРІРµСЂ Рё СЃРµС‚СЊ РЅРµ Р·Р°РґРµР№СЃС‚РІРѕРІР°РЅС‹.
     LaunchedEffect(messages, isChannel, isUserChannel, isSelf, scamBlocked, antiScamEnabled) {
         if (!antiScamEnabled) {
             scamVerdict = null
@@ -872,8 +874,8 @@ fun MessageScreen(
         if (combined.suspicious) scamVerdict = combined
     }
 
-    // Сгорающие сообщения: живой обратный отсчёт + автоудаление с экрана после истечения TTL.
-    // Сервер также удаляет такие сообщения из БД (GET /api/dm чистит истёкшие).
+    // РЎРіРѕСЂР°СЋС‰РёРµ СЃРѕРѕР±С‰РµРЅРёСЏ: Р¶РёРІРѕР№ РѕР±СЂР°С‚РЅС‹Р№ РѕС‚СЃС‡С‘С‚ + Р°РІС‚РѕСѓРґР°Р»РµРЅРёРµ СЃ СЌРєСЂР°РЅР° РїРѕСЃР»Рµ РёСЃС‚РµС‡РµРЅРёСЏ TTL.
+    // РЎРµСЂРІРµСЂ С‚Р°РєР¶Рµ СѓРґР°Р»СЏРµС‚ С‚Р°РєРёРµ СЃРѕРѕР±С‰РµРЅРёСЏ РёР· Р‘Р” (GET /api/dm С‡РёСЃС‚РёС‚ РёСЃС‚С‘РєС€РёРµ).
     LaunchedEffect(isChannel, isUserChannel) {
         if (isChannel || isUserChannel) return@LaunchedEffect
         while (true) {
@@ -885,7 +887,7 @@ fun MessageScreen(
         }
     }
 
-    // Реакции по двойному тапу: ❤️ → 🔥 → 👍 → 😂 → снять (оптимистично + синхронизация с сервером).
+    // Р РµР°РєС†РёРё РїРѕ РґРІРѕР№РЅРѕРјСѓ С‚Р°РїСѓ: вќ¤пёЏ в†’ рџ”Ґ в†’ рџ‘Ќ в†’ рџ‚ в†’ СЃРЅСЏС‚СЊ (РѕРїС‚РёРјРёСЃС‚РёС‡РЅРѕ + СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ СЃ СЃРµСЂРІРµСЂРѕРј).
     fun reactTo(msg: UiMessage, emoji: String) {
         if (emoji.isBlank()) return
         val next = if (msg.reaction == emoji) "" else emoji
@@ -907,20 +909,20 @@ fun MessageScreen(
 
     BackHandler(enabled = true) { onClose() }
 
-    // ---------- Профиль ----------
+    // ---------- РџСЂРѕС„РёР»СЊ ----------
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerTyping -> "✍️ печатает..."
-            peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
-            peerOnline -> "в сети"
-            else -> if (peerLastSeen > 0) formatLastSeen(false, peerLastSeen) else "был(а) недавно"
+            peerTyping -> "вњЌпёЏ РїРµС‡Р°С‚Р°РµС‚..."
+            peerOnline && session.showBattery && peerBattery >= 0 -> "РІ СЃРµС‚Рё В· рџ”‹ $peerBattery%"
+            peerOnline -> "РІ СЃРµС‚Рё"
+            else -> if (peerLastSeen > 0) formatLastSeen(false, peerLastSeen) else "Р±С‹Р»(Р°) РЅРµРґР°РІРЅРѕ"
         }
         val data = ProfileData(
             title = target.title,
             subtitle = when {
-                isChannel -> "Канал"
-                isUserChannel -> "Канал"
+                isChannel -> "РљР°РЅР°Р»"
+                isUserChannel -> "РљР°РЅР°Р»"
                 else -> "@$code"
             },
             isChannel = isChannel || isUserChannel,
@@ -928,7 +930,7 @@ fun MessageScreen(
             seed = target.title,
             bitmap = if (!isChannel && !isUserChannel) decodeBase64Image(peerAvatarUrl) else null,
             status = statusText,
-            description = if (isChannel) "Официальный канал обновлений" else "",
+            description = if (isChannel) "РћС„РёС†РёР°Р»СЊРЅС‹Р№ РєР°РЅР°Р» РѕР±РЅРѕРІР»РµРЅРёР№" else "",
             creator = !isChannel && !isUserChannel && DeviceUtils.isCreator(code, target.title),
             verified = isChannel || peerVerified || DeviceUtils.isCreator(code, target.title),
             chatId = target.code,
@@ -948,7 +950,7 @@ fun MessageScreen(
         onOpenProfile(data)
     }
 
-    // Строгий инженерный экран E2EE: моноширинный отпечаток, копирование и параметры защиты.
+    // РЎС‚СЂРѕРіРёР№ РёРЅР¶РµРЅРµСЂРЅС‹Р№ СЌРєСЂР°РЅ E2EE: РјРѕРЅРѕС€РёСЂРёРЅРЅС‹Р№ РѕС‚РїРµС‡Р°С‚РѕРє, РєРѕРїРёСЂРѕРІР°РЅРёРµ Рё РїР°СЂР°РјРµС‚СЂС‹ Р·Р°С‰РёС‚С‹.
     if (e2eeCardOpen) {
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         val fp = remember(peerPublicKey, session.userKey) {
@@ -958,19 +960,19 @@ fun MessageScreen(
             CryptoE2EE.verificationSymbols(context, session.userKey, peerPublicKey)
         }
         val fpRaw = fp.uppercase().replace(" ", "").replace("-", "")
-        val fpGroups = if (fpRaw.isBlank()) "—" else fpRaw.chunked(4).take(4).joinToString(" ")
+        val fpGroups = if (fpRaw.isBlank()) "вЂ”" else fpRaw.chunked(4).take(4).joinToString(" ")
         androidx.compose.ui.window.Dialog(onDismissRequest = { e2eeCardOpen = false }) {
             Surface(color = Paper, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
                 Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(
-                        "Шифрование и безопасность",
+                        "РЁРёС„СЂРѕРІР°РЅРёРµ Рё Р±РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ",
                         style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                         color = InkMain,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ",
+                        "РћРўРџР•Р§РђРўРћРљ РљР›Р®Р§Р•Р™ РџРђР Р«",
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                         color = InkTertiary,
                         letterSpacing = 0.8.sp,
@@ -988,47 +990,47 @@ fun MessageScreen(
                         IconButton(
                             onClick = {
                                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(fpRaw))
-                                Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "РћС‚РїРµС‡Р°С‚РѕРє СЃРєРѕРїРёСЂРѕРІР°РЅ", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.size(36.dp),
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "РЎРєРѕРїРёСЂРѕРІР°С‚СЊ РѕС‚РїРµС‡Р°С‚РѕРє", tint = RoyalBlue, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (symbols.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Символы проверки: " + symbols.joinToString("  "),
+                            "РЎРёРјРІРѕР»С‹ РїСЂРѕРІРµСЂРєРё: " + symbols.joinToString("  "),
                             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                             color = InkSecondary,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                    SecureParamRow("РџСЂРѕС‚РѕРєРѕР»", "ECDH P-256 + AES-256-GCM")
                     HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                    SecureParamRow("Р РµР·РµСЂРІРЅР°СЏ РєРѕРїРёСЏ", "PBKDF2-SHA256")
                     HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Антифрод-фильтр", if (session.antiScamEnabled) "Включён" else "Выключен")
+                    SecureParamRow("РђРЅС‚РёС„СЂРѕРґ-С„РёР»СЊС‚СЂ", if (session.antiScamEnabled) "Р’РєР»СЋС‡С‘РЅ" else "Р’С‹РєР»СЋС‡РµРЅ")
                     HorizontalDivider(color = Hairline, thickness = 0.5.dp)
-                    SecureParamRow("Код-пароль на вход", if (session.pinEnabled) "Включён" else "Выключен")
+                    SecureParamRow("РљРѕРґ-РїР°СЂРѕР»СЊ РЅР° РІС…РѕРґ", if (session.pinEnabled) "Р’РєР»СЋС‡С‘РЅ" else "Р’С‹РєР»СЋС‡РµРЅ")
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        if (fp.isBlank()) "Ключ собеседника ещё не получен."
-                        else "Сверьте отпечаток с собеседником по другому каналу связи.",
+                        if (fp.isBlank()) "РљР»СЋС‡ СЃРѕР±РµСЃРµРґРЅРёРєР° РµС‰С‘ РЅРµ РїРѕР»СѓС‡РµРЅ."
+                        else "РЎРІРµСЂСЊС‚Рµ РѕС‚РїРµС‡Р°С‚РѕРє СЃ СЃРѕР±РµСЃРµРґРЅРёРєРѕРј РїРѕ РґСЂСѓРіРѕРјСѓ РєР°РЅР°Р»Сѓ СЃРІСЏР·Рё.",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                         color = InkSecondary,
                     )
                     Spacer(Modifier.height(10.dp))
                     TextButton(onClick = { e2eeCardOpen = false }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                        Text("Р—Р°РєСЂС‹С‚СЊ", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
     }
 
-    // Круглый видоискатель для записи видеокружочка (до 30 сек).
+    // РљСЂСѓРіР»С‹Р№ РІРёРґРѕРёСЃРєР°С‚РµР»СЊ РґР»СЏ Р·Р°РїРёСЃРё РІРёРґРµРѕРєСЂСѓР¶РѕС‡РєР° (РґРѕ 30 СЃРµРє).
     if (videoDialogOpen) {
         VideoNoteRecorderDialog(
             onCancel = { videoDialogOpen = false },
@@ -1041,13 +1043,13 @@ fun MessageScreen(
                         if (bytes.isNotEmpty()) {
                             val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                             if (b64.length > 3900000) {
-                                Toast.makeText(context, "Видео слишком большое — попробуйте короче", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Р’РёРґРµРѕ СЃР»РёС€РєРѕРј Р±РѕР»СЊС€РѕРµ вЂ” РїРѕРїСЂРѕР±СѓР№С‚Рµ РєРѕСЂРѕС‡Рµ", Toast.LENGTH_LONG).show()
                             } else {
                                 sendMessage("", durationMs = secs * 1000, videoB64 = b64)
                             }
                         }
                     } catch (_: Exception) {
-                        Toast.makeText(context, "Не удалось отправить видеосообщение", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РїСЂР°РІРёС‚СЊ РІРёРґРµРѕСЃРѕРѕР±С‰РµРЅРёРµ", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -1060,6 +1062,7 @@ fun MessageScreen(
             roomId = callRoomId,
             audioOnly = callAudioOnly,
             onClose = { callRoomId = "" },
+            avatarUrl = peerAvatarUrl,
         )
         return
     }
@@ -1075,7 +1078,7 @@ fun MessageScreen(
                     IconButton(onClick = onClose) {
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Назад",
+                            contentDescription = "РќР°Р·Р°Рґ",
                             tint = InkMain,
                             modifier = Modifier.size(24.dp),
                         )
@@ -1088,7 +1091,7 @@ fun MessageScreen(
                             .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Фирменная эмблема для официального канала
+                        // Р¤РёСЂРјРµРЅРЅР°СЏ СЌРјР±Р»РµРјР° РґР»СЏ РѕС„РёС†РёР°Р»СЊРЅРѕРіРѕ РєР°РЅР°Р»Р°
                         if (isChannel) {
                             BrandAvatar(kind = BrandKind.CHANNEL, size = 40, modifier = Modifier.size(40.dp))
                         } else {
@@ -1132,14 +1135,14 @@ fun MessageScreen(
                                             .clickable { e2eeCardOpen = true },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Rounded.Lock, contentDescription = "Сквозное шифрование E2EE", tint = OnlineGreen, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.Rounded.Lock, contentDescription = "РЎРєРІРѕР·РЅРѕРµ С€РёС„СЂРѕРІР°РЅРёРµ E2EE", tint = OnlineGreen, modifier = Modifier.size(13.dp))
                                     }
                                 }
                             }
                             if (isChannel || isUserChannel) {
                                 val roomSubtitle = when {
-                                    isChannel && roomTotal > 0 -> "$roomTotal подписчиков"
-                                    else -> "Канал"
+                                    isChannel && roomTotal > 0 -> "$roomTotal РїРѕРґРїРёСЃС‡РёРєРѕРІ"
+                                    else -> "РљР°РЅР°Р»"
                                 }
                                 Text(
                                     roomSubtitle,
@@ -1149,7 +1152,7 @@ fun MessageScreen(
                                 )
                             } else if (isSelf) {
                                 Text(
-                                    "Заметки и файлы",
+                                    "Р—Р°РјРµС‚РєРё Рё С„Р°Р№Р»С‹",
                                     style = AltType.Caption,
                                     color = InkSecondary,
                                     maxLines = 1,
@@ -1157,9 +1160,9 @@ fun MessageScreen(
                                 )
                             } else {
                                 val status = when {
-                                    peerTyping -> "✍️ печатает…"
-                                    peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
-                                    peerOnline -> "в сети"
+                                    peerTyping -> "вњЌпёЏ РїРµС‡Р°С‚Р°РµС‚вЂ¦"
+                                    peerOnline && session.showBattery && peerBattery >= 0 -> "РІ СЃРµС‚Рё В· рџ”‹ $peerBattery%"
+                                    peerOnline -> "РІ СЃРµС‚Рё"
                                     else -> formatLastSeen(false, peerLastSeen)
                                 }
                                 Text(
@@ -1174,10 +1177,10 @@ fun MessageScreen(
                     }
                         if (!isChannel && !isUserChannel && selfVerified) {
                             IconButton(onClick = { startCall(true) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Call, contentDescription = "Аудиозвонок", tint = InkMain, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Call, contentDescription = "РђСѓРґРёРѕР·РІРѕРЅРѕРє", tint = InkMain, modifier = Modifier.size(22.dp))
                         }
                         IconButton(onClick = { startCall(false) }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = "Видеозвонок", tint = InkMain, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Videocam, contentDescription = "Р’РёРґРµРѕР·РІРѕРЅРѕРє", tint = InkMain, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -1205,7 +1208,7 @@ fun MessageScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "🚫 Пользователь заблокирован",
+                                "рџљ« РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅ",
                                 style = AltType.Body,
                                 color = Color(0xFF991B1B),
                                 fontWeight = FontWeight.SemiBold,
@@ -1215,9 +1218,9 @@ fun MessageScreen(
                                 AntiScamGuard.unblock(context, antiScamPeerId)
                                 scamBlocked = false
                                 scamVerdict = null
-                                Toast.makeText(context, "Пользователь разблокирован", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЂР°Р·Р±Р»РѕРєРёСЂРѕРІР°РЅ", Toast.LENGTH_SHORT).show()
                             }) {
-                                Text("Разблокировать", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold, style = AltType.Caption)
+                                Text("Р Р°Р·Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ", color = Color(0xFFDC2626), fontWeight = FontWeight.Bold, style = AltType.Caption)
                             }
                         }
                     }
@@ -1249,10 +1252,10 @@ fun MessageScreen(
                         )
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = { cancelRecording() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Отмена", tint = InkSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = "РћС‚РјРµРЅР°", tint = InkSecondary)
                         }
                         IconButton(onClick = { stopRecordingAndSend() }) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить", tint = RoyalBlue)
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "РћС‚РїСЂР°РІРёС‚СЊ", tint = RoyalBlue)
                         }
                     }
                 } else if (isOfficialChannel && !canPostOfficial) {
@@ -1263,9 +1266,9 @@ fun MessageScreen(
                     ) {
                         Text(
                             when {
-                                !channelSubscribed -> "Официальный канал «АльтСвязь · Новости»"
-                                notificationsOn -> "Вы подписаны · уведомления включены"
-                                else -> "Вы подписаны · уведомления выключены"
+                                !channelSubscribed -> "РћС„РёС†РёР°Р»СЊРЅС‹Р№ РєР°РЅР°Р» В«РђР»СЊС‚РЎРІСЏР·СЊ В· РќРѕРІРѕСЃС‚РёВ»"
+                                notificationsOn -> "Р’С‹ РїРѕРґРїРёСЃР°РЅС‹ В· СѓРІРµРґРѕРјР»РµРЅРёСЏ РІРєР»СЋС‡РµРЅС‹"
+                                else -> "Р’С‹ РїРѕРґРїРёСЃР°РЅС‹ В· СѓРІРµРґРѕРјР»РµРЅРёСЏ РІС‹РєР»СЋС‡РµРЅС‹"
                             },
                             style = AltType.Caption,
                             color = InkSecondary,
@@ -1280,7 +1283,7 @@ fun MessageScreen(
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text(
-                                    if (channelSubBusy) "Подписка…" else "Подписаться",
+                                    if (channelSubBusy) "РџРѕРґРїРёСЃРєР°вЂ¦" else "РџРѕРґРїРёСЃР°С‚СЊСЃСЏ",
                                     color = Color.White,
                                     style = AltType.Caption,
                                     fontWeight = FontWeight.SemiBold,
@@ -1294,12 +1297,12 @@ fun MessageScreen(
                             ) {
                                 Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
-                                Text(if (notificationsOn) "Включены" else "Выключены", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                                Text(if (notificationsOn) "Р’РєР»СЋС‡РµРЅС‹" else "Р’С‹РєР»СЋС‡РµРЅС‹", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 } else {
-                    // ✨ ИИ-помощник: 3 готовых умных ответа + улучшение набранного текста в 1 тап.
+                    // вњЁ РР-РїРѕРјРѕС‰РЅРёРє: 3 РіРѕС‚РѕРІС‹С… СѓРјРЅС‹С… РѕС‚РІРµС‚Р° + СѓР»СѓС‡С€РµРЅРёРµ РЅР°Р±СЂР°РЅРЅРѕРіРѕ С‚РµРєСЃС‚Р° РІ 1 С‚Р°Рї.
                     if (aiMenuOpen) {
                         Surface(
                             color = Paper,
@@ -1311,7 +1314,7 @@ fun MessageScreen(
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "✨ ИИ-помощник",
+                                        "вњЁ РР-РїРѕРјРѕС‰РЅРёРє",
                                         style = AltType.Body.copy(fontWeight = FontWeight.Bold),
                                         color = InkMain,
                                         modifier = Modifier.weight(1f),
@@ -1323,13 +1326,13 @@ fun MessageScreen(
                                         onClick = { aiMenuOpen = false },
                                         modifier = Modifier.size(28.dp),
                                     ) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть ИИ-помощника", tint = InkTertiary, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Close, contentDescription = "Р—Р°РєСЂС‹С‚СЊ РР-РїРѕРјРѕС‰РЅРёРєР°", tint = InkTertiary, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 if (input.isNotBlank()) {
                                     Spacer(Modifier.height(8.dp))
                                     Text(
-                                        "Улучшить мой текст в 1 тап:",
+                                        "РЈР»СѓС‡С€РёС‚СЊ РјРѕР№ С‚РµРєСЃС‚ РІ 1 С‚Р°Рї:",
                                         style = AltType.Meta,
                                         color = InkSecondary,
                                         fontWeight = FontWeight.SemiBold,
@@ -1339,25 +1342,25 @@ fun MessageScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        AiStyleChip("🙏 Вежливо", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("polite") }
-                                        AiStyleChip("😄 С юмором", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("humor") }
-                                        AiStyleChip("⚡ Кратко", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("short") }
+                                        AiStyleChip("рџ™Џ Р’РµР¶Р»РёРІРѕ", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("polite") }
+                                        AiStyleChip("рџ„ РЎ СЋРјРѕСЂРѕРј", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("humor") }
+                                        AiStyleChip("вљЎ РљСЂР°С‚РєРѕ", enabled = !aiBusy, modifier = Modifier.weight(1f)) { runAiImprove("short") }
                                     }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        "Умные ответы",
+                                        "РЈРјРЅС‹Рµ РѕС‚РІРµС‚С‹",
                                         style = AltType.Meta,
                                         color = InkSecondary,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (aiSuggestBusy) {
-                                        Text("ИИ думает…", style = AltType.Meta, color = InkTertiary)
+                                        Text("РР РґСѓРјР°РµС‚вЂ¦", style = AltType.Meta, color = InkTertiary)
                                     } else {
                                         Text(
-                                            "Обновить",
+                                            "РћР±РЅРѕРІРёС‚СЊ",
                                             style = AltType.Meta.copy(fontWeight = FontWeight.SemiBold),
                                             color = RoyalBlue,
                                             modifier = Modifier
@@ -1376,7 +1379,7 @@ fun MessageScreen(
                                         ) {
                                             CircularProgressIndicator(color = RoyalBlue, modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Анализирую последние сообщения…", style = AltType.Caption, color = InkSecondary)
+                                            Text("РђРЅР°Р»РёР·РёСЂСѓСЋ РїРѕСЃР»РµРґРЅРёРµ СЃРѕРѕР±С‰РµРЅРёСЏвЂ¦", style = AltType.Caption, color = InkSecondary)
                                         }
                                     }
                                     aiSuggestions.isNotEmpty() -> {
@@ -1404,7 +1407,7 @@ fun MessageScreen(
                                     }
                                     else -> {
                                         Text(
-                                            aiError.ifBlank { "Нажмите «Обновить», чтобы ИИ предложил 3 готовых ответа" },
+                                            aiError.ifBlank { "РќР°Р¶РјРёС‚Рµ В«РћР±РЅРѕРІРёС‚СЊВ», С‡С‚РѕР±С‹ РР РїСЂРµРґР»РѕР¶РёР» 3 РіРѕС‚РѕРІС‹С… РѕС‚РІРµС‚Р°" },
                                             style = AltType.Caption,
                                             color = if (aiError.isNotBlank()) Color(0xFFDC2626) else InkTertiary,
                                         )
@@ -1419,10 +1422,10 @@ fun MessageScreen(
                                         .padding(vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("📋", fontSize = 15.sp)
+                                    Text("рџ“‹", fontSize = 15.sp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "Пересказать чат",
+                                        "РџРµСЂРµСЃРєР°Р·Р°С‚СЊ С‡Р°С‚",
                                         style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
                                         color = InkMain,
                                     )
@@ -1430,7 +1433,7 @@ fun MessageScreen(
                             }
                         }
                     }
-                    // Индикатор сгорающего сообщения: выбранный таймер 🔥 10с / 1м.
+                    // РРЅРґРёРєР°С‚РѕСЂ СЃРіРѕСЂР°СЋС‰РµРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ: РІС‹Р±СЂР°РЅРЅС‹Р№ С‚Р°Р№РјРµСЂ рџ”Ґ 10СЃ / 1Рј.
                     if (ttlSec > 0 && !isChannel && !isUserChannel) {
                         Surface(
                             color = Color(0xFFFFF3E8),
@@ -1442,15 +1445,15 @@ fun MessageScreen(
                                 modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("🔥", fontSize = 14.sp)
+                                Text("рџ”Ґ", fontSize = 14.sp)
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "Сообщение сгорит через ${if (ttlSec == 10) "10 секунд" else "1 минуту"}",
+                                    "РЎРѕРѕР±С‰РµРЅРёРµ СЃРіРѕСЂРёС‚ С‡РµСЂРµР· ${if (ttlSec == 10) "10 СЃРµРєСѓРЅРґ" else "1 РјРёРЅСѓС‚Сѓ"}",
                                     style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
                                     color = Color(0xFFB45309),
                                 )
                                 Text(
-                                    "  Отключить",
+                                    "  РћС‚РєР»СЋС‡РёС‚СЊ",
                                     style = AltType.Caption.copy(fontWeight = FontWeight.Bold),
                                     color = Color(0xFFEA580C),
                                     modifier = Modifier
@@ -1470,7 +1473,7 @@ fun MessageScreen(
                             if (preview != null) {
                                 Image(
                                     bitmap = preview.asImageBitmap(),
-                                    contentDescription = "Прикреплённое фото",
+                                    contentDescription = "РџСЂРёРєСЂРµРїР»С‘РЅРЅРѕРµ С„РѕС‚Рѕ",
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(8.dp)),
@@ -1478,11 +1481,11 @@ fun MessageScreen(
                             }
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { pendingImageB64 = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Убрать фото", tint = InkTertiary)
+                                Icon(Icons.Rounded.Close, contentDescription = "РЈР±СЂР°С‚СЊ С„РѕС‚Рѕ", tint = InkTertiary)
                             }
                         }
                     }
-                    // Плавающая капсула ввода сообщения 48.dp
+                    // РџР»Р°РІР°СЋС‰Р°СЏ РєР°РїСЃСѓР»Р° РІРІРѕРґР° СЃРѕРѕР±С‰РµРЅРёСЏ 48.dp
                     val canAttach = !isUserChannel && (!isOfficialChannel || canPostOfficial)
                     val hasText = input.isNotBlank() || pendingImageB64.isNotEmpty()
                     Surface(
@@ -1500,7 +1503,7 @@ fun MessageScreen(
                                     onClick = { imagePicker.launch(buildImagePickerRequest()) },
                                     modifier = Modifier.size(32.dp),
                                 ) {
-                                    Icon(Icons.Rounded.AttachFile, contentDescription = "Прикрепить фото", tint = InkSecondary, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.AttachFile, contentDescription = "РџСЂРёРєСЂРµРїРёС‚СЊ С„РѕС‚Рѕ", tint = InkSecondary, modifier = Modifier.size(19.dp))
                                 }
                                 IconButton(
                                     onClick = {
@@ -1513,13 +1516,13 @@ fun MessageScreen(
                                     if (aiBusy) {
                                         CircularProgressIndicator(color = RoyalBlue, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "ИИ-помощник ✨", tint = RoyalBlue, modifier = Modifier.size(19.dp))
+                                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "РР-РїРѕРјРѕС‰РЅРёРє вњЁ", tint = RoyalBlue, modifier = Modifier.size(19.dp))
                                     }
                                 }
                             }
-                            // 🔥 Сгорающее сообщение (только личные чаты): 0 → 10с → 1м → 0.
+                            // рџ”Ґ РЎРіРѕСЂР°СЋС‰РµРµ СЃРѕРѕР±С‰РµРЅРёРµ (С‚РѕР»СЊРєРѕ Р»РёС‡РЅС‹Рµ С‡Р°С‚С‹): 0 в†’ 10СЃ в†’ 1Рј в†’ 0.
                             if (!isChannel && !isUserChannel) {
-                                val ttlLabel = when (ttlSec) { 10 -> "10с"; 60 -> "1м"; else -> "" }
+                                val ttlLabel = when (ttlSec) { 10 -> "10СЃ"; 60 -> "1Рј"; else -> "" }
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
@@ -1528,9 +1531,9 @@ fun MessageScreen(
                                         .clickable {
                                             ttlSec = when (ttlSec) { 0 -> 10; 10 -> 60; else -> 0 }
                                             val hint = when (ttlSec) {
-                                                10 -> "🔥 Сгорающее сообщение: 10 секунд"
-                                                60 -> "🔥 Сгорающее сообщение: 1 минута"
-                                                else -> "Сгорающие сообщения выключены"
+                                                10 -> "рџ”Ґ РЎРіРѕСЂР°СЋС‰РµРµ СЃРѕРѕР±С‰РµРЅРёРµ: 10 СЃРµРєСѓРЅРґ"
+                                                60 -> "рџ”Ґ РЎРіРѕСЂР°СЋС‰РµРµ СЃРѕРѕР±С‰РµРЅРёРµ: 1 РјРёРЅСѓС‚Р°"
+                                                else -> "РЎРіРѕСЂР°СЋС‰РёРµ СЃРѕРѕР±С‰РµРЅРёСЏ РІС‹РєР»СЋС‡РµРЅС‹"
                                             }
                                             Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                                         },
@@ -1538,7 +1541,7 @@ fun MessageScreen(
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            "🔥",
+                                            "рџ”Ґ",
                                             fontSize = if (ttlSec > 0) 13.sp else 16.sp,
                                         )
                                         if (ttlLabel.isNotEmpty()) {
@@ -1563,7 +1566,7 @@ fun MessageScreen(
                                 )
                                 if (input.isBlank()) {
                                     Text(
-                                        if (isOfficialChannel) "Написать пост..." else "Сообщение...",
+                                        if (isOfficialChannel) "РќР°РїРёСЃР°С‚СЊ РїРѕСЃС‚..." else "РЎРѕРѕР±С‰РµРЅРёРµ...",
                                         color = InkTertiary,
                                         style = AltType.Body,
                                         maxLines = 1,
@@ -1572,7 +1575,7 @@ fun MessageScreen(
                                     )
                                 }
                             }
-                            // Круглая кнопка 38.dp: Mic/Videocam при пустом поле → Send при вводе текста
+                            // РљСЂСѓРіР»Р°СЏ РєРЅРѕРїРєР° 38.dp: Mic/Videocam РїСЂРё РїСѓСЃС‚РѕРј РїРѕР»Рµ в†’ Send РїСЂРё РІРІРѕРґРµ С‚РµРєСЃС‚Р°
                             Crossfade(
                                 targetState = if (hasText) "send" else if (recordMode == "video_note") "video" else "mic",
                                 animationSpec = tween(150),
@@ -1593,7 +1596,7 @@ fun MessageScreen(
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить", tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "РћС‚РїСЂР°РІРёС‚СЊ", tint = Color.White, modifier = Modifier.size(18.dp))
                                     }
                                 } else if (canAttach) {
                                     Box(
@@ -1609,7 +1612,7 @@ fun MessageScreen(
                                                     recordMode = if (recordMode == "voice") "video_note" else "voice"
                                                     Toast.makeText(
                                                         context,
-                                                        if (recordMode == "video_note") "Режим: видеокружочек" else "Режим: голосовое",
+                                                        if (recordMode == "video_note") "Р РµР¶РёРј: РІРёРґРµРѕРєСЂСѓР¶РѕС‡РµРє" else "Р РµР¶РёРј: РіРѕР»РѕСЃРѕРІРѕРµ",
                                                         Toast.LENGTH_SHORT,
                                                     ).show()
                                                 },
@@ -1618,7 +1621,7 @@ fun MessageScreen(
                                     ) {
                                         Icon(
                                             if (mode == "video") Icons.Rounded.Videocam else Icons.Rounded.Mic,
-                                            contentDescription = if (mode == "video") "Видеосообщение" else "Голосовое сообщение",
+                                            contentDescription = if (mode == "video") "Р’РёРґРµРѕСЃРѕРѕР±С‰РµРЅРёРµ" else "Р“РѕР»РѕСЃРѕРІРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ",
                                             tint = Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -1664,7 +1667,7 @@ fun MessageScreen(
                             }
                         }
                     } else {
-                        // TOFU: предупреждение о смене ключа шифрования собеседника
+                        // TOFU: РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ Рѕ СЃРјРµРЅРµ РєР»СЋС‡Р° С€РёС„СЂРѕРІР°РЅРёСЏ СЃРѕР±РµСЃРµРґРЅРёРєР°
                         if (peerKeyWarning && !isChannel && !isUserChannel && peerPublicKey.isNotBlank()) {
                             item(key = "peer-key-warning") {
                                 Surface(
@@ -1675,15 +1678,15 @@ fun MessageScreen(
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(
-                                            "⚠️ Ключ шифрования собеседника изменился",
+                                            "вљ пёЏ РљР»СЋС‡ С€РёС„СЂРѕРІР°РЅРёСЏ СЃРѕР±РµСЃРµРґРЅРёРєР° РёР·РјРµРЅРёР»СЃСЏ",
                                             style = AltType.Caption,
                                             color = Color(0xFFB91C1C),
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Новый отпечаток: ${CryptoE2EE.fingerprint(context, session.userKey, peerPublicKey)}. " +
-                                                "Если собеседник не менял устройство, не доверяйте новому ключу.",
+                                            "РќРѕРІС‹Р№ РѕС‚РїРµС‡Р°С‚РѕРє: ${CryptoE2EE.fingerprint(context, session.userKey, peerPublicKey)}. " +
+                                                "Р•СЃР»Рё СЃРѕР±РµСЃРµРґРЅРёРє РЅРµ РјРµРЅСЏР» СѓСЃС‚СЂРѕР№СЃС‚РІРѕ, РЅРµ РґРѕРІРµСЂСЏР№С‚Рµ РЅРѕРІРѕРјСѓ РєР»СЋС‡Сѓ.",
                                             style = AltType.Meta,
                                             color = Color(0xFF7F1D1D),
                                         )
@@ -1702,10 +1705,10 @@ fun MessageScreen(
                                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             ) {
-                                                Text("Принять новый ключ", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                                                Text("РџСЂРёРЅСЏС‚СЊ РЅРѕРІС‹Р№ РєР»СЋС‡", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
                                             }
                                             TextButton(onClick = { peerKeyWarning = false }) {
-                                                Text("Не доверять", color = Color(0xFF7F1D1D), style = AltType.Caption)
+                                                Text("РќРµ РґРѕРІРµСЂСЏС‚СЊ", color = Color(0xFF7F1D1D), style = AltType.Caption)
                                             }
                                         }
                                     }
@@ -1724,11 +1727,12 @@ fun MessageScreen(
                                     msg = msg,
                                     nowSec = nowSec,
                                     onReact = { emoji -> reactTo(msg, emoji) },
+                                    onJoinCall = { audio, room -> joinCallInvite(audio, room) },
                                 )
                             }
                         }
-                        // «Щит от мошенников»: яркое предупреждение о подозрительном сообщении
-                        // от незнакомца + кнопка локальной блокировки.
+                        // В«Р©РёС‚ РѕС‚ РјРѕС€РµРЅРЅРёРєРѕРІВ»: СЏСЂРєРѕРµ РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ Рѕ РїРѕРґРѕР·СЂРёС‚РµР»СЊРЅРѕРј СЃРѕРѕР±С‰РµРЅРёРё
+                        // РѕС‚ РЅРµР·РЅР°РєРѕРјС†Р° + РєРЅРѕРїРєР° Р»РѕРєР°Р»СЊРЅРѕР№ Р±Р»РѕРєРёСЂРѕРІРєРё.
                         val activeScam = scamVerdict
                         if (!isChannel && !isUserChannel && !isSelf) {
                             if (scamBlocked) {
@@ -1744,7 +1748,7 @@ fun MessageScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                "🚫 Пользователь заблокирован. Вы не получаете от него сообщения.",
+                                                "рџљ« РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅ. Р’С‹ РЅРµ РїРѕР»СѓС‡Р°РµС‚Рµ РѕС‚ РЅРµРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ.",
                                                 style = AltType.Caption,
                                                 color = Color(0xFF991B1B),
                                                 fontWeight = FontWeight.SemiBold,
@@ -1755,9 +1759,9 @@ fun MessageScreen(
                                                 AntiScamGuard.unblock(context, antiScamPeerId)
                                                 scamBlocked = false
                                                 scamVerdict = null
-                                                Toast.makeText(context, "Пользователь разблокирован", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЂР°Р·Р±Р»РѕРєРёСЂРѕРІР°РЅ", Toast.LENGTH_SHORT).show()
                                             }) {
-                                                Text("Разблокировать", color = Color(0xFFDC2626), style = AltType.Caption, fontWeight = FontWeight.Bold)
+                                                Text("Р Р°Р·Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ", color = Color(0xFFDC2626), style = AltType.Caption, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1773,7 +1777,7 @@ fun MessageScreen(
                                     ) {
                                         Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
                                             Text(
-                                                "🚨 Внимание: похоже на мошенников! Никому не передавайте коды и деньги",
+                                                "рџљЁ Р’РЅРёРјР°РЅРёРµ: РїРѕС…РѕР¶Рµ РЅР° РјРѕС€РµРЅРЅРёРєРѕРІ! РќРёРєРѕРјСѓ РЅРµ РїРµСЂРµРґР°РІР°Р№С‚Рµ РєРѕРґС‹ Рё РґРµРЅСЊРіРё",
                                                 style = AltType.Body,
                                                 color = Color(0xFF991B1B),
                                                 fontWeight = FontWeight.ExtraBold,
@@ -1781,7 +1785,7 @@ fun MessageScreen(
                                             if (activeScam.summary.isNotBlank()) {
                                                 Spacer(Modifier.height(5.dp))
                                                 Text(
-                                                    "Признаки: ${activeScam.summary}",
+                                                    "РџСЂРёР·РЅР°РєРё: ${activeScam.summary}",
                                                     style = AltType.Meta,
                                                     color = Color(0xFFB91C1C),
                                                     fontWeight = FontWeight.Medium,
@@ -1797,16 +1801,16 @@ fun MessageScreen(
                                                     onClick = {
                                                         AntiScamGuard.block(context, antiScamPeerId)
                                                         scamBlocked = true
-                                                        Toast.makeText(context, "Пользователь заблокирован", Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(context, "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ Р·Р°Р±Р»РѕРєРёСЂРѕРІР°РЅ", Toast.LENGTH_SHORT).show()
                                                     },
                                                     shape = RoundedCornerShape(12.dp),
                                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                                 ) {
-                                                    Text("Заблокировать", color = Color.White, fontWeight = FontWeight.Bold, style = AltType.Caption)
+                                                    Text("Р—Р°Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ", color = Color.White, fontWeight = FontWeight.Bold, style = AltType.Caption)
                                                 }
                                                 TextButton(onClick = { scamVerdict = null }) {
-                                                    Text("Это не мошенник", color = Color(0xFF7F1D1D), style = AltType.Caption)
+                                                    Text("Р­С‚Рѕ РЅРµ РјРѕС€РµРЅРЅРёРє", color = Color(0xFF7F1D1D), style = AltType.Caption)
                                                 }
                                             }
                                         }
@@ -1814,8 +1818,8 @@ fun MessageScreen(
                                 }
                             }
                         }
-                        // Антифрод: предупреждение в новом личном чате, где первым пишет собеседник
-                        // (у меня ещё нет ни одного исходящего сообщения).
+                        // РђРЅС‚РёС„СЂРѕРґ: РїСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ РІ РЅРѕРІРѕРј Р»РёС‡РЅРѕРј С‡Р°С‚Рµ, РіРґРµ РїРµСЂРІС‹Рј РїРёС€РµС‚ СЃРѕР±РµСЃРµРґРЅРёРє
+                        // (Сѓ РјРµРЅСЏ РµС‰С‘ РЅРµС‚ РЅРё РѕРґРЅРѕРіРѕ РёСЃС…РѕРґСЏС‰РµРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ).
                         if (!isChannel && !isUserChannel && scamVerdict == null && !scamBlocked &&
                             messages.isNotEmpty() && messages.none { it.mine }
                         ) {
@@ -1827,7 +1831,7 @@ fun MessageScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        "🛡️ Никому не сообщайте коды из SMS, пароли и данные банковских карт — официальная поддержка АльтСвязь никогда их не запрашивает",
+                                        "рџ›ЎпёЏ РќРёРєРѕРјСѓ РЅРµ СЃРѕРѕР±С‰Р°Р№С‚Рµ РєРѕРґС‹ РёР· SMS, РїР°СЂРѕР»Рё Рё РґР°РЅРЅС‹Рµ Р±Р°РЅРєРѕРІСЃРєРёС… РєР°СЂС‚ вЂ” РѕС„РёС†РёР°Р»СЊРЅР°СЏ РїРѕРґРґРµСЂР¶РєР° РђР»СЊС‚РЎРІСЏР·СЊ РЅРёРєРѕРіРґР° РёС… РЅРµ Р·Р°РїСЂР°С€РёРІР°РµС‚",
                                         style = AltType.Caption,
                                         color = Color(0xFF92400E),
                                         fontWeight = FontWeight.Medium,
@@ -1844,7 +1848,7 @@ fun MessageScreen(
     }
 }
 
-// Рисует водяной знак с непрозрачностью alpha (иконки чата/звезды/облака/замка)
+// Р РёСЃСѓРµС‚ РІРѕРґСЏРЅРѕР№ Р·РЅР°Рє СЃ РЅРµРїСЂРѕР·СЂР°С‡РЅРѕСЃС‚СЊСЋ alpha (РёРєРѕРЅРєРё С‡Р°С‚Р°/Р·РІРµР·РґС‹/РѕР±Р»Р°РєР°/Р·Р°РјРєР°)
 @Composable
 private fun AiMenuItem(emoji: String, label: String, onClick: () -> Unit) {
     Row(
@@ -1891,7 +1895,7 @@ private fun EmptyStateCard() {
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "Сообщений пока нет",
+                "РЎРѕРѕР±С‰РµРЅРёР№ РїРѕРєР° РЅРµС‚",
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                 color = InkMain,
                 fontWeight = FontWeight.SemiBold,
@@ -1899,7 +1903,7 @@ private fun EmptyStateCard() {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "Отправьте сообщение, чтобы начать беседу",
+                "РћС‚РїСЂР°РІСЊС‚Рµ СЃРѕРѕР±С‰РµРЅРёРµ, С‡С‚РѕР±С‹ РЅР°С‡Р°С‚СЊ Р±РµСЃРµРґСѓ",
                 style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                 color = InkSecondary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1930,9 +1934,9 @@ private data class UiMessage(
     val reactionBy: String = "",
 )
 
-private val ReactionCycle = listOf("❤️", "🔥", "👍", "😂")
+private val ReactionCycle = listOf("вќ¤пёЏ", "рџ”Ґ", "рџ‘Ќ", "рџ‚")
 
-/** Следующая реакция для двойного тапа: ❤️ → 🔥 → 👍 → 😂 → снять. */
+/** РЎР»РµРґСѓСЋС‰Р°СЏ СЂРµР°РєС†РёСЏ РґР»СЏ РґРІРѕР№РЅРѕРіРѕ С‚Р°РїР°: вќ¤пёЏ в†’ рџ”Ґ в†’ рџ‘Ќ в†’ рџ‚ в†’ СЃРЅСЏС‚СЊ. */
 private fun nextReaction(current: String): String {
     if (current.isBlank()) return ReactionCycle.first()
     val idx = ReactionCycle.indexOf(current)
@@ -1952,7 +1956,12 @@ private fun formatMs(ms: Int): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
+private fun Bubble(
+    msg: UiMessage,
+    nowSec: Double,
+    onReact: (String) -> Unit,
+    onJoinCall: (audioOnly: Boolean, room: String) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val mine = msg.mine
@@ -1964,16 +1973,17 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
     }
     val timeText = messageTimeLabel(msg.created)
-    // Живой обратный отсчёт сгорающего сообщения.
+    val callInvite = remember(msg.text) { parseCallInvite(msg.text) }
+    // Р–РёРІРѕР№ РѕР±СЂР°С‚РЅС‹Р№ РѕС‚СЃС‡С‘С‚ СЃРіРѕСЂР°СЋС‰РµРіРѕ СЃРѕРѕР±С‰РµРЅРёСЏ.
     val hasTtl = msg.expiresAt > 0.0
     val remainingSec = if (hasTtl) kotlin.math.ceil((msg.expiresAt - nowSec).coerceAtLeast(0.0)).toInt() else 0
     val ttlLabel = when {
         !hasTtl -> ""
         remainingSec >= 60 -> "${remainingSec / 60}:${(remainingSec % 60).toString().padStart(2, '0')}"
-        else -> "${remainingSec}с"
+        else -> "${remainingSec}СЃ"
     }
     val copyBlock: @Composable () -> Unit = {
-        if (showCopy && (msg.text.isNotBlank() || msg.attachmentType == "text")) {
+        if (showCopy && callInvite == null && (msg.text.isNotBlank() || msg.attachmentType == "text")) {
             Spacer(Modifier.height(6.dp))
             Surface(
                 color = if (mine) Color.White.copy(alpha = 0.20f) else SearchBg,
@@ -1981,12 +1991,12 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
                 modifier = Modifier.clickable {
                     try {
                         clipboard.setText(AnnotatedString(msg.text))
-                        Toast.makeText(context, "Текст скопирован", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "РўРµРєСЃС‚ СЃРєРѕРїРёСЂРѕРІР°РЅ", Toast.LENGTH_SHORT).show()
                     } catch (_: Exception) { }
                 },
             ) {
                 Text(
-                    "Скопировать",
+                    "РЎРєРѕРїРёСЂРѕРІР°С‚СЊ",
                     color = if (mine) Color.White else RoyalBlue,
                     style = AltType.Meta,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1998,7 +2008,7 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
-        // Панель выбора реакции (долгое нажатие): ❤️ 🔥 👍 😂
+        // РџР°РЅРµР»СЊ РІС‹Р±РѕСЂР° СЂРµР°РєС†РёРё (РґРѕР»РіРѕРµ РЅР°Р¶Р°С‚РёРµ): вќ¤пёЏ рџ”Ґ рџ‘Ќ рџ‚
         if (showReactionPicker) {
             Surface(
                 color = Paper,
@@ -2050,17 +2060,29 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
                     },
                 )
                 .combinedClickable(
-                    onClick = { showCopy = !showCopy },
+                    onClick = {
+                        if (callInvite != null) {
+                            onJoinCall(callInvite.first, callInvite.second)
+                        } else {
+                            showCopy = !showCopy
+                        }
+                    },
                     onDoubleClick = { onReact(nextReaction(msg.reaction)) },
                     onLongClick = {
-                        showCopy = true
-                        showReactionPicker = !showReactionPicker
+                        if (callInvite == null) {
+                            showCopy = true
+                            showReactionPicker = !showReactionPicker
+                        }
                     },
                 ),
         ) {
             Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
-                BubbleContent(msg, mine)
-                copyBlock()
+                if (callInvite != null) {
+                    CallInviteBubbleContent(mine = mine, audioOnly = callInvite.first, timeText = timeText)
+                } else {
+                    BubbleContent(msg, mine)
+                    copyBlock()
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     horizontalArrangement = Arrangement.End,
@@ -2068,13 +2090,13 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
                 ) {
                     if (hasTtl) {
                         Text(
-                            "🔥 $ttlLabel",
+                            "рџ”Ґ $ttlLabel",
                             style = AltType.BubbleTime.copy(fontWeight = FontWeight.Bold),
                             color = if (mine) Color(0xFFFFE0B2) else Color(0xFFEA580C),
                         )
                         if (timeText.isNotEmpty()) Spacer(Modifier.width(6.dp))
                     }
-                    if (timeText.isNotEmpty()) {
+                    if (callInvite == null && timeText.isNotEmpty()) {
                         Text(
                             timeText,
                             style = AltType.BubbleTime,
@@ -2084,7 +2106,7 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
                 }
             }
         }
-        // Анимированная реакция под пузырём сообщения.
+        // РђРЅРёРјРёСЂРѕРІР°РЅРЅР°СЏ СЂРµР°РєС†РёСЏ РїРѕРґ РїСѓР·С‹СЂС‘Рј СЃРѕРѕР±С‰РµРЅРёСЏ.
         AnimatedVisibility(
             visible = msg.reaction.isNotBlank(),
             enter = scaleIn(
@@ -2113,7 +2135,7 @@ private fun Bubble(msg: UiMessage, nowSec: Double, onReact: (String) -> Unit) {
     }
 }
 
-/** Кнопка-чип стиля улучшения текста в ИИ-панели (вежливо / с юмором / кратко). */
+/** РљРЅРѕРїРєР°-С‡РёРї СЃС‚РёР»СЏ СѓР»СѓС‡С€РµРЅРёСЏ С‚РµРєСЃС‚Р° РІ РР-РїР°РЅРµР»Рё (РІРµР¶Р»РёРІРѕ / СЃ СЋРјРѕСЂРѕРј / РєСЂР°С‚РєРѕ). */
 @Composable
 private fun AiStyleChip(
     label: String,
@@ -2142,15 +2164,98 @@ private fun AiStyleChip(
     }
 }
 
-/** Время сообщения для правого нижнего угла пузыря (10.sp). */
+/** Р’СЂРµРјСЏ СЃРѕРѕР±С‰РµРЅРёСЏ РґР»СЏ РїСЂР°РІРѕРіРѕ РЅРёР¶РЅРµРіРѕ СѓРіР»Р° РїСѓР·С‹СЂСЏ (10.sp).
+ *  РЎРµСЂРІРµСЂ РѕС‚РґР°С‘С‚ created/timestamp РІ UTC вЂ” РїРµСЂРµРІРѕРґРёРј РІ Р»РѕРєР°Р»СЊРЅС‹Р№ С‡Р°СЃРѕРІРѕР№ РїРѕСЏСЃ СѓСЃС‚СЂРѕР№СЃС‚РІР°. */
 private fun messageTimeLabel(created: String): String {
     val raw = created.trim()
     if (raw.isEmpty()) return ""
-    if (raw.matches(Regex("^\\d{1,2}:\\d{2}$"))) return raw
-    // ISO или «2026-01-01 12:34:56»
-    val clock = Regex("(\\d{1,2}:\\d{2})").find(raw)?.groupValues?.getOrNull(1)
-    if (clock != null) return clock
-    return if (raw.length <= 5) raw else ""
+    fun fallbackClock(): String {
+        if (raw.matches(Regex("^\\d{1,2}:\\d{2}$"))) return raw
+        return Regex("(\\d{1,2}:\\d{2})").find(raw)?.groupValues?.getOrNull(1)
+            ?: (if (raw.length <= 5) raw else "")
+    }
+    return try {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        var normalized = raw.replace(" ", "T")
+            .replace(Regex("\\.\\d+"), "")
+            .replace(Regex("(Z|[+-]\\d{2}:?\\d{2})$"), "")
+        if (Regex("^\\d{1,2}:\\d{2}(:\\d{2})?$").matches(normalized)) {
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                .apply { timeZone = utc }
+                .format(java.util.Date())
+            normalized = today + "T" + if (normalized.length == 5) "$normalized:00" else normalized
+        }
+        if (normalized.length > 19) normalized = normalized.substring(0, 19)
+        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            .apply {
+                timeZone = utc
+                isLenient = true
+            }
+            .parse(normalized) ?: return fallbackClock()
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            .apply { timeZone = java.util.TimeZone.getDefault() }
+            .format(parsed)
+    } catch (_: Exception) {
+        fallbackClock()
+    }
+}
+
+// ===== РљРѕРјРїР°РєС‚РЅС‹Р№ СЃРёСЃС‚РµРјРЅС‹Р№ Р±Р°Р±Р±Р» Р·РІРѕРЅРєР° =====
+private const val CALL_INVITE_PREFIX = "[call]"
+
+private fun callInviteText(audioOnly: Boolean, room: String): String =
+    CALL_INVITE_PREFIX + (if (audioOnly) "audio" else "video") + ":" + room
+
+private fun parseCallInvite(text: String): Pair<Boolean, String>? {
+    val t = text.trim()
+    if (t.startsWith(CALL_INVITE_PREFIX)) {
+        val rest = t.removePrefix(CALL_INVITE_PREFIX)
+        val kind = rest.substringBefore(":", "")
+        val room = rest.substringAfter(":", "").trim()
+        if (room.isNotEmpty()) return (kind == "audio") to room
+    }
+    // РЎРѕРІРјРµСЃС‚РёРјРѕСЃС‚СЊ СЃРѕ СЃС‚Р°СЂС‹РјРё РїСЂРёРіР»Р°С€РµРЅРёСЏРјРё: СЃСЃС‹Р»РєР° meet.jit.si РІ РїРµСЂРµРїРёСЃРєРµ СЃРєСЂС‹РІР°РµС‚СЃСЏ.
+    val old = Regex("https://meet\\.jit\\.si/(AltSvyaz_[A-Za-z0-9]+)").find(t)
+    if (old != null) {
+        val room = old.groupValues[1]
+        val audio = t.contains("РђСѓРґРёРѕР·РІРѕРЅРѕРє") || t.contains("startWithVideoMuted=true")
+        return audio to room
+    }
+    return null
+}
+
+@Composable
+private fun CallInviteBubbleContent(mine: Boolean, audioOnly: Boolean, timeText: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(if (mine) Color.White.copy(alpha = 0.22f) else RoyalBlue.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (audioOnly) "рџ“ћ" else "рџ“№", fontSize = 18.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                if (audioOnly) "РђСѓРґРёРѕР·РІРѕРЅРѕРє" else "Р’РёРґРµРѕР·РІРѕРЅРѕРє",
+                style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                color = if (mine) Color.White else InkMain,
+                maxLines = 1,
+            )
+            Text(
+                if (timeText.isNotEmpty()) "РќР°Р¶РјРёС‚Рµ, С‡С‚РѕР±С‹ РїСЂРёСЃРѕРµРґРёРЅРёС‚СЊСЃСЏ В· $timeText"
+                else "РќР°Р¶РјРёС‚Рµ, С‡С‚РѕР±С‹ РїСЂРёСЃРѕРµРґРёРЅРёС‚СЊСЃСЏ",
+                style = AltType.Meta,
+                color = if (mine) Color.White.copy(alpha = 0.82f) else InkSecondary,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 @Composable
@@ -2172,7 +2277,7 @@ private fun BubbleContent(msg: UiMessage, mine: Boolean) {
                 var fullscreen by remember { mutableStateOf(false) }
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "Фото",
+                    contentDescription = "Р¤РѕС‚Рѕ",
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier
                         .width(220.dp)
@@ -2204,7 +2309,7 @@ private fun BubbleContent(msg: UiMessage, mine: Boolean) {
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "Фото",
+                                contentDescription = "Р¤РѕС‚Рѕ",
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().padding(8.dp),
                             )
@@ -2212,7 +2317,7 @@ private fun BubbleContent(msg: UiMessage, mine: Boolean) {
                                 onClick = { fullscreen = false },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Закрыть", tint = Color.White)
+                                Icon(Icons.Rounded.Close, contentDescription = "Р—Р°РєСЂС‹С‚СЊ", tint = Color.White)
                             }
                         }
                     }
@@ -2220,7 +2325,7 @@ private fun BubbleContent(msg: UiMessage, mine: Boolean) {
             } else {
                 SelectionContainer {
                     Text(
-                        msg.text.ifEmpty { "Фото" },
+                        msg.text.ifEmpty { "Р¤РѕС‚Рѕ" },
                         style = AltType.Body,
                         color = if (mine) Color.White else InkMain,
                     )
@@ -2325,7 +2430,7 @@ private fun AudioBubble(msg: UiMessage, mine: Boolean) {
         IconButton(onClick = { togglePlay() }) {
             Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Пауза" else "Слушать",
+                contentDescription = if (isPlaying) "РџР°СѓР·Р°" else "РЎР»СѓС€Р°С‚СЊ",
                 tint = if (mine) Color.White else RoyalBlue,
                 modifier = Modifier.size(26.dp),
             )
@@ -2381,7 +2486,7 @@ private fun AudioBubble(msg: UiMessage, mine: Boolean) {
 }
 
 // ---------------------------------------------------------------------------
-// Видеокружочки («видеосообщения» до 30 сек)
+// Р’РёРґРµРѕРєСЂСѓР¶РѕС‡РєРё (В«РІРёРґРµРѕСЃРѕРѕР±С‰РµРЅРёСЏВ» РґРѕ 30 СЃРµРє)
 // ---------------------------------------------------------------------------
 
 @Suppress("DEPRECATION")
@@ -2400,7 +2505,7 @@ private fun pickVideoCameraId(): Int {
     }
 }
 
-/** Аккуратный круглый видоискатель с таймером; запись до 30 сек, затем авто-отправка. */
+/** РђРєРєСѓСЂР°С‚РЅС‹Р№ РєСЂСѓРіР»С‹Р№ РІРёРґРѕРёСЃРєР°С‚РµР»СЊ СЃ С‚Р°Р№РјРµСЂРѕРј; Р·Р°РїРёСЃСЊ РґРѕ 30 СЃРµРє, Р·Р°С‚РµРј Р°РІС‚Рѕ-РѕС‚РїСЂР°РІРєР°. */
 @Suppress("DEPRECATION")
 @Composable
 private fun VideoNoteRecorderDialog(
@@ -2452,7 +2557,7 @@ private fun VideoNoteRecorderDialog(
         try {
             val camId = pickVideoCameraId()
             if (camId < 0) {
-                errorText = "Камера недоступна"
+                errorText = "РљР°РјРµСЂР° РЅРµРґРѕСЃС‚СѓРїРЅР°"
                 return
             }
             val cam = android.hardware.Camera.open(camId)
@@ -2495,7 +2600,7 @@ private fun VideoNoteRecorderDialog(
             active = true
         } catch (_: Exception) {
             releaseCameraAndRecorder()
-            errorText = "Не удалось запустить запись"
+            errorText = "РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїСѓСЃС‚РёС‚СЊ Р·Р°РїРёСЃСЊ"
         }
     }
 
@@ -2572,7 +2677,7 @@ private fun VideoNoteRecorderDialog(
                                 }
                             },
                         )
-                        // Таймер записи поверх видоискателя
+                        // РўР°Р№РјРµСЂ Р·Р°РїРёСЃРё РїРѕРІРµСЂС… РІРёРґРѕРёСЃРєР°С‚РµР»СЏ
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -2599,7 +2704,7 @@ private fun VideoNoteRecorderDialog(
                         }
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("📹", fontSize = 34.sp)
+                            Text("рџ“№", fontSize = 34.sp)
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 errorText,
@@ -2612,7 +2717,7 @@ private fun VideoNoteRecorderDialog(
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "Видеокружочек · до 30 секунд",
+                    "Р’РёРґРµРѕРєСЂСѓР¶РѕС‡РµРє В· РґРѕ 30 СЃРµРєСѓРЅРґ",
                     color = Color.White.copy(alpha = 0.85f),
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 )
@@ -2624,7 +2729,7 @@ private fun VideoNoteRecorderDialog(
                             .size(56.dp)
                             .background(Color.White.copy(alpha = 0.18f), CircleShape),
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Отмена", tint = Color.White)
+                        Icon(Icons.Rounded.Close, contentDescription = "РћС‚РјРµРЅР°", tint = Color.White)
                     }
                     Spacer(Modifier.width(28.dp))
                     IconButton(
@@ -2636,9 +2741,9 @@ private fun VideoNoteRecorderDialog(
                             .background(if (errorText.isNotBlank()) Color(0xFF64748B) else Color(0xFFEF4444), CircleShape),
                     ) {
                         if (active) {
-                            Icon(Icons.Rounded.Stop, contentDescription = "Остановить и отправить", tint = Color.White)
+                            Icon(Icons.Rounded.Stop, contentDescription = "РћСЃС‚Р°РЅРѕРІРёС‚СЊ Рё РѕС‚РїСЂР°РІРёС‚СЊ", tint = Color.White)
                         } else {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Завершить", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Р—Р°РІРµСЂС€РёС‚СЊ", tint = Color.White)
                         }
                     }
                 }
@@ -2647,7 +2752,7 @@ private fun VideoNoteRecorderDialog(
     }
 }
 
-/** Круглый превью-плеер видеокружочка (200.dp, CircleShape), воспроизведение по нажатию. */
+/** РљСЂСѓРіР»С‹Р№ РїСЂРµРІСЊСЋ-РїР»РµРµСЂ РІРёРґРµРѕРєСЂСѓР¶РѕС‡РєР° (200.dp, CircleShape), РІРѕСЃРїСЂРѕРёР·РІРµРґРµРЅРёРµ РїРѕ РЅР°Р¶Р°С‚РёСЋ. */
 @Composable
 private fun VideoNoteBubble(msg: UiMessage, mine: Boolean) {
     val context = LocalContext.current
@@ -2740,7 +2845,7 @@ private fun VideoNoteBubble(msg: UiMessage, mine: Boolean) {
     ) {
         if (file == null) {
             Text(
-                "📹 Видеосообщение",
+                "рџ“№ Р’РёРґРµРѕСЃРѕРѕР±С‰РµРЅРёРµ",
                 color = Color.White,
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -2787,7 +2892,7 @@ private fun VideoNoteBubble(msg: UiMessage, mine: Boolean) {
             ) {
                 Icon(
                     Icons.Rounded.PlayArrow,
-                    contentDescription = "Воспроизвести видеосообщение",
+                    contentDescription = "Р’РѕСЃРїСЂРѕРёР·РІРµСЃС‚Рё РІРёРґРµРѕСЃРѕРѕР±С‰РµРЅРёРµ",
                     tint = Color.White,
                     modifier = Modifier.size(32.dp),
                 )
