@@ -64,9 +64,9 @@ fun AvatarCircle(
         if (showOnline) {
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(13.dp)
                     .background(OnlineGreen, CircleShape)
-                    .border(2.dp, ru.neurorodion.altsvyaz.ui.theme.Paper, CircleShape)
+                    .border(2.dp, Color.White, CircleShape)
                     .align(Alignment.BottomEnd),
             )
         }

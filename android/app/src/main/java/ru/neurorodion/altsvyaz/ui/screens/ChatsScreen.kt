@@ -93,6 +93,7 @@ import ru.neurorodion.altsvyaz.net.Config
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
+import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
 import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
@@ -424,21 +425,24 @@ fun ChatsScreen(
                                 is RowItem.PersonItem -> {
                                     val p = item.person
                                     val name = p.nick.ifEmpty { p.code }
+                                    // Живой статус: «в сети» строго при is_online, иначе точное
+                                    // локальное время выхода «был(а) в сети в HH:mm».
                                     val status = when {
                                         p.isTyping -> "печатает…"
                                         p.isOnline -> "в сети"
-                                        p.onlineLabel.isNotEmpty() -> p.onlineLabel
-                                        else -> formatLastSeen(false, p.lastSeenAt)
+                                        p.lastSeenAt > 0 -> formatLastSeen(false, p.lastSeenAt)
+                                        else -> ""
                                     }
+                                    val isCreatorPerson = DeviceUtils.isCreator(p.username, name)
                                     ChatRow(
                                         title = name,
-                                        subtitle = if (p.username.isNotBlank()) "@${p.username} · $status" else status,
+                                        subtitle = if (p.username.isNotBlank()) "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "") else status,
                                         subtitleColor = if (p.isTyping) RoyalBlue else if (p.isOnline) OnlineGreen else InkSecondary,
                                         avatarSeed = name.ifEmpty { p.code },
                                         avatarUrl = p.avatarUrl,
                                         isChannel = false,
-                                        showVerified = p.verified || DeviceUtils.isCreator(p.username, name),
-                                        online = p.isOnline || isRecentlyOnline(p.isOnline, p.lastSeenAt),
+                                        showVerified = p.verified || isCreatorPerson,
+                                        online = p.isOnline,
                                         time = chatTime(p.lastSeenAt),
                                         selected = selectedKeys.contains(p.userKey),
                                         deleteMode = deleteMode,
@@ -1333,11 +1337,10 @@ private fun ChatRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (showVerified) {
-                    Icon(
-                        Icons.Rounded.Verified,
-                        contentDescription = "Подтверждён",
+                    VerifiedBadge(
+                        size = 16.dp,
                         tint = RoyalBlue,
-                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                        modifier = Modifier.padding(start = 4.dp),
                     )
                 }
                 Spacer(Modifier.weight(1f))

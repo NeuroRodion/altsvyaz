@@ -89,16 +89,16 @@ class NetworkRepository(private val session: Session) {
         pub
     }
 
-    /** Живой присутственный пинг: отмечает пользователя «в сети» (каждые 12 сек). */
+    /** Живой heartbeat: отмечает пользователя «в сети» (каждые 15 сек, пока приложение на экране). */
     suspend fun presencePing(): Boolean = withContext(Dispatchers.IO) {
-        val raw = ApiClient.request("POST", "/api/presence/ping", "{}", session.userKey, session.deviceFp)
+        val raw = ApiClient.request("POST", "/api/users/heartbeat", "{}", session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         Json.bool(o, "ok")
     }
 
-    /** Перевод в офлайн при сворачивании приложения (ON_STOP). */
+    /** Перевод в офлайн при сворачивании приложения (ON_STOP) или разрыве связи. */
     suspend fun presenceOffline(): Boolean = withContext(Dispatchers.IO) {
-        val raw = ApiClient.request("POST", "/api/presence/offline", "{}", session.userKey, session.deviceFp)
+        val raw = ApiClient.request("POST", "/api/users/offline", "{}", session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         Json.bool(o, "ok")
     }
@@ -188,12 +188,14 @@ class NetworkRepository(private val session: Session) {
             val out = mutableListOf<DatingProfile>()
             if (arr != null) for (i in 0 until arr.length()) {
                 val p = arr.optJSONObject(i) ?: continue
+                val pUsername = Json.get(p, "username")
+                val pName = Json.get(p, "display_name")
                 out.add(
                     DatingProfile(
                         userKey = Json.get(p, "user_key"),
                         friendCode = Json.get(p, "friend_code"),
-                        username = Json.get(p, "username"),
-                        displayName = Json.get(p, "display_name"),
+                        username = pUsername,
+                        displayName = pName,
                         age = p.optInt("age", 0),
                         gender = Json.get(p, "gender"),
                         city = Json.get(p, "city"),
@@ -203,6 +205,9 @@ class NetworkRepository(private val session: Session) {
                         interests = jsonStringList(p.optJSONArray("interests")),
                         isOnline = p.optBoolean("is_online", false),
                         onlineLabel = Json.get(p, "online_label"),
+                        isVerified = p.optBoolean("is_verified", false) || p.optBoolean("verified", false),
+                        isCreator = p.optBoolean("is_creator", false) ||
+                            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(pUsername, pName),
                     )
                 )
             }

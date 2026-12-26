@@ -82,6 +82,8 @@ data class DatingProfile(
     val interests: List<String> = emptyList(),
     val isOnline: Boolean = false,
     val onlineLabel: String = "",
+    val isVerified: Boolean = false,
+    val isCreator: Boolean = false,
 )
 
 /** Активное устройство/сеанс пользователя (ответ /api/devices). */

@@ -17,6 +17,7 @@ data class Account(
     val avatarPath: String = "",
     val avatarB64: String = "",
     val isVerified: Boolean = false,
+    val isCreator: Boolean = false,
     val isPro: Boolean = false,
     val recoveryCode: String = "",
 ) {
@@ -361,6 +362,10 @@ class Session(context: Context) {
                         avatarPath = o.optString("avatar_path", ""),
                         avatarB64 = o.optString("avatar_b64", ""),
                         isVerified = o.optBoolean("is_verified", false),
+                        isCreator = o.optBoolean("is_creator", false) ||
+                            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(
+                                o.optString("username", ""), o.optString("display_name", "")
+                            ),
                         isPro = o.optBoolean("is_pro", false),
                         recoveryCode = o.optString("recovery_code", ""),
                     )
@@ -384,6 +389,7 @@ class Session(context: Context) {
                     .put("avatar_path", a.avatarPath)
                     .put("avatar_b64", a.avatarB64)
                     .put("is_verified", a.isVerified)
+                    .put("is_creator", a.isCreator)
                     .put("is_pro", a.isPro)
                     .put("recovery_code", a.recoveryCode)
             )
@@ -407,6 +413,7 @@ class Session(context: Context) {
             avatarPath = avatarPath,
             avatarB64 = avatarB64,
             isVerified = isVerified,
+            isCreator = isCreator,
             isPro = profileIsPro,
             recoveryCode = recoveryCode,
         )
@@ -434,6 +441,7 @@ class Session(context: Context) {
                     avatarPath = avatarPath,
                     avatarB64 = avatarB64,
                     isVerified = isVerified,
+                    isCreator = isCreator,
                     isPro = profileIsPro,
                     recoveryCode = recoveryCode,
                 )

@@ -5,17 +5,14 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,24 +34,22 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,19 +59,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,23 +83,23 @@ import ru.neurorodion.altsvyaz.DeviceUtils
 import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
+import ru.neurorodion.altsvyaz.data.Story
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
+import ru.neurorodion.altsvyaz.ui.components.BrandKind
+import ru.neurorodion.altsvyaz.ui.components.QrCameraScanner
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
-import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
-import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
-import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.SearchBg
-import ru.neurorodion.altsvyaz.ui.theme.paletteFor
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -115,18 +114,16 @@ private val MoodOptions = listOf(
 
 private val InterestOptions = listOf(
     "Музыка", "Кино", "Спорт", "Игры", "Путешествия", "IT и ИИ", "Авто", "Кофе",
+    "Книги", "Фото", "Дизайн", "Наука", "Отдых", "Семья",
 )
 
-private val ProtectGreen = Color(0xFF16A34A)
-private val ProtectGreenBg = Color(0xFFECFDF3)
-
 /**
- * «Мой профиль» — лёгкий светлый экран:
- *  • сверху по центру аватар 96.dp, имя с галочкой, @username (копируется в 1 тап)
- *    и однострочная капсула реального статуса CryptoE2EE «🛡️ Защита активна»;
- *  • ниже компактные секции: «О себе», «Статус», «Интересы» (FlowRow), QR-код / история.
+ * «Мой профиль» — строгий взрослый минимализм (iOS 18 / Telegram):
+ *  • чистая шапка: аватар 92.dp, имя + синяя галочка, строка «@username • ID: …»;
+ *  • два белых блока (RoundedCornerShape(16.dp)) со строками-пунктами
+ *    и тонкими разделителями 0.5.dp.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MyProfileScreen(
     session: Session,
@@ -138,65 +135,89 @@ fun MyProfileScreen(
     onOpenSecurity: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val palette = paletteFor(AltThemeState.mode)
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    var selectedTab by remember { mutableStateOf(0) }
-    val tabs = listOf("Публикации", "Архив")
 
-    // ---------- История (сторис) ----------
-    var addStoryOpen by remember { mutableStateOf(false) }
-    var newStoryB64 by remember { mutableStateOf("") }
-    var newStoryCaption by remember { mutableStateOf("") }
-    var publishStoryBusy by remember { mutableStateOf(false) }
-    // Истории доступны только подписчикам Премиум и создателю.
-    var isPro by remember { mutableStateOf(session.profileIsPro) }
-    var premiumStoriesDialogOpen by remember { mutableStateOf(false) }
-    val canPostStories = isPro || session.isCreator
-    LaunchedEffect(session.userKey) {
-        try {
-            val pro = repository.proStatus()
-            isPro = pro
-            session.profileIsPro = pro
-        } catch (_: Exception) { }
-    }
-
-    // ---------- Профиль: статус, «О себе», интересы ----------
-    var moodStatus by remember { mutableStateOf("") }
+    // ---------- Профиль: «О себе», живой статус, интересы ----------
     var bioText by remember { mutableStateOf("") }
+    var moodStatus by remember { mutableStateOf("") }
     var selectedInterests by remember { mutableStateOf(setOf<String>()) }
+    var verified by remember { mutableStateOf(session.isVerified) }
     var detailsSaving by remember { mutableStateOf(false) }
-    var qrOpen by remember { mutableStateOf(false) }
-    var statusPickerOpen by remember { mutableStateOf(false) }
-    var usernameCopied by remember { mutableStateOf(false) }
 
-    // ---------- Реальный статус криптозащиты (CryptoE2EE) ----------
-    var protectionActive by remember { mutableStateOf(false) }
-    var protectionHardware by remember { mutableStateOf(false) }
-    var deviceFingerprint by remember { mutableStateOf("") }
-    var protectionDialogOpen by remember { mutableStateOf(false) }
+    // ---------- Диалоги и шторки ----------
+    var bioDialogOpen by remember { mutableStateOf(false) }
+    var bioDraft by remember { mutableStateOf("") }
+    var moodDialogOpen by remember { mutableStateOf(false) }
+    var interestsSheetOpen by remember { mutableStateOf(false) }
+    var interestsDraft by remember { mutableStateOf(setOf<String>()) }
+    var qrDialogOpen by remember { mutableStateOf(false) }
+    var scanDialogOpen by remember { mutableStateOf(false) }
+    var scanResult by remember { mutableStateOf("") }
+    var securityDialogOpen by remember { mutableStateOf(false) }
+    var postsDialogOpen by remember { mutableStateOf(false) }
+    var archiveDialogOpen by remember { mutableStateOf(false) }
+    var publications by remember { mutableStateOf<List<Story>>(emptyList()) }
+    var publicationsLoading by remember { mutableStateOf(false) }
 
-    LaunchedEffect(session.userKey) {
-        try {
-            CryptoE2EE.ensureKeys(context, session.userKey)
-            protectionActive = CryptoE2EE.isProtectionActive(context, session.userKey)
-            protectionHardware = CryptoE2EE.isHardwareKeyActive(context, session.userKey)
-            deviceFingerprint = CryptoE2EE.deviceFingerprint(context, session.userKey)
-        } catch (_: Exception) {
-            protectionActive = false
-            protectionHardware = false
-            deviceFingerprint = ""
+    val displayName = session.displayName.ifEmpty { session.username }
+    val isCreator = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
+    val inviteLink = "https://neurorodion.github.io/altsvyaz/?ref=${session.username}"
+    val qrPayload = "altsvyaz://profile?username=${session.username}"
+
+    fun loadLocalAvatar(): android.graphics.Bitmap? = try {
+        val path = session.avatarPath.ifEmpty { "avatar_${session.username.ifEmpty { "default" }}.jpg" }
+        val f = File(context.filesDir, path)
+        if (f.exists() && f.length() > 0) BitmapFactory.decodeFile(f.absolutePath) else null
+    } catch (_: Exception) { null }
+
+    var avatarBitmap by remember { mutableStateOf(loadLocalAvatar()) }
+
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        loadImageFromUri(context, uri)?.let { bmp ->
+                            val maxDim = 512
+                            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
+                            val resized = if (scale < 1f) {
+                                android.graphics.Bitmap.createScaledBitmap(
+                                    bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true,
+                                )
+                            } else bmp
+                            val out = ByteArrayOutputStream()
+                            resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                            val bytes = out.toByteArray()
+                            val path = session.saveAvatarBytesFor(session.username, bytes)
+                            if (path.isNotEmpty()) {
+                                session.avatarPath = path
+                                session.updateAccountAvatar(session.username, path)
+                            }
+                            val enc = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                            session.avatarB64 = enc
+                            resized to enc
+                        }
+                    }
+                    if (result != null) {
+                        avatarBitmap = result.first
+                        repository.uploadAvatar(result.second)
+                    }
+                } catch (_: Exception) { }
+            }
         }
     }
-
-    val inviteLink = "https://neurorodion.github.io/altsvyaz/?ref=${session.username}"
 
     LaunchedEffect(Unit) {
         try { repository.presencePing() } catch (_: Exception) { }
     }
 
-    // Загружаем сохранённые детали профиля (статус, «О себе», интересы)
+    // Загружаем сохранённые детали профиля (статус, «О себе», интересы) и актуальный профиль.
     LaunchedEffect(refreshKey) {
+        try { repository.syncMe() } catch (_: Exception) { }
+        avatarBitmap = loadLocalAvatar()
         try {
             val p = repository.userProfile()
             if (p != null && p.optBoolean("ok", false)) {
@@ -210,6 +231,11 @@ fun MyProfileScreen(
                         if (t.isNotEmpty()) loaded.add(t)
                     }
                     selectedInterests = loaded
+                }
+                val v = p.optBoolean("is_verified", false) || p.optBoolean("verified", false)
+                if (v) {
+                    verified = true
+                    session.isVerified = true
                 }
             }
         } catch (_: Exception) { }
@@ -249,175 +275,6 @@ fun MyProfileScreen(
         }
     }
 
-    fun loadLocalAvatar(): android.graphics.Bitmap? = try {
-        val path = session.avatarPath.ifEmpty { "avatar_${session.username.ifEmpty { "default" }}.jpg" }
-        val f = File(context.filesDir, path)
-        if (f.exists() && f.length() > 0) BitmapFactory.decodeFile(f.absolutePath) else null
-    } catch (_: Exception) { null }
-
-    var avatarBitmap by remember { mutableStateOf(loadLocalAvatar()) }
-
-    // Смена фото профиля через галерею
-    val avatarPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: android.net.Uri? ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val result = withContext(Dispatchers.IO) {
-                        loadImageFromUri(context, uri)?.let { bmp ->
-                            val maxDim = 512
-                            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
-                            val resized = if (scale < 1f) {
-                                android.graphics.Bitmap.createScaledBitmap(
-                                    bmp,
-                                    (bmp.width * scale).toInt(),
-                                    (bmp.height * scale).toInt(),
-                                    true,
-                                )
-                            } else bmp
-                            val out = ByteArrayOutputStream()
-                            resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
-                            val bytes = out.toByteArray()
-                            val path = session.saveAvatarBytesFor(session.username, bytes)
-                            if (path.isNotEmpty()) {
-                                session.avatarPath = path
-                                session.updateAccountAvatar(session.username, path)
-                            }
-                            val enc = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                            session.avatarB64 = enc
-                            resized to enc
-                        }
-                    }
-                    if (result != null) {
-                        avatarBitmap = result.first
-                        val (_, ok) = repository.uploadAvatar(result.second)
-                        android.widget.Toast.makeText(
-                            context,
-                            if (ok) "Фото профиля обновлено" else "Фото сохранено локально",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    } else {
-                        android.widget.Toast.makeText(context, "Не удалось загрузить фото", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                } catch (_: Exception) {
-                    android.widget.Toast.makeText(context, "Не удалось загрузить фото", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    val storyPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: android.net.Uri? ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val b64 = withContext(Dispatchers.IO) {
-                        loadImageFromUri(context, uri)?.let { bmp ->
-                            val maxDim = 720
-                            val scale = minOf(1f, maxDim.toFloat() / maxOf(bmp.width, bmp.height).toFloat())
-                            val resized = if (scale < 1f) {
-                                android.graphics.Bitmap.createScaledBitmap(
-                                    bmp,
-                                    (bmp.width * scale).toInt(),
-                                    (bmp.height * scale).toInt(),
-                                    true,
-                                )
-                            } else bmp
-                            val out = ByteArrayOutputStream()
-                            resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
-                            android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
-                        }
-                    }
-                    if (b64 != null && b64.isNotEmpty()) {
-                        newStoryB64 = b64
-                        newStoryCaption = ""
-                        addStoryOpen = true
-                    } else {
-                        android.widget.Toast.makeText(context, "Не удалось загрузить фото", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                } catch (_: Exception) {
-                    android.widget.Toast.makeText(context, "Не удалось загрузить фото", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    fun launchStoryPicker() {
-        storyPicker.launch(
-            PickVisualMediaRequest.Builder()
-                .setMediaType(ActivityResultContracts.PickVisualMedia.SingleMimeType("image/*"))
-                .build(),
-        )
-    }
-
-    fun publishStory() {
-        if (publishStoryBusy) return
-        publishStoryBusy = true
-        scope.launch {
-            try {
-                val (resp, ok) = repository.postStory(newStoryB64, newStoryCaption.trim())
-                if (ok) {
-                    addStoryOpen = false
-                    newStoryB64 = ""
-                    newStoryCaption = ""
-                    onAddStory()
-                    android.widget.Toast.makeText(context, "История опубликована на 24 часа", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    val err = resp?.optString("error", "")?.trim() ?: ""
-                    android.widget.Toast.makeText(context, err.ifBlank { "Не удалось опубликовать историю" }, android.widget.Toast.LENGTH_LONG).show()
-                }
-            } catch (_: Exception) {
-                android.widget.Toast.makeText(context, "Не удалось опубликовать историю", android.widget.Toast.LENGTH_SHORT).show()
-            }
-            publishStoryBusy = false
-        }
-    }
-
-    // Автоматическая проверка личности (синяя галочка)
-    var verified by remember { mutableStateOf(session.isVerified) }
-    var verifyCode by remember { mutableStateOf(session.verifyCode) }
-    var officialUrl by remember { mutableStateOf("") }
-    var checking by remember { mutableStateOf(false) }
-    var copied by remember { mutableStateOf(false) }
-    var verifyMessage by remember { mutableStateOf("") }
-    var verifyError by remember { mutableStateOf(false) }
-    var verifyExpanded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        try {
-            val st = repository.verificationStatus()
-            if (st.optBoolean("ok", false)) {
-                val v = st.optBoolean("verified", false) || st.optBoolean("is_verified", false)
-                if (v) {
-                    verified = true
-                    session.isVerified = true
-                }
-                val code = Json.get(st, "verify_code")
-                if (code.isNotEmpty()) {
-                    verifyCode = code
-                    session.verifyCode = code
-                }
-                session.needsAutoVerify = st.optBoolean("needs_auto_verify", false)
-            }
-        } catch (_: Exception) { }
-    }
-
-    LaunchedEffect(refreshKey, session.username, session.displayName) {
-        try { repository.syncMe() } catch (_: Exception) { }
-        try {
-            val path = session.avatarPath.ifEmpty { "avatar_${session.username.ifEmpty { "default" }}.jpg" }
-            val f = File(context.filesDir, path)
-            if (f.exists() && f.length() > 0) {
-                avatarBitmap = BitmapFactory.decodeFile(f.absolutePath)
-            }
-        } catch (_: Exception) { }
-    }
-
-    val displayName = session.displayName.ifEmpty { session.username }
-    val isCreator = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
-
     Scaffold(
         containerColor = Background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -428,7 +285,7 @@ fun MyProfileScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // ===== Верхняя панель (светлая) =====
+            // ===== Верхняя панель =====
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -460,27 +317,18 @@ fun MyProfileScreen(
                 }
             }
 
-            // ===== Шапка профиля по центру =====
+            // ===== Чистая шапка профиля =====
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AvatarCircle(
                         seed = displayName,
-                        size = 96,
+                        size = 92,
                         bitmap = avatarBitmap,
                         modifier = Modifier
-                            .size(96.dp)
-                            .border(2.5.dp, Paper, CircleShape),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(CircleShape)
-                            .background(RoyalBlue)
-                            .border(2.dp, Paper, CircleShape)
+                            .size(92.dp)
                             .clickable {
                                 avatarPicker.launch(
                                     PickVisualMediaRequest.Builder()
@@ -488,756 +336,456 @@ fun MyProfileScreen(
                                         .build(),
                                 )
                             },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = "Сменить фото",
-                            tint = Color.White,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
+                    )
                 }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Имя + синяя галочка
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         displayName,
-                        style = AltType.SectionTitle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge,
                         color = InkMain,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (verified || isCreator) {
                         Spacer(Modifier.width(6.dp))
-                        VerifiedBadge(
-                            size = 19.dp,
-                            tint = Color(0xFF1D9BF0),
-                            onLightChip = true,
-                        )
+                        VerifiedBadge(size = 20.dp, tint = RoyalBlue)
                     }
                 }
-
-                Spacer(Modifier.height(3.dp))
-
-                // @username — копируется в 1 тап
+                Spacer(Modifier.height(4.dp))
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
                         .clickable {
                             clipboard.setText(AnnotatedString("@${session.username}"))
-                            usernameCopied = true
-                            android.widget.Toast.makeText(
-                                context,
-                                "@${session.username} скопирован",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
-                            scope.launch {
-                                kotlinx.coroutines.delay(1600)
-                                usernameCopied = false
-                            }
+                            android.widget.Toast.makeText(context, "Имя пользователя скопировано", android.widget.Toast.LENGTH_SHORT).show()
                         }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        "@${session.username}",
+                        "@${session.username} • ID: ${session.userKey.take(8).uppercase()}",
                         style = AltType.Caption,
-                        color = RoyalBlue,
-                        fontWeight = FontWeight.SemiBold,
+                        color = InkSecondary,
                         maxLines = 1,
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Icon(
-                        if (usernameCopied) Icons.Rounded.Verified else Icons.Rounded.ContentCopy,
-                        contentDescription = "Копировать @username",
-                        tint = RoyalBlue,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                // Однострочная капсула реального статуса защиты (текст не обрезается).
-                val capsuleBg = if (protectionActive) ProtectGreenBg else SearchBg
-                val capsuleBorder = if (protectionActive) ProtectGreen.copy(alpha = 0.45f) else Hairline
-                val capsuleFg = if (protectionActive) Color(0xFF14532D) else InkSecondary
-                Surface(
-                    color = capsuleBg,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, capsuleBorder),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable { protectionDialogOpen = true },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = if (protectionActive) ProtectGreen else InkSecondary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (protectionActive) "🛡️ Защита активна" else "🛡️ Защита не активна",
-                            style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = capsuleFg,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Visible,
-                        )
-                    }
                 }
             }
 
-            // ===== Компактные секции =====
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // --- О себе ---
-                ProfileLightCard {
-                    Text(
-                        "О себе",
-                        style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
-                        color = InkMain,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = bioText,
-                        onValueChange = { if (it.length <= 400) bioText = it },
-                        placeholder = { Text("Расскажите о себе…", style = AltType.Body, color = InkTertiary) },
-                        textStyle = AltType.Body,
-                        minLines = 2,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = SearchBg,
-                            unfocusedContainerColor = SearchBg,
-                            focusedTextColor = InkMain,
-                            unfocusedTextColor = InkMain,
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            cursorColor = RoyalBlue,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${bioText.length}/400",
-                            style = AltType.Meta,
-                            color = InkTertiary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            onClick = {
-                                persistDetails(newBio = bioText, toast = "Описание сохранено")
-                            },
-                            enabled = !detailsSaving,
-                            shape = RoundedCornerShape(11.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                            modifier = Modifier.height(38.dp),
-                        ) {
-                            if (detailsSaving) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            } else {
-                                Text(
-                                    "Сохранить",
-                                    color = Color.White,
-                                    style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
+            // ===== Блок 1: О себе · Живой статус · Интересы · Шифрование =====
+            ProfileBlock(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ProfileRow(
+                    title = "О себе",
+                    subtitle = bioText.ifEmpty { "Добавить" },
+                    onClick = {
+                        bioDraft = bioText
+                        bioDialogOpen = true
+                    },
+                )
+                ProfileDivider()
+                ProfileRow(
+                    title = "Живой статус",
+                    subtitle = moodStatus.ifEmpty { "Не выбран" },
+                    onClick = { moodDialogOpen = true },
+                )
+                ProfileDivider()
+                ProfileRow(
+                    title = "Интересы",
+                    subtitle = if (selectedInterests.isEmpty()) "Не выбраны" else selectedInterests.joinToString(", "),
+                    onClick = {
+                        interestsDraft = selectedInterests
+                        interestsSheetOpen = true
+                    },
+                )
+                ProfileDivider()
+                ProfileRow(
+                    title = "Шифрование и безопасность",
+                    subtitle = "E2EE · отпечаток ключа устройства",
+                    onClick = { securityDialogOpen = true },
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ===== Блок 2: QR-код профиля · Мои публикации · Архив чатов =====
+            ProfileBlock(modifier = Modifier.padding(horizontal = 16.dp)) {
+                ProfileRow(
+                    title = "QR-код профиля",
+                    subtitle = "@${session.username}",
+                    onClick = { qrDialogOpen = true },
+                )
+                ProfileDivider()
+                ProfileRow(
+                    title = "Мои публикации",
+                    subtitle = if (publications.isEmpty()) "Пока нет публикаций" else "${publications.size}",
+                    onClick = {
+                        postsDialogOpen = true
+                        publicationsLoading = true
+                        scope.launch {
+                            try {
+                                publications = repository.stories().filter { it.mine }
+                            } catch (_: Exception) { }
+                            publicationsLoading = false
                         }
-                    }
-                }
+                    },
+                )
+                ProfileDivider()
+                ProfileRow(
+                    title = "Архив чатов",
+                    subtitle = "Архивированные диалоги",
+                    onClick = { archiveDialogOpen = true },
+                )
+            }
 
-                // --- Статус: одна аккуратная строка выбора ---
-                ProfileLightCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { statusPickerOpen = true }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Живой статус",
-                            style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
-                            color = InkMain,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            moodStatus.ifBlank { "Не выбран" },
-                            style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
-                            color = if (moodStatus.isNotBlank()) RoyalBlue else InkTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = "Выбрать статус",
-                            tint = InkTertiary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
 
-                // --- Интересы (FlowRow, без обрезки) ---
-                val allInterestOptions = remember(selectedInterests) {
-                    (InterestOptions + selectedInterests.filter { it !in InterestOptions }).distinct()
-                }
-                ProfileLightCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Интересы",
-                            style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
-                            color = InkMain,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "Выбрано: ${selectedInterests.size}",
-                            style = AltType.Meta,
-                            color = InkTertiary,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        allInterestOptions.forEach { tag ->
-                            val active = tag in selectedInterests
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (active) RoyalBlue else SearchBg)
-                                    .clickable {
-                                        val next = if (active) selectedInterests - tag else selectedInterests + tag
-                                        selectedInterests = next
-                                        persistDetails(newInterests = next)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    if (active) "✓ $tag" else tag,
-                                    style = AltType.Caption.copy(
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = if (active) Color.White else InkSecondary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // --- Кнопки «QR-код» и «Добавить историю» ---
-                Row(
+    // ===== Диалог «О себе» =====
+    if (bioDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { bioDialogOpen = false },
+            containerColor = Paper,
+            title = { Text("О себе", color = InkMain, fontWeight = FontWeight.SemiBold) },
+            text = {
+                OutlinedTextField(
+                    value = bioDraft,
+                    onValueChange = { bioDraft = it.take(120) },
+                    placeholder = { Text("Расскажите о себе…", color = InkTertiary) },
+                    singleLine = false,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { qrOpen = true },
-                        shape = RoundedCornerShape(13.dp),
-                        border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.30f)),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(46.dp),
-                    ) {
-                        Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "QR-код",
-                            color = RoyalBlue,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            if (canPostStories) {
-                                launchStoryPicker()
-                            } else {
-                                premiumStoriesDialogOpen = true
-                            }
-                        },
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1.25f).height(46.dp),
-                    ) {
-                        Text(
-                            "📸 Истории",
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        if (!canPostStories) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.White.copy(alpha = 0.22f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    "Премиум",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    bioText = bioDraft.trim()
+                    bioDialogOpen = false
+                    persistDetails(newBio = bioText, toast = "Сохранено")
+                }) { Text("Сохранить", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { bioDialogOpen = false }) { Text("Отмена", color = InkSecondary) }
+            },
+        )
+    }
 
-                // Информационное окно для пользователей без подписки Премиум.
-                if (premiumStoriesDialogOpen) {
-                    Dialog(onDismissRequest = { premiumStoriesDialogOpen = false }) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Paper,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(22.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .background(RoyalBlue.copy(alpha = 0.12f), CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("👑", fontSize = 26.sp)
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "Истории — для Премиум",
-                                    style = AltType.SectionTitle,
-                                    color = InkMain,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Публикация историй на 24 часа доступна с подпиской АльтСвязь Премиум. Оформите её на нашем сайте — статус включится в мессенджере автоматически после оплаты.",
-                                    style = AltType.Body,
-                                    color = InkSecondary,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 20.sp,
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                Button(
-                                    onClick = {
-                                        premiumStoriesDialogOpen = false
-                                        try {
-                                            val intent = Intent(
-                                                Intent.ACTION_VIEW,
-                                                android.net.Uri.parse("https://neurorodion.github.io/altsvyaz/#pro"),
-                                            )
-                                            context.startActivity(intent)
-                                        } catch (_: Exception) { }
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                                ) {
-                                    Text(
-                                        "👑 Оформить Премиум на сайте",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                TextButton(onClick = { premiumStoriesDialogOpen = false }) {
-                                    Text("Позже", color = InkSecondary, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // --- Компактная проверка личности (раскрывается по нажатию) ---
-                if (!verified && !isCreator) {
-                    ProfileLightCard {
+    // ===== Диалог «Живой статус» =====
+    if (moodDialogOpen) {
+        Dialog(onDismissRequest = { moodDialogOpen = false }) {
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Живой статус", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    MoodOptions.forEach { option ->
+                        val selected = moodStatus == option
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { verifyExpanded = !verifyExpanded },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Verified, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Получить синюю галочку",
-                                style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
-                                color = InkMain,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = InkTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (verifyExpanded) {
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                "Разместите код в описании официальной страницы или канала и нажмите «Проверить автоматически».",
-                                style = AltType.Caption,
-                                color = InkSecondary,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Surface(
-                                color = RoyalBlue.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        verifyCode.ifEmpty { "ALTSVYAZ-••••" },
-                                        color = RoyalBlue,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    IconButton(onClick = {
-                                        if (verifyCode.isNotEmpty()) {
-                                            clipboard.setText(AnnotatedString(verifyCode))
-                                            copied = true
-                                        }
-                                    }) {
-                                        Icon(
-                                            if (copied) Icons.Rounded.Verified else Icons.Rounded.ContentCopy,
-                                            contentDescription = "Копировать код",
-                                            tint = RoyalBlue,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = officialUrl,
-                                onValueChange = { officialUrl = it },
-                                placeholder = { Text("Ссылка на официальную страницу / канал", color = InkTertiary, style = AltType.Caption) },
-                                textStyle = AltType.Body,
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = SearchBg,
-                                    unfocusedContainerColor = SearchBg,
-                                    focusedTextColor = InkMain,
-                                    unfocusedTextColor = InkMain,
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    cursorColor = RoyalBlue,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    val url = officialUrl.trim()
-                                    if (url.isEmpty()) {
-                                        verifyMessage = "Вставьте ссылку на официальную страницу или канал"
-                                        verifyError = true
-                                        return@Button
-                                    }
-                                    checking = true
-                                    verifyMessage = ""
-                                    scope.launch {
-                                        val (obj, _) = repository.autoCheckVerification(url)
-                                        checking = false
-                                        val okVerified = obj?.optBoolean("verified", false) == true ||
-                                            obj?.optBoolean("is_verified", false) == true
-                                        if (okVerified) {
-                                            verified = true
-                                            session.isVerified = true
-                                            verifyMessage = "Личность подтверждена — синяя галочка активирована!"
-                                            verifyError = false
-                                        } else {
-                                            verifyMessage = Json.get(obj, "error")
-                                                .ifEmpty { Json.get(obj, "message") }
-                                                .ifEmpty { "Не удалось подтвердить. Попробуйте ещё раз." }
-                                            verifyError = true
-                                        }
-                                    }
-                                },
-                                enabled = !checking,
-                                modifier = Modifier.fillMaxWidth().height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            ) {
-                                if (checking) {
-                                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                                } else {
-                                    Text("Проверить автоматически", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                }
-                            }
-                            if (verifyMessage.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    verifyMessage,
-                                    color = if (verifyError) Color(0xFFDC2626) else OnlineGreen,
-                                    style = AltType.Caption,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // --- Публикации / Архив ---
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    tabs.forEachIndexed { index, label ->
-                        val active = selectedTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(if (active) RoyalBlue.copy(alpha = 0.12f) else Paper)
-                                .clickable { selectedTab = index },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                style = AltType.Caption.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
-                                color = if (active) RoyalBlue else InkSecondary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                ProfileLightCard {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Person,
-                            contentDescription = null,
-                            tint = InkTertiary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (selectedTab == 0) "Пока нет публикаций" else "Архив публикаций пуст",
-                            style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
-                            color = InkSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp).navigationBarsPadding())
-            }
-        }
-    }
-
-    // ===== Диалог реального отпечатка ключа устройства =====
-    if (protectionDialogOpen) {
-        AlertDialog(
-            onDismissRequest = { protectionDialogOpen = false },
-            containerColor = Paper,
-            shape = RoundedCornerShape(20.dp),
-            title = {
-                Text(
-                    if (protectionActive) "🛡️ Защита активна" else "🛡️ Защита не активна",
-                    color = InkMain,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        "Сквозное шифрование E2EE: ECDH P-256 + HKDF-SHA256 + AES-256-GCM. " +
-                            "У каждого сообщения своя случайная 16-байтная соль.",
-                        style = AltType.Caption,
-                        color = InkSecondary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Приватный ключ: " + when {
-                            protectionHardware -> "аппаратный AndroidKeyStore"
-                            protectionActive -> "защищённое хранилище устройства"
-                            else -> "не создан"
-                        },
-                        style = AltType.Caption,
-                        color = InkMain,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        color = SearchBg,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            Text("Отпечаток ключа устройства", style = AltType.Meta, color = InkTertiary)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                deviceFingerprint.ifEmpty { "—" }.uppercase().chunked(4).joinToString(" "),
-                                style = AltType.Body.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                                color = RoyalBlue,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    protectionDialogOpen = false
-                    onOpenSecurity()
-                }) {
-                    Text("Подробнее", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { protectionDialogOpen = false }) {
-                    Text("Закрыть", color = InkSecondary)
-                }
-            },
-        )
-    }
-
-    // ===== Диалог выбора статуса =====
-    if (statusPickerOpen) {
-        AlertDialog(
-            onDismissRequest = { statusPickerOpen = false },
-            containerColor = Paper,
-            shape = RoundedCornerShape(20.dp),
-            title = { Text("Живой статус", color = InkMain, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    MoodOptions.forEach { option ->
-                        val active = moodStatus == option
-                        Surface(
-                            color = if (active) RoyalBlue.copy(alpha = 0.10f) else SearchBg,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
                                 .clickable {
-                                    val next = if (active) "" else option
-                                    moodStatus = next
-                                    statusPickerOpen = false
-                                    persistDetails(newMood = next)
-                                },
+                                    moodStatus = option
+                                    moodDialogOpen = false
+                                    persistDetails(newMood = option, toast = "Статус обновлён")
+                                }
+                                .padding(vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 option,
-                                style = AltType.Body.copy(fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal),
-                                color = if (active) RoyalBlue else InkMain,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (selected) RoyalBlue else InkMain,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (selected) {
+                                Text("✓", color = RoyalBlue, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            moodStatus = ""
+                            moodDialogOpen = false
+                            persistDetails(newMood = "", toast = "Статус скрыт")
+                        }) { Text("Сбросить", color = InkSecondary) }
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Шторка «Интересы» =====
+    if (interestsSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { interestsSheetOpen = false },
+            sheetState = sheetState,
+            containerColor = Paper,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 20.dp),
+            ) {
+                Text("Интересы", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (InterestOptions + interestsDraft.filter { it !in InterestOptions }).forEach { tag ->
+                        val on = tag in interestsDraft
+                        Surface(
+                            color = if (on) RoyalBlue else SearchBg,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.clickable {
+                                interestsDraft = if (on) interestsDraft - tag else interestsDraft + tag
+                            },
+                        ) {
+                            Text(
+                                tag,
+                                style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
+                                color = if (on) Color.White else InkMain,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    moodStatus = ""
-                    statusPickerOpen = false
-                    persistDetails(newMood = "")
-                }) {
-                    Text("Сбросить", color = InkSecondary)
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = {
+                        selectedInterests = interestsDraft
+                        interestsSheetOpen = false
+                        persistDetails(newInterests = selectedInterests, toast = "Интересы сохранены")
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    if (detailsSaving) {
+                        Text("Сохранение…", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Text("Сохранить", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 
-    // ===== Диалог «QR-код» =====
-    if (qrOpen) {
-        Dialog(onDismissRequest = { qrOpen = false }) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Paper) {
-                Column(modifier = Modifier.padding(22.dp).fillMaxWidth()) {
-                    Text("QR-код профиля", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+    // ===== Диалог «Шифрование и безопасность» =====
+    if (securityDialogOpen) {
+        val rawFp = remember(session.userKey, securityDialogOpen) {
+            try {
+                CryptoE2EE.ensureKeys(context, session.userKey)
+                CryptoE2EE.deviceFingerprint(context, session.userKey)
+            } catch (_: Exception) { "" }
+        }.uppercase().replace(" ", "").replace("-", "")
+        val fpGroups = if (rawFp.isBlank()) "—" else rawFp.chunked(4).take(4).joinToString(" ")
+        Dialog(onDismissRequest = { securityDialogOpen = false }) {
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("Шифрование и безопасность", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(14.dp))
+                    Text("ОТПЕЧАТОК КЛЮЧА УСТРОЙСТВА", style = AltType.Meta, color = InkTertiary, letterSpacing = 0.8.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            fpGroups,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 17.sp,
+                            color = InkMain,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(rawFp))
+                                android.widget.Toast.makeText(context, "Отпечаток скопирован", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Антифрод-фильтр", if (session.antiScamEnabled) "Включён" else "Выключен")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Код-пароль на вход", if (session.pinEnabled) "Включён" else "Выключен")
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = {
+                            securityDialogOpen = false
+                            onOpenSecurity()
+                        }) { Text("Подробнее", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = { securityDialogOpen = false }) { Text("Закрыть", color = InkSecondary) }
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Диалог «QR-код профиля» =====
+    if (qrDialogOpen) {
+        Dialog(onDismissRequest = { qrDialogOpen = false }) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SearchBg, RoundedCornerShape(24.dp))
+                    .padding(0.dp),
+            ) {
+                // Лёгкий узорчатый фон мессенджера
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val step = 22.dp.toPx()
+                    var y = 0f
+                    var row = 0
+                    while (y < size.height + step) {
+                        var x = if (row % 2 == 0) 0f else step / 2f
+                        while (x < size.width + step) {
+                            drawCircle(
+                                color = Color(0xFF1A6DFF).copy(alpha = 0.07f),
+                                radius = 1.6.dp.toPx(),
+                                center = Offset(x, y),
+                            )
+                            x += step
+                        }
+                        y += step
+                        row++
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "QR-код профиля",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = InkMain,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(20.dp),
+                        shadowElevation = 4.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                ProfileQrCode(data = qrPayload, sizeDp = 204)
+                                // Логотип АльтСвязь по центру QR-кода
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .background(Color.White, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BrandAvatar(
+                                        kind = BrandKind.CHANNEL,
+                                        size = 44,
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AvatarCircle(
+                                    seed = displayName,
+                                    size = 28,
+                                    bitmap = avatarBitmap,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "@${session.username}",
+                                    style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                                    color = InkMain,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = {
+                            try {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Мой профиль АльтСвязь: @${session.username} · $inviteLink")
+                                }
+                                context.startActivity(Intent.createChooser(share, "Поделиться QR-кодом"))
+                            } catch (_: Exception) { }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                    ) {
+                        Text("Поделиться QR-кодом", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            qrDialogOpen = false
+                            scanResult = ""
+                            scanDialogOpen = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                    ) {
+                        Text("Сканировать QR-код", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = { qrDialogOpen = false }) {
+                        Text("Закрыть", color = InkSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Сканер QR-кода камерой =====
+    if (scanDialogOpen) {
+        Dialog(onDismissRequest = { scanDialogOpen = false }) {
+            Surface(color = Color(0xFF0B0F17), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
-                            .background(SearchBg, RoundedCornerShape(16.dp))
-                            .border(1.dp, RoyalBlue.copy(alpha = 0.20f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center,
+                            .height(320.dp)
+                            .background(Color.Black, RoundedCornerShape(14.dp)),
                     ) {
-                        Icon(Icons.Rounded.QrCode2, contentDescription = "QR-код профиля", tint = palette.accent, modifier = Modifier.size(140.dp))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "@${session.username}",
-                        style = AltType.SectionTitle,
-                        color = InkMain,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        inviteLink,
-                        style = AltType.Caption,
-                        color = InkSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(inviteLink))
-                                android.widget.Toast.makeText(context, "Ссылка скопирована", android.widget.Toast.LENGTH_SHORT).show()
-                                qrOpen = false
+                        QrCameraScanner(
+                            modifier = Modifier.fillMaxSize(),
+                            onDetected = { raw ->
+                                scanResult = raw
+                                scanDialogOpen = false
+                                val parsedUsername = Regex("username=([A-Za-z0-9_.]+)").find(raw)?.groupValues?.getOrNull(1)
+                                val parsedRef = Regex("ref=([A-Za-z0-9_.]+)").find(raw)?.groupValues?.getOrNull(1)
+                                val uname = parsedUsername ?: parsedRef
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (uname != null) "Профиль: @$uname" else "QR-код распознан",
+                                    android.widget.Toast.LENGTH_LONG,
+                                ).show()
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            modifier = Modifier.weight(1.2f),
-                        ) {
-                            Text("Скопировать", color = Color.White, fontWeight = FontWeight.SemiBold, style = AltType.Caption, maxLines = 1)
-                        }
-                        TextButton(onClick = { qrOpen = false }, modifier = Modifier.weight(0.8f)) {
-                            Text("Закрыть", color = InkSecondary, fontWeight = FontWeight.SemiBold, style = AltType.Caption, maxLines = 1)
+                            parse = { raw -> raw?.trim()?.takeIf { it.isNotEmpty() } },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { scanDialogOpen = false }) {
+                            Text("Закрыть", color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1245,76 +793,66 @@ fun MyProfileScreen(
         }
     }
 
-    // Диалог «Моя история»: фото + подпись + публикация (24ч)
-    if (addStoryOpen) {
-        val preview = remember(newStoryB64) { decodeBase64Image(newStoryB64) }
-        Dialog(onDismissRequest = { if (!publishStoryBusy) { addStoryOpen = false; newStoryB64 = "" } }) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Paper, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text(
-                        "Новая история",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = InkMain,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    if (preview != null) {
-                        Image(
-                            bitmap = preview.asImageBitmap(),
-                            contentDescription = "Превью истории",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .background(Color.White, RoundedCornerShape(16.dp)),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = newStoryCaption,
-                        onValueChange = { if (it.length <= 280) newStoryCaption = it },
-                        placeholder = { Text("Подпись к истории…", color = InkTertiary) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFFFFFFFF),
-                            unfocusedContainerColor = Color(0xFFFFFFFF),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(
-                            onClick = {
-                                if (!publishStoryBusy) {
-                                    addStoryOpen = false
-                                    newStoryB64 = ""
+    // ===== Диалог «Мои публикации» =====
+    if (postsDialogOpen) {
+        Dialog(onDismissRequest = { postsDialogOpen = false }) {
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Мои публикации", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    if (publicationsLoading) {
+                        Text("Загрузка…", style = AltType.Body, color = InkSecondary)
+                    } else if (publications.isEmpty()) {
+                        Text("Пока нет публикаций", style = AltType.Body, color = InkSecondary)
+                    } else {
+                        Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            publications.take(20).forEach { story ->
+                                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                    Text(
+                                        story.caption.ifBlank { "Публикация" },
+                                        style = AltType.Body,
+                                        color = InkMain,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        story.createdAt.take(16).replace("T", " "),
+                                        style = AltType.Meta,
+                                        color = InkTertiary,
+                                    )
                                 }
-                            },
-                        ) {
-                            Text("Отмена", color = InkSecondary)
-                        }
-                        Spacer(Modifier.size(8.dp))
-                        Button(
-                            onClick = { publishStory() },
-                            enabled = !publishStoryBusy && newStoryB64.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            if (publishStoryBusy) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Text("Опубликовать", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
                             }
                         }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = {
+                            postsDialogOpen = false
+                            onAddStory()
+                        }) { Text("Добавить историю", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
+                        TextButton(onClick = { postsDialogOpen = false }) { Text("Закрыть", color = InkSecondary) }
+                    }
+                }
+            }
+        }
+    }
+
+    // ===== Диалог «Архив чатов» =====
+    if (archiveDialogOpen) {
+        Dialog(onDismissRequest = { archiveDialogOpen = false }) {
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Архив чатов", style = MaterialTheme.typography.titleMedium, color = InkMain, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Архив чатов пуст. Диалоги, которые вы архивируете, появятся здесь.",
+                        style = AltType.Body,
+                        color = InkSecondary,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { archiveDialogOpen = false }) { Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -1322,16 +860,108 @@ fun MyProfileScreen(
     }
 }
 
-/** Лёгкая светлая карточка секции профиля. */
+/** Строгий белый блок профиля (скругление 16.dp, без цветных рамок). */
 @Composable
-private fun ProfileLightCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun ProfileBlock(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     Surface(
         color = Paper,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Hairline),
         shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), content = content)
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/** Строка-пункт профиля с тонкой стрелкой. */
+@Composable
+private fun ProfileRow(
+    title: String,
+    subtitle: String = "",
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = InkMain,
+                fontWeight = FontWeight.Normal,
+            )
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = AltType.Caption,
+                    color = InkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = InkTertiary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProfileDivider() {
+    HorizontalDivider(
+        color = Hairline,
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = 16.dp),
+    )
+}
+
+/** Синий QR-код профиля (ZXing), рисуется по модулям. */
+@Composable
+private fun ProfileQrCode(data: String, sizeDp: Int = 204) {
+    val matrix = remember(data) {
+        try {
+            val hints = mapOf(
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
+            )
+            QRCodeWriter().encode(data, BarcodeFormat.QR_CODE, sizeDp * 2, sizeDp * 2, hints)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    if (matrix != null) {
+        Canvas(modifier = Modifier.size(sizeDp.dp)) {
+            val n = matrix.width
+            val cell = this.size.width / n
+            drawRect(Color.White)
+            for (y in 0 until n) {
+                for (x in 0 until n) {
+                    if (matrix[x, y]) {
+                        drawRect(
+                            color = Color(0xFF1A6DFF),
+                            topLeft = Offset(x * cell, y * cell),
+                            size = Size(cell + 0.4f, cell + 0.4f),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Box(modifier = Modifier.size(sizeDp.dp), contentAlignment = Alignment.Center) {
+            Text("Не удалось построить QR-код", color = InkSecondary, fontSize = 13.sp)
+        }
     }
 }

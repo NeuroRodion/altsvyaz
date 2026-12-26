@@ -110,13 +110,18 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.BuildConfig
 import ru.neurorodion.altsvyaz.DeviceUtils
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.IconButton
 import ru.neurorodion.altsvyaz.data.Account
+import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.push.AltSvyazPushService
 import ru.neurorodion.altsvyaz.push.BootReceiver
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.centerCrop
 import ru.neurorodion.altsvyaz.ui.components.compressJpeg
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
@@ -148,6 +153,7 @@ fun SettingsScreen(
     onOpenPrivacy: () -> Unit = {},
     onOpenSupport: () -> Unit = {},
     onOpenChat: (code: String, title: String) -> Unit = { _, _ -> },
+    onAccountSwitched: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -202,6 +208,7 @@ fun SettingsScreen(
     var biometricEnabled by remember { mutableStateOf(session.biometricEnabled) }
     var pinDialogOpen by remember { mutableStateOf(false) }
     var pinDialogForBiometric by remember { mutableStateOf(false) }
+    var securityDialogOpen by remember { mutableStateOf(false) }
     val biometricAvailable = remember { ru.neurorodion.altsvyaz.ui.components.isBiometricAvailable(context) }
 
     // Включение фоновых уведомлений: сначала разрешение Android 13+, затем запуск сервиса
@@ -384,12 +391,12 @@ fun SettingsScreen(
                                     maxLines = 2,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (isCreator || session.isVerified) {
-                                    Icon(
-                                        Icons.Rounded.Verified,
-                                        contentDescription = "Создатель",
+                                val showMyBadge = session.isVerified || isCreator
+                                if (showMyBadge) {
+                                    VerifiedBadge(
+                                        size = 16.dp,
                                         tint = RoyalBlue,
-                                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                                        modifier = Modifier.padding(start = 4.dp),
                                     )
                                 }
                             }
@@ -529,6 +536,13 @@ fun SettingsScreen(
             item {
                 SettingsSectionLabel("Конфиденциальность и безопасность")
                 SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Lock,
+                        title = "Безопасность и защита",
+                        subtitle = "E2EE, отпечаток ключа, антифрод",
+                        onClick = { securityDialogOpen = true },
+                    )
+                    SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Shield,
                         title = "Конфиденциальность",
@@ -806,6 +820,7 @@ fun SettingsScreen(
                                     if (index != active) {
                                         session.switchAccount(index)
                                         refreshNonce++
+                                        onAccountSwitched()
                                     }
                                     accountsOpen = false
                                 }
@@ -827,14 +842,10 @@ fun SettingsScreen(
                                         maxLines = 2,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    if (acc.isVerified || DeviceUtils.isCreator(acc.username, acc.displayName)) {
+                                    val accCreator = acc.isCreator || DeviceUtils.isCreator(acc.username, acc.displayName)
+                                    if (acc.isVerified || accCreator) {
                                         Spacer(Modifier.size(4.dp))
-                                        Icon(
-                                            Icons.Rounded.Verified,
-                                            contentDescription = "Подтверждён",
-                                            tint = Color(0xFF1D9BF0),
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                        VerifiedBadge(size = 16.dp, tint = RoyalBlue)
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -888,6 +899,7 @@ fun SettingsScreen(
                                                 val newIdx = index.coerceIn(0, remaining.size - 1)
                                                 session.switchAccount(newIdx)
                                                 refreshNonce++
+                                                onAccountSwitched()
                                             } else {
                                                 accountsOpen = false
                                                 onLogout()
@@ -930,8 +942,83 @@ fun SettingsScreen(
                 accountsOpen = false
                 accountsTick++
                 refreshNonce++
+                onAccountSwitched()
             },
         )
+    }
+
+    // ===== «Безопасность и защита»: строгий инженерный экран =====
+    if (securityDialogOpen) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val rawFp = remember(session.userKey, securityDialogOpen) {
+            try {
+                CryptoE2EE.ensureKeys(context, session.userKey)
+                CryptoE2EE.deviceFingerprint(context, session.userKey)
+            } catch (_: Exception) { "" }
+        }.uppercase().replace(" ", "").replace("-", "")
+        val fpGroups = if (rawFp.isBlank()) "—" else rawFp.chunked(4).take(4).joinToString(" ")
+        Dialog(onDismissRequest = { securityDialogOpen = false }) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        "Безопасность и защита",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = InkMain,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "ОТПЕЧАТОК КЛЮЧА УСТРОЙСТВА",
+                        style = AltType.Meta,
+                        color = InkTertiary,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            fpGroups,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 17.sp,
+                            color = InkMain,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(rawFp))
+                                Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = "Скопировать отпечаток",
+                                tint = RoyalBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Антифрод-фильтр", if (antiScamEnabled) "Включён" else "Выключен")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Код-пароль на вход", if (pinEnabled) "Включён" else "Выключен")
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { securityDialogOpen = false }) {
+                            Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // «Кто может писать мне» — красивый выбор из 3 вариантов
@@ -1685,6 +1772,7 @@ private fun AddAccountDialog(
                                             avatarB64 = if (serverAvatar.isNotEmpty())
                                                 serverAvatar.substringAfter(",").trim() else "",
                                             isVerified = Json.bool(obj, "is_verified") || Json.bool(obj, "verified"),
+                                            isCreator = DeviceUtils.isCreator(uName, dn),
                                             isPro = Json.bool(obj, "is_pro"),
                                             recoveryCode = Json.get(obj, "recovery_code"),
                                         )

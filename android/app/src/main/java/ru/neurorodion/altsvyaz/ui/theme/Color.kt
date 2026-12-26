@@ -31,7 +31,7 @@ val DarkAccentEnd = Color(0xFF0D55D8)
 val DarkFill = Color(0xFF1E293B)
 
 // Статусные цвета
-val OnlineGreen = Color(0xFF10B981)
+val OnlineGreen = Color(0xFF22C55E)
 val Error = Color(0xFFDC2626)
 val WarningAmber = Color(0xFFF59E0B)
 

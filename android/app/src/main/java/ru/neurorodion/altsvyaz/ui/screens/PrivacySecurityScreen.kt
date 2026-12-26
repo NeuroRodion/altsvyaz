@@ -1,5 +1,6 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Camera
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
@@ -58,6 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.BuildConfig
+import ru.neurorodion.altsvyaz.data.CryptoE2EE
 import ru.neurorodion.altsvyaz.data.DeviceInfo
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
@@ -74,6 +81,7 @@ import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
 import ru.neurorodion.altsvyaz.ui.theme.Paper
+import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.paletteFor
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -119,42 +127,64 @@ fun PrivacySecurityScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
         ) {
-            // ---------- Шлем «Защита» ----------
+            // ---------- Инженерный блок «Безопасность и защита» ----------
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                        .background(
-                            Brush.verticalGradient(listOf(palette.gradientStart, palette.gradientEnd)),
-                            RoundedCornerShape(22.dp),
-                        )
-                        .padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .background(Color.White.copy(0.20f), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color.White.copy(0.35f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                val ctx = LocalContext.current
+                val clipboard = LocalClipboardManager.current
+                val rawFp = remember(session.userKey) {
+                    try {
+                        CryptoE2EE.ensureKeys(ctx, session.userKey)
+                        CryptoE2EE.deviceFingerprint(ctx, session.userKey)
+                    } catch (_: Exception) { "" }
+                }.uppercase().replace(" ", "").replace("-", "")
+                val fpGroups = if (rawFp.isBlank()) "—" else rawFp.chunked(4).take(4).joinToString(" ")
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    SectionLabel("Безопасность и защита")
+                    SectionCard {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text(
+                                "ОТПЕЧАТОК КЛЮЧА УСТРОЙСТВА",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkTertiary,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    fpGroups,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 17.sp,
+                                    color = InkMain,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(rawFp))
+                                        Toast.makeText(ctx, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ContentCopy,
+                                        contentDescription = "Скопировать отпечаток",
+                                        tint = RoyalBlue,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                            HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                            SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                            HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                            SecureParamRow("Антифрод-фильтр", if (session.antiScamEnabled) "Включён" else "Выключен")
+                            HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                            SecureParamRow("Код-пароль на вход", if (session.pinEnabled) "Включён" else "Выключен")
+                        }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Защита АльтСвязь: Активна",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "AES-256-GCM + TLS",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(0.82f),
-                        fontWeight = FontWeight.Medium,
-                    )
                 }
             }
 

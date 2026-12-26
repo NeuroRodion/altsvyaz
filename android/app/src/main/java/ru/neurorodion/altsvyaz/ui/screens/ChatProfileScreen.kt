@@ -44,6 +44,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +84,7 @@ import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
+import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
 import ru.neurorodion.altsvyaz.ui.theme.Background
@@ -336,12 +340,7 @@ fun ChatProfileScreen(
                         // подтверждённого профиля или создателя.
                         if (profile.official || profile.verified || profile.creator) {
                             Spacer(Modifier.width(8.dp))
-                            Icon(
-                                Icons.Rounded.Verified,
-                                contentDescription = "Официально",
-                                tint = Color(0xFF2563EB),
-                                modifier = Modifier.size(24.dp),
-                            )
+                            VerifiedBadge(size = 24.dp, tint = Color(0xFF1A6DFF), onLightChip = true)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -367,19 +366,19 @@ fun ChatProfileScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .background(Color(0xFF4ADE80), CircleShape),
+                                        .background(Color(0xFF22C55E), CircleShape)
+                                        .border(1.5.dp, Color.White, CircleShape),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "● в сети",
+                                    "в сети",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = Color.White,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             } else {
-                                val lastSeenText = formatLastSeen(false, presenceLastSeen)
                                 Text(
-                                    if (lastSeenText == "—") "был(а) давно" else lastSeenText,
+                                    formatLastSeen(false, presenceLastSeen),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = Color.White.copy(alpha = 0.92f),
                                     fontWeight = FontWeight.Medium,
@@ -955,137 +954,86 @@ fun ChatProfileScreen(
     }
 
     if (e2eeCardOpen) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val fpRaw = profile.e2eeFingerprint.uppercase().replace(" ", "").replace("-", "")
+        val fpGroups = if (fpRaw.isBlank()) "—" else fpRaw.chunked(4).take(4).joinToString(" ")
         androidx.compose.ui.window.Dialog(onDismissRequest = { e2eeCardOpen = false }) {
-            Surface(
-                color = Paper,
-                shape = RoundedCornerShape(20.dp),
-                shadowElevation = 8.dp,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier.size(52.dp).background(Color(0xFF16A34A).copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(
-                        "Сквозное шифрование E2EE",
+                        "Шифрование и безопасность",
                         style = MaterialTheme.typography.titleMedium,
                         color = InkMain,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkTertiary,
+                        letterSpacing = 0.8.sp,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Сообщения шифруются на устройстве (ECDH P-256 + HKDF-SHA256 + AES-256-GCM). Даже сервер не видит переписку.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (profile.e2eeFingerprint.isNotBlank()) {
-                        Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Отпечаток ключей пары (8 знаков)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkTertiary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            profile.e2eeFingerprint,
-                            style = MaterialTheme.typography.headlineSmall,
+                            fpGroups,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 17.sp,
                             color = InkMain,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
                         )
-                        if (profile.e2eeSymbols.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "4 символа проверки",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkTertiary,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                profile.e2eeSymbols.forEach { sym ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .background(Color(0xFF16A34A).copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(sym, fontSize = 24.sp)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Сверьте отпечаток и символы с собеседником по другому каналу связи, чтобы исключить подмену ключей.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        // Проверка 8-значного отпечатка: введите отпечаток собеседника для сверки
-                        OutlinedTextField(
-                            value = fingerprintInput,
-                            onValueChange = {
-                                fingerprintInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == ' ' }.take(12)
-                                fingerprintChecked = null
-                            },
-                            placeholder = { Text("Введите 8-значный отпечаток", color = InkTertiary, style = MaterialTheme.typography.bodySmall) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
+                        IconButton(
                             onClick = {
-                                val entered = fingerprintInput.replace(" ", "").replace("-", "").uppercase()
-                                val expected = profile.e2eeFingerprint.replace(" ", "").replace("-", "").uppercase()
-                                fingerprintChecked = entered.isNotEmpty() && entered == expected
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(fpRaw))
+                                Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
                             },
-                            enabled = fingerprintInput.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            modifier = Modifier.size(36.dp),
                         ) {
-                            Text("Проверить отпечаток", color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
-                        }
-                        val checked = fingerprintChecked
-                        if (checked != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                if (checked) "✓ Отпечаток совпадает — ключи подтверждены"
-                                else "✕ Отпечаток не совпадает. Не отправляйте конфиденциальные данные.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (checked) Color(0xFF16A34A) else Color(0xFFDC2626),
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                            )
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = RoyalBlue, modifier = Modifier.size(18.dp))
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = { e2eeCardOpen = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                        shape = RoundedCornerShape(22.dp),
-                    ) {
-                        Text("Понятно", color = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Антифрод-фильтр", if (session?.antiScamEnabled != false) "Включён" else "Выключен")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Код-пароль на вход", if (session?.pinEnabled == true) "Включён" else "Выключен")
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Сверьте отпечаток с собеседником по другому каналу связи, чтобы исключить подмену ключей.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = { e2eeCardOpen = false }, modifier = Modifier.align(Alignment.End)) {
+                        Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
+    }
+}
+
+/** Строка списка параметров безопасности (моноширинный инженерный стиль). */
+@Composable
+internal fun SecureParamRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = InkSecondary, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkMain,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+        )
     }
 }
 
@@ -1200,23 +1148,17 @@ private fun MemberRow(
                 )
                 if (person.verified || DeviceUtils.isCreator(person.username, person.nick)) {
                     Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.Rounded.Verified,
-                        contentDescription = "Подтверждён",
-                        tint = Color(0xFF2563EB),
-                        modifier = Modifier.size(18.dp),
-                    )
+                    VerifiedBadge(size = 16.dp, tint = Color(0xFF1A6DFF))
                 }
             }
             Text(
                 when {
                     person.isTyping -> "✍️ печатает…"
-                    person.isOnline -> "🟢 в сети"
-                    person.onlineLabel.isNotBlank() -> person.onlineLabel
-                    else -> ru.neurorodion.altsvyaz.ui.components.formatLastSeen(false, person.lastSeenAt)
+                    person.isOnline -> "в сети"
+                    else -> formatLastSeen(false, person.lastSeenAt)
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (person.isTyping) RoyalBlue else if (person.isOnline) Color(0xFF10B981) else InkSecondary,
+                color = if (person.isTyping) RoyalBlue else if (person.isOnline) Color(0xFF22C55E) else InkSecondary,
                 maxLines = 1,
             )
         }

@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
@@ -105,15 +107,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.data.AntiScamGuard
+import androidx.compose.material.icons.rounded.ContentCopy
 import ru.neurorodion.altsvyaz.data.CryptoE2EE
+import ru.neurorodion.altsvyaz.data.Message
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
+import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
-import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.ChatTarget
 import ru.neurorodion.altsvyaz.DeviceUtils
@@ -341,7 +345,14 @@ fun MessageScreen(
                     loading = false
                 }
                 else -> {
-                    val (msgs, peer) = repository.dmMessages(code)
+                    // Таймаут защищает «Избранное» и личные чаты от бесконечного спиннера
+                    // при медленном ответе сервера — экран всё равно откроется.
+                    val (msgs, peer) = try {
+                        kotlinx.coroutines.withTimeoutOrNull(8000) { repository.dmMessages(code) }
+                            ?: (emptyList<Message>() to null)
+                    } catch (_: Exception) {
+                        emptyList<Message>() to null
+                    }
                     // E2EE: гарантируем публикацию собственного ключа; peer_public_key
                     // подтягивается из ответа /api/dm.
                     try { repository.publishOwnKey(context) } catch (_: Exception) { }
@@ -901,10 +912,9 @@ fun MessageScreen(
         val statusText = when {
             isChannel || isUserChannel -> ""
             peerTyping -> "✍️ печатает..."
-            peerOnline && session.showBattery && peerBattery >= 0 -> "🟢 в сети · 🔋 $peerBattery%"
-            peerOnline -> "🟢 в сети"
-            peerOnlineLabel.isNotEmpty() -> peerOnlineLabel
-            else -> formatLastSeen(false, peerLastSeen)
+            peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
+            peerOnline -> "в сети"
+            else -> if (peerLastSeen > 0) formatLastSeen(false, peerLastSeen) else "был(а) недавно"
         }
         val data = ProfileData(
             title = target.title,
@@ -938,110 +948,80 @@ fun MessageScreen(
         onOpenProfile(data)
     }
 
-    // Карточка «Сквозное шифрование E2EE» с 8-значным отпечатком ключей и 4 символами проверки.
+    // Строгий инженерный экран E2EE: моноширинный отпечаток, копирование и параметры защиты.
     if (e2eeCardOpen) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         val fp = remember(peerPublicKey, session.userKey) {
             CryptoE2EE.fingerprint(context, session.userKey, peerPublicKey)
         }
         val symbols = remember(peerPublicKey, session.userKey) {
             CryptoE2EE.verificationSymbols(context, session.userKey, peerPublicKey)
         }
+        val fpRaw = fp.uppercase().replace(" ", "").replace("-", "")
+        val fpGroups = if (fpRaw.isBlank()) "—" else fpRaw.chunked(4).take(4).joinToString(" ")
         androidx.compose.ui.window.Dialog(onDismissRequest = { e2eeCardOpen = false }) {
-            Surface(
-                color = Color.White,
-                shape = RoundedCornerShape(20.dp),
-                shadowElevation = 8.dp,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier.size(52.dp).background(OnlineGreen.copy(alpha = 0.14f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = OnlineGreen, modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.height(10.dp))
+            Surface(color = Paper, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
+                Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(
-                        "Сквозное шифрование E2EE",
+                        "Шифрование и безопасность",
                         style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                         color = InkMain,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = InkTertiary,
+                        letterSpacing = 0.8.sp,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Сообщения шифруются на устройстве (ECDH P-256 + HKDF-SHA256 + AES-256-GCM). Даже сервер не видит переписку.",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    if (fp.isNotBlank()) {
-                        Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Отпечаток ключей пары (8 знаков)",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = InkTertiary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            fpGroups,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 17.sp,
+                            color = InkMain,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
                         )
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(fpRaw))
+                                Toast.makeText(context, "Отпечаток скопирован", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Скопировать отпечаток", tint = RoyalBlue, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (symbols.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            fp,
-                            style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
-                            color = InkMain,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 3.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        if (symbols.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                "4 символа проверки",
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                color = InkTertiary,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                symbols.forEach { sym ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .background(OnlineGreen.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(sym, fontSize = 24.sp)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Сверьте отпечаток и символы с собеседником по другому каналу связи, чтобы исключить подмену ключей.",
+                            "Символы проверки: " + symbols.joinToString("  "),
                             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                             color = InkSecondary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    } else {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Ключ собеседника ещё не получен. Откройте чат позже или попросите собеседника обновить приложение.",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
-                    androidx.compose.material3.Button(
-                        onClick = { e2eeCardOpen = false },
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                        shape = RoundedCornerShape(22.dp),
-                    ) {
-                        Text("Понятно", color = Color.White)
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Резервная копия", "PBKDF2-SHA256")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Антифрод-фильтр", if (session.antiScamEnabled) "Включён" else "Выключен")
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                    SecureParamRow("Код-пароль на вход", if (session.pinEnabled) "Включён" else "Выключен")
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (fp.isBlank()) "Ключ собеседника ещё не получен."
+                        else "Сверьте отпечаток с собеседником по другому каналу связи.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = { e2eeCardOpen = false }, modifier = Modifier.align(Alignment.End)) {
+                        Text("Закрыть", color = RoyalBlue, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1131,19 +1111,15 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                if (isChannel) {
-                                    Icon(
-                                        Icons.Rounded.Verified,
-                                        contentDescription = "Официальный",
+                                val headerVerified = isChannel ||
+                                    (!isUserChannel && if (isSelf) selfVerified else (
+                                        peerVerified || DeviceUtils.isCreator(code, target.title)
+                                    ))
+                                if (headerVerified) {
+                                    VerifiedBadge(
+                                        size = 16.dp,
                                         tint = RoyalBlue,
-                                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
-                                    )
-                                } else if (!isUserChannel && (peerVerified || DeviceUtils.isCreator(code, target.title))) {
-                                    Icon(
-                                        Icons.Rounded.Verified,
-                                        contentDescription = "Подтверждён",
-                                        tint = RoyalBlue,
-                                        modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                                        modifier = Modifier.padding(start = 4.dp),
                                     )
                                 }
                                 if (!isChannel && !isUserChannel && peerPublicKey.isNotBlank()) {
@@ -1180,18 +1156,16 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
-                                val activeNow = peerOnline || isRecentlyOnline(peerOnline, peerLastSeen) || peerTyping
                                 val status = when {
-            peerTyping -> "✍️ печатает…"
-            peerOnline && session.showBattery && peerBattery >= 0 -> "● в сети · $peerBattery%"
-                                    peerOnline -> "● в сети"
-                                    peerOnlineLabel.isNotEmpty() -> peerOnlineLabel
+                                    peerTyping -> "✍️ печатает…"
+                                    peerOnline && session.showBattery && peerBattery >= 0 -> "в сети · 🔋 $peerBattery%"
+                                    peerOnline -> "в сети"
                                     else -> formatLastSeen(false, peerLastSeen)
                                 }
                                 Text(
                                     status,
                                     style = AltType.Caption,
-                                    color = if (peerOnline || activeNow) OnlineGreen else InkSecondary,
+                                    color = if (peerOnline || peerTyping) OnlineGreen else InkSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1739,11 +1713,19 @@ fun MessageScreen(
                             }
                         }
                         items(messages, key = { it.id }) { msg ->
-                            Bubble(
-                                msg = msg,
-                                nowSec = nowSec,
-                                onReact = { emoji -> reactTo(msg, emoji) },
-                            )
+                            val appear = remember(msg.id) {
+                                MutableTransitionState(false).apply { targetState = true }
+                            }
+                            AnimatedVisibility(
+                                visibleState = appear,
+                                enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 6 },
+                            ) {
+                                Bubble(
+                                    msg = msg,
+                                    nowSec = nowSec,
+                                    onReact = { emoji -> reactTo(msg, emoji) },
+                                )
+                            }
                         }
                         // «Щит от мошенников»: яркое предупреждение о подозрительном сообщении
                         // от незнакомца + кнопка локальной блокировки.

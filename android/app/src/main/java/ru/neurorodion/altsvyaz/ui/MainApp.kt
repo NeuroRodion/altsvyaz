@@ -73,6 +73,7 @@ import ru.neurorodion.altsvyaz.ui.screens.AgeGateScreen
 import ru.neurorodion.altsvyaz.ui.screens.AiScreen
 import ru.neurorodion.altsvyaz.ui.screens.AuthScreen
 import ru.neurorodion.altsvyaz.ui.screens.ChatProfileScreen
+import ru.neurorodion.altsvyaz.ui.screens.ChatsMemoryCache
 import ru.neurorodion.altsvyaz.ui.screens.ChatsScreen
 import ru.neurorodion.altsvyaz.ui.screens.DatingScreen
 import ru.neurorodion.altsvyaz.ui.screens.EditProfileScreen
@@ -144,6 +145,19 @@ fun MainApp() {
     var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
     var onboarded by remember { mutableStateOf(session.onboarded) }
     var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
+    // Номер смены аккаунта: мгновенно пересоздаёт экраны с данными нового профиля.
+    var accountNonce by remember { mutableStateOf(0) }
+    fun onAccountSwitched() {
+        ChatsMemoryCache.activePeople = emptyList()
+        ChatsMemoryCache.catalog = emptyList()
+        ChatsMemoryCache.channels = emptyList()
+        ChatsMemoryCache.channelSubscribed = false
+        ChatsMemoryCache.loaded = false
+        chatOpen = null
+        profile = null
+        profileRefreshKey++
+        accountNonce++
+    }
 
     // Запрос разрешения на уведомления (Android 13+).
     val notifPermLauncher = rememberLauncherForActivityResult(
@@ -259,12 +273,12 @@ fun MainApp() {
     }
 
     // Живой статус «в сети»: пока приложение на экране (ON_RESUME) —
-    // POST /api/presence/ping каждые 12 секунд для текущего пользователя.
-    LaunchedEffect(appResumed, session.userKey, session.username) {
+    // POST /api/users/heartbeat каждые 15 секунд. При ON_STOP — POST /api/users/offline.
+    LaunchedEffect(appResumed, session.userKey, session.username, accountNonce) {
         if (!appResumed || session.username.isEmpty()) return@LaunchedEffect
         while (appResumed) {
             try { repository.presencePing() } catch (_: Exception) { }
-            delay(12000)
+            delay(15000)
         }
     }
 
@@ -330,9 +344,9 @@ fun MainApp() {
                 targetState = chatOpen,
                 transitionSpec = {
                     if (targetState != null) {
-                        slideInHorizontally(tween(280)) { it } + fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                        slideInHorizontally(tween(240)) { it } + fadeIn(tween(240)) togetherWith fadeOut(tween(160))
                     } else {
-                        fadeIn(tween(220)) togetherWith slideOutHorizontally(tween(260)) { it } + fadeOut(tween(160))
+                        fadeIn(tween(240)) togetherWith slideOutHorizontally(tween(240)) { it } + fadeOut(tween(160))
                     }
                 },
                 label = "chat-transition",
@@ -355,11 +369,12 @@ fun MainApp() {
                                 targetState = selectedTab,
                                 transitionSpec = {
                                     val forward = targetState > initialState
-                                    (slideInHorizontally(tween(260)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(220))) togetherWith
-                                        (slideOutHorizontally(tween(200)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(160)))
+                                    (slideInHorizontally(tween(240)) { w -> if (forward) w / 3 else -w / 3 } + fadeIn(tween(240))) togetherWith
+                                        (slideOutHorizontally(tween(240)) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(180)))
                                 },
                                 label = "tab-transition",
                             ) { tab ->
+                                androidx.compose.runtime.key(accountNonce) {
                                 when (tab) {
                                     chatTab -> ChatsScreen(
                                         session = session,
@@ -384,8 +399,10 @@ fun MainApp() {
                                         session = session,
                                         repository = repository,
                                         onLogout = {
-                                            scope.launch { repository.offline() }
+                                            scope.launch { try { repository.presenceOffline() } catch (_: Exception) { } }
                                             session.logout()
+                                            ChatsMemoryCache.activePeople = emptyList()
+                                            ChatsMemoryCache.loaded = false
                                             // saved_profiles сохраняются — на экране входа доступен «Быстрый вход»
                                             onboarded = false
                                             selectedTab = chatTab
@@ -398,7 +415,9 @@ fun MainApp() {
                                         onOpenChat = { code, title ->
                                             chatOpen = ChatTarget(code = code, title = title)
                                         },
+                                        onAccountSwitched = { onAccountSwitched() },
                                     )
+                                }
                                 }
                             }
                         }
@@ -428,7 +447,7 @@ fun MainApp() {
                                         )
                                     },
                                     colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                        indicatorColor = RoyalBlue.copy(alpha = 0.12f),
+                                        indicatorColor = Color.Transparent,
                                         selectedIconColor = RoyalBlue,
                                         unselectedIconColor = InkSecondary,
                                         selectedTextColor = RoyalBlue,

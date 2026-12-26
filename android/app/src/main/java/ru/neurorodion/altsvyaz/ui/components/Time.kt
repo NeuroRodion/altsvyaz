@@ -4,57 +4,41 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-/** Пользователь «в сети», если активность была не больше 60 секунд назад. */
-fun isRecentlyOnline(isOnline: Boolean, lastSeenSec: Long): Boolean {
-    if (isOnline) return true
-    if (lastSeenSec <= 0) return false
-    val now = System.currentTimeMillis() / 1000L
-    return (now - lastSeenSec) <= 60
-}
-
-private fun pluralRu(n: Int, one: String, few: String, many: String): String {
-    val a = kotlin.math.abs(n)
-    return when {
-        a % 10 == 1 && a % 100 != 11 -> one
-        a % 10 in 2..4 && a % 100 !in 12..14 -> few
-        else -> many
-    }
-}
+/** Пользователь «в сети» строго по реальному флагу is_online с сервера (heartbeat). */
+fun isRecentlyOnline(isOnline: Boolean, lastSeenSec: Long): Boolean = isOnline
 
 /**
- * Точный статус «был(а) …»: «в сети» (≤ 60 сек), «был(а) только что» (< 2 мин),
- * «был(а) N минут назад» (< 60 мин), «был(а) N часов назад» (< 24 ч),
- * «был(а) вчера в HH:mm» (< 48 ч), иначе дата.
+ * Живой статус собеседника: «в сети», если сервер прислал is_online = true;
+ * иначе точное время выхода в локальном часовом поясе устройства:
+ * «был(а) в сети в HH:mm» (сегодня), «был(а) вчера в HH:mm», «был(а) DD.MM в HH:mm».
  */
 fun formatLastSeen(isOnline: Boolean, lastSeenSec: Long): String {
     if (isOnline) return "в сети"
-    if (lastSeenSec <= 0) return "—"
-    val now = System.currentTimeMillis() / 1000L
-    val diff = (now - lastSeenSec).coerceAtLeast(0L)
-    if (diff <= 60) return "был(а) только что"
-    if (diff < 120) return "был(а) только что"
-    if (diff < 3600) {
-        val minutes = (diff / 60).toInt().coerceAtLeast(1)
-        return "был(а) $minutes ${pluralRu(minutes, "минуту", "минуты", "минут")} назад"
-    }
-    if (diff < 24 * 3600) {
-        val hours = (diff / 3600).toInt().coerceAtLeast(1)
-        return "был(а) $hours ${pluralRu(hours, "час", "часа", "часов")} назад"
-    }
-    val cal = Calendar.getInstance()
-    cal.timeInMillis = lastSeenSec * 1000L
-    val yesterday = Calendar.getInstance()
-    yesterday.add(Calendar.DAY_OF_YEAR, -1)
+    if (lastSeenSec <= 0) return "был(а) недавно"
+    val cal = Calendar.getInstance().apply { timeInMillis = lastSeenSec * 1000L }
+    val now = Calendar.getInstance()
     val timeText = String.format(
         Locale.getDefault(), "%02d:%02d",
         cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE),
     )
-    if (cal.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) &&
-        cal.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR)
-    ) {
+    val sameYear = cal.get(Calendar.YEAR) == now.get(Calendar.YEAR)
+    val sameDay = sameYear && cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) {
+        val diff = (System.currentTimeMillis() / 1000L - lastSeenSec).coerceAtLeast(0L)
+        if (diff <= 60) return "был(а) в сети только что"
+        return "был(а) в сети в $timeText"
+    }
+    val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    if (sameYear && cal.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR)) {
         return "был(а) вчера в $timeText"
     }
-    val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+    if (sameYear) {
+        return String.format(
+            Locale.getDefault(), "был(а) %02d.%02d в %s",
+            cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.MONTH) + 1, timeText,
+        )
+    }
+    val fmt = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.getDefault())
     return "был(а) ${fmt.format(java.util.Date(lastSeenSec * 1000L))}"
 }
 

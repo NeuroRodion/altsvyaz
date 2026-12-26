@@ -89,6 +89,7 @@ fun QrCameraScanner(
     modifier: Modifier = Modifier,
     onDetected: (String) -> Unit,
     onPermissionDenied: () -> Unit = {},
+    parse: (String?) -> String? = { parseLinkCode(it) },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -175,7 +176,7 @@ fun QrCameraScanner(
                         scanner.process(input)
                             .addOnSuccessListener { barcodes ->
                                 for (b in barcodes) {
-                                    val code = parseLinkCode(b.rawValue)
+                                    val code = parse(b.rawValue)
                                     if (code != null && handled.compareAndSet(false, true)) {
                                         onDetected(code)
                                         break

@@ -19,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,11 +104,13 @@ import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.theme.AltPalette
 import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
@@ -834,7 +839,7 @@ private fun HeaderIconButton(
     }
 }
 
-/** Нижняя панель действий: «✕ Пропустить» · «💬 Написать» · «❤️ Лайк». */
+/** Нижняя панель действий: плавающие круглые кнопки «✕» · «★» · «♥». */
 @Composable
 private fun DatingActionBar(
     palette: AltPalette,
@@ -846,67 +851,96 @@ private fun DatingActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 28.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ActionButton(
-            label = "✕ Пропустить",
-            background = SearchBg,
-            foreground = InkMain,
-            weight = 1.08f,
+        FloatingActionButton(
+            size = 58.dp,
+            background = Paper,
+            border = BorderStroke(1.dp, Hairline),
+            elevation = 4.dp,
             onClick = onSkip,
-        )
-        ActionButton(
-            label = "💬 Написать",
-            background = palette.accent,
-            foreground = Color.White,
-            weight = 0.98f,
+        ) {
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "Пропустить",
+                tint = Color(0xFFEF4444),
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        FloatingActionButton(
+            size = 48.dp,
+            background = Paper,
+            border = BorderStroke(1.dp, Hairline),
+            elevation = 4.dp,
             onClick = onWrite,
-        )
-        ActionButton(
-            label = "❤️ Лайк",
-            background = Color(0xFFEC4899),
-            foreground = Color.White,
-            weight = 0.94f,
+        ) {
+            Icon(
+                Icons.Rounded.Star,
+                contentDescription = "Супер-симпатия",
+                tint = Color(0xFFF59E0B),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        FloatingActionButton(
+            size = 58.dp,
+            background = palette.accent,
+            border = null,
+            elevation = 6.dp,
             busy = likeBusy,
             onClick = onLike,
-        )
+        ) {
+            if (likeBusy) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            } else {
+                Icon(
+                    Icons.Rounded.Favorite,
+                    contentDescription = "Нравится",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ActionButton(
-    label: String,
+private fun FloatingActionButton(
+    size: androidx.compose.ui.unit.Dp,
     background: Color,
-    foreground: Color,
-    weight: Float,
+    border: BorderStroke?,
+    elevation: androidx.compose.ui.unit.Dp,
     busy: Boolean = false,
     onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = tween(120),
+        label = "dating-btn-scale",
+    )
     Surface(
         color = background,
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
+        border = border,
+        shadowElevation = elevation,
         modifier = Modifier
-            .weight(weight)
-            .height(52.dp)
-            .clickable(enabled = !busy, onClick = onClick),
-    ) {
-        Box(Modifier.fillMaxSize().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            if (busy) {
-                CircularProgressIndicator(color = foreground, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-            } else {
-                Text(
-                    label,
-                    color = foreground,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    textAlign = TextAlign.Center,
-                )
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-        }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = !busy,
+                onClick = onClick,
+            ),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -1073,7 +1107,7 @@ private fun SwipeableDatingCard(
                     border = BorderStroke(3.dp, Color(0xFF4ADE80)),
                 ) {
                     Text(
-                        "❤️ СИМПАТИЯ",
+                        "♥ НРАВИТСЯ",
                         color = Color(0xFF86EFAC),
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp,
@@ -1133,12 +1167,12 @@ private fun DatingCardFace(
 
     Surface(
         color = Color(0xFF0B1220),
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 12.dp,
         modifier = Modifier.fillMaxSize(),
     ) {
-        Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))) {
-            // Фото или градиентный портрет на всю высоту
+        Box(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))) {
+            // Крупное фото на всю карточку (или градиентный портрет, если фото нет)
             if (photo != null) {
                 Image(
                     bitmap = photo.asImageBitmap(),
@@ -1148,33 +1182,28 @@ private fun DatingCardFace(
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize().background(gradientBrush)) {
-                    Box(
+                    AvatarCircle(
+                        seed = profile.displayName.ifEmpty { profile.username },
+                        size = 220,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(bottom = 72.dp)
-                            .size(168.dp)
-                            .background(Color.White.copy(alpha = 0.16f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AvatarCircle(
-                            seed = profile.displayName.ifEmpty { profile.username },
-                            size = 140,
-                            modifier = Modifier.size(140.dp),
-                        )
-                    }
+                            .padding(bottom = 96.dp)
+                            .size(220.dp),
+                    )
                 }
             }
 
-            // Плавный тёмный градиент снизу для читаемого текста
+            // Глубокий тёмный градиент снизу — как в Tinder / VK Знакомствах
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.35f to Color.Black.copy(alpha = 0.10f),
-                            0.62f to Color.Black.copy(alpha = 0.55f),
-                            1.0f to Color.Black.copy(alpha = 0.92f),
+                            0.0f to Color.Black.copy(alpha = 0.18f),
+                            0.30f to Color.Transparent,
+                            0.56f to Color.Black.copy(alpha = 0.55f),
+                            0.80f to Color.Black.copy(alpha = 0.88f),
+                            1.0f to Color.Black.copy(alpha = 0.98f),
                         )
                     ),
             )
@@ -1182,7 +1211,7 @@ private fun DatingCardFace(
             // Кнопка «Пожаловаться / Скрыть» в правом верхнем углу
             if (onReport != null) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.30f),
+                    color = Color.Black.copy(alpha = 0.32f),
                     shape = CircleShape,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1198,29 +1227,25 @@ private fun DatingCardFace(
                 }
             }
 
-            // Нижний блок: статус, имя, город, интересы
+            // Нижний блок: статус, имя+возраст, город, интересы
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (profile.isOnline) {
-                        Box(modifier = Modifier.size(9.dp).background(OnlineGreen, CircleShape))
-                        Spacer(Modifier.width(6.dp))
                         Text(
-                            "в сети",
+                            "● в сети",
                             color = Color(0xFF4ADE80),
                             style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                         )
                     } else {
-                        Box(modifier = Modifier.size(9.dp).background(Color.White.copy(alpha = 0.45f), CircleShape))
-                        Spacer(Modifier.width(6.dp))
                         Text(
                             profile.onlineLabel.ifEmpty { "не в сети" },
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = Color.White.copy(alpha = 0.72f),
                             style = AltType.Caption,
                             maxLines = 1,
                         )
@@ -1228,31 +1253,42 @@ private fun DatingCardFace(
                     if (profile.city.isNotBlank()) {
                         Text(
                             "  ·  ${profile.city}",
-                            color = Color.White.copy(alpha = 0.88f),
+                            color = Color.White.copy(alpha = 0.86f),
                             style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
-                Text(
-                    buildString {
-                        append(profile.displayName.ifEmpty { profile.username }.ifEmpty { "Пользователь" })
-                        if (profile.age > 0) append(", ${profile.age}")
-                    },
-                    style = AltType.ScreenTitle.copy(fontSize = 28.sp, lineHeight = 34.sp),
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        buildString {
+                            append(profile.displayName.ifEmpty { profile.username }.ifEmpty { "Пользователь" })
+                            if (profile.age > 0) append(", ${profile.age}")
+                        },
+                        style = AltType.ScreenTitle.copy(fontSize = 30.sp, lineHeight = 36.sp),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (profile.isVerified || profile.isCreator) {
+                        Spacer(Modifier.width(8.dp))
+                        VerifiedBadge(
+                            size = 22.dp,
+                            tint = Color(0xFF1D9BF0),
+                            onLightChip = true,
+                        )
+                    }
+                }
 
                 if (profile.goal.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Цель: ${profile.goal}",
+                        profile.goal,
                         color = Color.White.copy(alpha = 0.86f),
                         style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
                         maxLines = 1,
@@ -1264,7 +1300,7 @@ private fun DatingCardFace(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         profile.bio,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.90f),
                         style = AltType.Caption,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1272,26 +1308,26 @@ private fun DatingCardFace(
                 }
 
                 if (chipsToShow.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        chipsToShow.take(8).forEach { tag ->
+                        chipsToShow.take(6).forEach { tag ->
                             val common = tag.lowercase() in myInterestSet
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(
-                                        if (common) Color(0xFF16A34A).copy(alpha = 0.85f)
-                                        else Color.White.copy(alpha = 0.18f)
+                                        if (common) Color.White.copy(alpha = 0.92f)
+                                        else Color.White.copy(alpha = 0.16f)
                                     )
-                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 Text(
                                     if (common) "✓ $tag" else tag,
-                                    color = Color.White,
+                                    color = if (common) Color(0xFF0F172A) else Color.White,
                                     style = AltType.Meta.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false,
@@ -1316,52 +1352,38 @@ private fun DatingInviteCard(
 ) {
     Surface(
         color = Paper,
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, Hairline),
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 28.dp),
+                .padding(horizontal = 32.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Иконка сердца в мягком круге — без гигантских букв-заглушек.
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .background(Color(0xFFEC4899).copy(alpha = 0.10f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (allSeen) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = null,
-                    tint = Color(0xFFEC4899),
-                    modifier = Modifier.size(38.dp),
-                )
-            }
-            Spacer(Modifier.height(18.dp))
             Text(
                 if (allSeen) "Анкеты закончились" else "Пока нет анкет",
-                style = AltType.Body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                style = AltType.SectionTitle,
                 color = InkMain,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 if (allSeen) "Вы посмотрели все анкеты. Загляните позже."
                 else "Заполните свою анкету — она появится в ленте для других.",
-                style = AltType.Caption,
+                style = AltType.Body,
                 color = InkSecondary,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             Button(
                 onClick = onCreateProfile,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                 contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -1376,13 +1398,11 @@ private fun DatingInviteCard(
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             TextButton(onClick = onRefresh, enabled = !refreshing) {
                 if (refreshing) {
                     CircularProgressIndicator(color = palette.accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 } else {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = InkSecondary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("Обновить", color = InkSecondary, style = AltType.Caption)
                 }
             }
