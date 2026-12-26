@@ -858,11 +858,22 @@ class NetworkRepository(private val session: Session) {
     /**
      * Подписчики официального канала «АльтСвязь · Новости» (GET /api/channel/subscribers).
      * Доступно только владельцу канала; сам создатель в список не попадает.
+     * Жёсткий таймаут 4 секунды: список не должен «подвешивать» профиль канала.
      */
     suspend fun channelSubscribers(): Pair<List<Person>, Boolean> = withContext(Dispatchers.IO) {
-        val raw = ApiClient.request("GET", "/api/channel/subscribers", null, session.userKey, session.deviceFp)
+        val encKey = try { java.net.URLEncoder.encode(session.userKey, "UTF-8") } catch (_: Exception) { session.userKey }
+        val endpoint = "/api/channel/subscribers?user_key=$encKey&user_id=$encKey"
+        val raw = ApiClient.request(
+            "GET",
+            endpoint,
+            null,
+            session.userKey,
+            session.deviceFp,
+            timeoutMs = 4000,
+            bearerAuth = true,
+        )
         val o = Json.obj(raw)
-        val arr = o.optJSONArray("subscribers")
+        val arr = o.optJSONArray("subscribers") ?: o.optJSONArray("members")
         val out = mutableListOf<Person>()
         if (arr != null) for (i in 0 until arr.length()) {
             val m = arr.optJSONObject(i) ?: continue
@@ -885,13 +896,17 @@ class NetworkRepository(private val session: Session) {
 
     /** Живой список участников сообщества / подписчиков канала. */
     suspend fun roomMembers(room: String): Pair<RoomMembers?, Boolean> = withContext(Dispatchers.IO) {
+        val encUser = try { java.net.URLEncoder.encode(session.userKey, "UTF-8") } catch (_: Exception) { session.userKey }
         val raw = ApiClient.request(
             "GET",
-            "/api/room/members?room=" + java.net.URLEncoder.encode(room, "UTF-8"),
+            "/api/room/members?room=" + java.net.URLEncoder.encode(room, "UTF-8") +
+                "&user_key=$encUser&user_id=$encUser",
             null, session.userKey, session.deviceFp,
+            timeoutMs = if (room.equals("channel", ignoreCase = true)) 4000 else 20000,
+            bearerAuth = true,
         )
         val o = Json.obj(raw)
-        val arr = o.optJSONArray("members")
+        val arr = o.optJSONArray("members") ?: o.optJSONArray("subscribers")
         val out = mutableListOf<Person>()
         if (arr != null) for (i in 0 until arr.length()) {
             val m = arr.optJSONObject(i) ?: continue

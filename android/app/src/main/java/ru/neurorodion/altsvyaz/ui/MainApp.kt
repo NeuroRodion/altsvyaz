@@ -333,7 +333,7 @@ fun MainApp() {
         }
     }
 
-    // Фоновая доставка push-уведомлений без Google Play: запускаем сервис после
+    // Фоновая доставка push-уведомлений по прямому каналу связи: запускаем сервис после
     // входа и останавливаем при выходе из аккаунта.
     LaunchedEffect(appResumed, onboarded, session.username) {
         PushRuntime.appInForeground = appResumed

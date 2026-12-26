@@ -34,21 +34,27 @@ object ApiClient {
         userKey: String,
         deviceFp: String,
         ownerKey: String? = null,
+        timeoutMs: Int = TIMEOUT,
+        bearerAuth: Boolean = false,
     ): String? {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(Config.API_BASE + endpoint)
+            val timeout = timeoutMs.coerceAtLeast(1000)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = TIMEOUT
-                readTimeout = TIMEOUT
+                connectTimeout = timeout
+                readTimeout = timeout
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("X-User-Key", userKey.ifEmpty { "guest" })
                 setRequestProperty("X-Device-FP", deviceFp)
                 setRequestProperty("X-App-Mode", if (Config.RUSTORE_BUILD) "rustore" else "site")
                 val st = try { sessionTokenProvider() } catch (_: Exception) { "" }
-                if (st.isNotEmpty()) setRequestProperty("X-Session-Token", st)
+                if (st.isNotEmpty()) {
+                    setRequestProperty("X-Session-Token", st)
+                    if (bearerAuth) setRequestProperty("Authorization", "Bearer $st")
+                }
                 val dm = deviceModel()
                 if (dm.isNotEmpty()) setRequestProperty("X-Device-Model", dm)
                 setRequestProperty("X-Device-OS", deviceOs())

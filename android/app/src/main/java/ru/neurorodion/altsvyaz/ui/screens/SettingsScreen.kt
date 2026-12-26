@@ -1514,7 +1514,7 @@ fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Мгновенные фоновые уведомления (работают без Google Play)",
+                                "Мгновенные фоновые уведомления (прямой канал связи)",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkMain,
@@ -1926,15 +1926,30 @@ private fun AppearanceDialog(
     var dark by remember { mutableStateOf(session.darkTheme) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-            ) {
-                Text("Оформление", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkMain)
+        Surface(shape = RoundedCornerShape(16.dp), color = Paper, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Закреплённый сверху заголовок и живой предпросмотр мини-диалога:
+                // при выборе фона или цвета пузырей предпросмотр меняется мгновенно и всегда виден.
+                Text(
+                    "Оформление",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = InkMain,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                ChatPreviewCard(modifier = Modifier.padding(horizontal = 18.dp))
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
 
-                Spacer(Modifier.height(12.dp))
+                // Прокручиваемая часть настроек; кнопка «Готово» закреплена снизу и не уезжает.
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 18.dp, end = 18.dp, top = 12.dp),
+                ) {
+                Spacer(Modifier.height(2.dp))
                 Text("ТЕМА", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
                 Spacer(Modifier.height(6.dp))
                 Row(
@@ -2062,14 +2077,60 @@ private fun AppearanceDialog(
                     context = androidx.compose.ui.platform.LocalContext.current,
                     accent = palette.accent,
                 )
-
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+                }
+                HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+                // Кнопка «Готово» закреплена снизу экрана и не уезжает при прокрутке.
                 Button(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                 ) { Text("Готово", color = Color.White, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
+/** Живой предпросмотр мини-диалога: мгновенно отражает выбранный фон и цвет пузырей. */
+@Composable
+private fun ChatPreviewCard(modifier: Modifier = Modifier) {
+    val bgTheme = PrefsManager.bgTheme
+    val currentTheme = PrefsManager.currentTheme()
+    val bubbleColor = Color(PrefsManager.bubbleColorArgb())
+    val photoPath = PrefsManager.bgPhotoPath
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(118.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(chatPreviewBrush(currentTheme, photoPath)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    "Привет! Как дела?",
+                    fontSize = 14.sp,
+                    color = if (bgTheme == 4) Color(0xFF0F172A) else Color(0xFF0F172A),
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(bubbleColor)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text("Всё отлично, спасибо!", fontSize = 14.sp, color = Color.White)
+                }
             }
         }
     }
@@ -2088,9 +2149,7 @@ private fun ChatAppearanceSection(
 ) {
     LaunchedEffect(Unit) { PrefsManager.init(context) }
     val bgTheme = PrefsManager.bgTheme
-    val currentTheme = PrefsManager.currentTheme()
     val bubbleAccentKey = PrefsManager.bubbleAccentKey
-    val bubbleColor = Color(PrefsManager.bubbleColorArgb())
     val photoPath = PrefsManager.bgPhotoPath
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -2114,44 +2173,6 @@ private fun ChatAppearanceSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text("ОФОРМЛЕНИЕ ЧАТОВ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
         Spacer(Modifier.height(8.dp))
-
-        // Живой предпросмотр мини-диалога.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(146.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(chatPreviewBrush(currentTheme, photoPath)),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        "Привет! Как дела?",
-                        fontSize = 14.sp,
-                        color = if (bgTheme == 4) Color(0xFF0F172A) else Color(0xFF0F172A),
-                    )
-                }
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(bubbleColor)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text("Всё отлично, спасибо!", fontSize = 14.sp, color = Color.White)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
 
         Text("ФОН / ОБОИ ЧАТОВ", style = MaterialTheme.typography.labelMedium, color = InkTertiary)
         Spacer(Modifier.height(6.dp))

@@ -188,6 +188,7 @@ fun ChatProfileScreen(
     var channelSubBusy by remember { mutableStateOf(false) }
     var subscribers by remember(profile.title) { mutableStateOf<List<Person>>(emptyList()) }
     var subscribersLoaded by remember(profile.title) { mutableStateOf(false) }
+    var isLoading by remember(profile.title) { mutableStateOf(false) }
 
     LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
         if (repository == null || profile.official || profile.isChannel || profile.username.isBlank()) return@LaunchedEffect
@@ -238,16 +239,22 @@ fun ChatProfileScreen(
 
     // Список подписчиков официального канала — только для его владельца.
     // Аккаунт создателя на сервере и на клиенте исключён из списка.
+    // isLoading гарантированно снимается в finally при любом ответе или ошибке —
+    // спиннер «Загружаем подписчиков…» никогда не крутится бесконечно.
     LaunchedEffect(profile.official, isOwner, repository) {
         if (profile.official && isOwner && repository != null) {
             while (true) {
+                isLoading = true
                 try {
                     val (list, ok) = repository.channelSubscribers()
-                    if (ok) {
-                        subscribers = list.filter { it.userKey != session?.userKey }
-                        subscribersLoaded = true
-                    }
-                } catch (_: Exception) { }
+                    subscribers = if (ok) list.filter { it.userKey != session?.userKey } else emptyList()
+                    subscribersLoaded = true
+                } catch (_: Exception) {
+                    subscribers = emptyList()
+                    subscribersLoaded = true
+                } finally {
+                    isLoading = false
+                }
                 delay(10000)
             }
         }
@@ -303,6 +310,7 @@ fun ChatProfileScreen(
     }
     val statusLine = when {
         profile.isChannel || profile.official -> ""
+        isSelfProfile -> "Личные заметки и файлы"
         presenceOnline -> "в сети"
         else -> formatShortStatus(false, presenceLastSeen, presenceGender)
     }
@@ -416,32 +424,40 @@ fun ChatProfileScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // 4 белые карточки-кнопки: Написать, Аудио, Видео, Звук.
+            // Карточки-кнопки быстрых действий.
+            //  • «Избранное» — только «Написать» и «Звук»;
+            //  • профиль канала — только «Звук» и «Поделиться ссылкой»;
+            //  • обычный личный чат — «Написать», «Аудио», «Видео», «Звук».
+            val isChannelProfile = profile.isChannel || profile.official
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ActionCard(
-                    icon = Icons.Rounded.ChatBubble,
-                    label = "Написать",
-                    enabled = isPersonal && profile.chatId.isNotBlank(),
-                    onClick = { if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title) },
-                    modifier = Modifier.weight(1f),
-                )
-                ActionCard(
-                    icon = Icons.Rounded.Call,
-                    label = "Аудио",
-                    enabled = canCall,
-                    onClick = { if (canCall) onStartCall(true) },
-                    modifier = Modifier.weight(1f),
-                )
-                ActionCard(
-                    icon = Icons.Rounded.Videocam,
-                    label = "Видео",
-                    enabled = canCall,
-                    onClick = { if (canCall) onStartCall(false) },
-                    modifier = Modifier.weight(1f),
-                )
+                if (!isChannelProfile) {
+                    ActionCard(
+                        icon = Icons.Rounded.ChatBubble,
+                        label = "Написать",
+                        enabled = isPersonal && profile.chatId.isNotBlank(),
+                        onClick = { if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (!isChannelProfile && !isSelfProfile) {
+                    ActionCard(
+                        icon = Icons.Rounded.Call,
+                        label = "Аудио",
+                        enabled = canCall,
+                        onClick = { if (canCall) onStartCall(true) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionCard(
+                        icon = Icons.Rounded.Videocam,
+                        label = "Видео",
+                        enabled = canCall,
+                        onClick = { if (canCall) onStartCall(false) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 ActionCard(
                     icon = if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                     label = "Звук",
@@ -455,6 +471,33 @@ fun ChatProfileScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
+                if (isChannelProfile) {
+                    ActionCard(
+                        icon = Icons.Rounded.Link,
+                        label = "Поделиться ссылкой",
+                        enabled = true,
+                        onClick = {
+                            val link = "https://neurorodion.github.io/altsvyaz/"
+                            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, profile.title)
+                                putExtra(
+                                    android.content.Intent.EXTRA_TEXT,
+                                    "«${profile.title}» — официальный канал АльтСвязь: $link",
+                                )
+                            }
+                            try {
+                                context.startActivity(
+                                    android.content.Intent.createChooser(share, "Поделиться ссылкой")
+                                )
+                            } catch (_: Exception) {
+                                clipboard.setText(AnnotatedString(link))
+                                Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -539,7 +582,7 @@ fun ChatProfileScreen(
                         .background(ProfileCard),
                 ) {
                     when {
-                        subscribers.isEmpty() && !subscribersLoaded -> Row(
+                        isLoading && subscribers.isEmpty() -> Row(
                             modifier = Modifier.fillMaxWidth().padding(20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -552,7 +595,7 @@ fun ChatProfileScreen(
                             Text("Загружаем подписчиков…", fontSize = 14.sp, color = StatusGrey)
                         }
                         subscribers.isEmpty() -> Text(
-                            "Пока никто не подписался",
+                            "Пока нет подписчиков",
                             fontSize = 14.sp,
                             color = StatusGrey,
                             textAlign = TextAlign.Center,

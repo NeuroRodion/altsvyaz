@@ -309,7 +309,7 @@ class Session(context: Context) {
         get() = getBooleanSafe(KEY_SOUNDS, true)
         set(v) = sp.edit().putBoolean(KEY_SOUNDS, v).apply()
 
-    /** Мгновенные фоновые уведомления (постоянный фоновый сервис, без Google Play). */
+    /** Мгновенные фоновые уведомления (постоянный фоновый сервис, прямой канал связи). */
     var pushEnabled: Boolean
         get() = getBooleanSafe(KEY_PUSH, true)
         set(v) = sp.edit().putBoolean(KEY_PUSH, v).apply()
