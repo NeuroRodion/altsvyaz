@@ -9,7 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +60,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -389,18 +401,18 @@ fun MainApp() {
                     if (targetState != null) {
                         slideInHorizontally(
                             initialOffsetX = { it },
-                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
                         ) togetherWith slideOutHorizontally(
                             targetOffsetX = { -it / 4 },
-                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            animationSpec = tween(260, easing = FastOutSlowInEasing),
                         )
                     } else {
                         slideInHorizontally(
                             initialOffsetX = { -it / 4 },
-                            animationSpec = tween(230, easing = FastOutSlowInEasing),
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
                         ) togetherWith slideOutHorizontally(
                             targetOffsetX = { it },
-                            animationSpec = tween(230, easing = FastOutSlowInEasing),
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
                         )
                     }
                 },
@@ -478,10 +490,20 @@ fun MainApp() {
                                     selected = selectedTab == index,
                                     onClick = { selectedTab = index },
                                     icon = {
+                                        // Мягкая пружина вкладки: выбранная чуть приподнимается.
+                                        val tabScale by animateFloatAsState(
+                                            targetValue = if (selectedTab == index) 1.08f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.75f),
+                                            label = "tab-spring",
+                                        )
                                         Icon(
                                             spec.icon,
                                             contentDescription = spec.label,
                                             tint = if (selectedTab == index) RoyalBlue else InkSecondary,
+                                            modifier = Modifier.graphicsLayer {
+                                                scaleX = tabScale
+                                                scaleY = tabScale
+                                            },
                                         )
                                     },
                                     label = {
@@ -658,23 +680,25 @@ private fun NestedSlideScreen(
             if (targetState) {
                 slideInHorizontally(
                     initialOffsetX = { it },
-                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
                 ) togetherWith slideOutHorizontally(
                     targetOffsetX = { -it / 4 },
-                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                    animationSpec = tween(260, easing = FastOutSlowInEasing),
                 )
             } else {
                 slideInHorizontally(
                     initialOffsetX = { -it / 4 },
-                    animationSpec = tween(230, easing = FastOutSlowInEasing),
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
                 ) togetherWith slideOutHorizontally(
                     targetOffsetX = { it },
-                    animationSpec = tween(230, easing = FastOutSlowInEasing),
+                    animationSpec = tween(240, easing = FastOutSlowInEasing),
                 )
             }
         },
         label = label,
-        modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6FA)),
+        // Фон только у видимого экрана: контейнер скрытой панели не должен
+        // перекрывать основной интерфейс полноэкранной заливкой.
+        modifier = Modifier.fillMaxSize(),
     ) { shown ->
         if (shown) {
             Box(modifier = Modifier.fillMaxSize().background(Color(0xFFF4F6FA))) {
@@ -687,3 +711,118 @@ private fun NestedSlideScreen(
 data class ChatTarget(val code: String, val title: String)
 
 private data class TabSpec(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/**
+ * Фирменный экран запуска «АльтСвязь»: показывается 450 мс поверх основного
+ * интерфейса (который уже грузится под ним — без белого экрана и зависаний),
+ * затем плавно растворяется.
+ */
+@Composable
+fun AltSvyazSplashHost() {
+    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(450)
+        visible = false
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(260)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        AltSvyazSplash()
+    }
+}
+
+/** Градиент #1A6DFF → #0D52D6, крупное объёмное белое облачко диалога с синей волной. */
+@Composable
+private fun AltSvyazSplash() {
+    val logoScale = remember { Animatable(0.72f) }
+    val logoAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { logoScale.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow)) }
+        logoAlpha.animateTo(1f, tween(240))
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF1A6DFF), Color(0xFF0D52D6)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                scaleX = logoScale.value
+                scaleY = logoScale.value
+                this.alpha = logoAlpha.value
+            },
+        ) {
+            BrandLogoCloud(modifier = Modifier.size(136.dp))
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "АльтСвязь",
+                color = Color.White,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.5.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Быстро. Защищённо. Рядом.",
+                color = Color.White.copy(alpha = 0.82f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+/** Объёмное белое облачко диалога с фирменной синей волной внутри. */
+@Composable
+private fun BrandLogoCloud(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val radius = w * 0.30f
+        val bubble = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = 0f,
+                    top = h * 0.08f,
+                    right = w,
+                    bottom = h * 0.80f,
+                    cornerRadius = CornerRadius(radius, radius),
+                )
+            )
+            moveTo(w * 0.20f, h * 0.70f)
+            lineTo(w * 0.10f, h * 0.99f)
+            lineTo(w * 0.42f, h * 0.80f)
+            close()
+        }
+        // Мягкая объёмная тень под облачком.
+        translate(top = h * 0.035f) {
+            drawPath(path = bubble, color = Color(0x33002B7A))
+        }
+        drawPath(path = bubble, color = Color.White)
+        clipPath(bubble) {
+            val wave = Path().apply {
+                moveTo(0f, h * 0.58f)
+                cubicTo(w * 0.22f, h * 0.44f, w * 0.40f, h * 0.72f, w * 0.60f, h * 0.60f)
+                cubicTo(w * 0.76f, h * 0.50f, w * 0.90f, h * 0.62f, w, h * 0.53f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(path = wave, color = Color(0xFF1A6DFF))
+            val waveDeep = Path().apply {
+                moveTo(0f, h * 0.70f)
+                cubicTo(w * 0.26f, h * 0.58f, w * 0.46f, h * 0.82f, w * 0.66f, h * 0.70f)
+                cubicTo(w * 0.82f, h * 0.61f, w * 0.92f, h * 0.72f, w, h * 0.64f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(path = waveDeep, color = Color(0xFF0D52D6))
+        }
+    }
+}

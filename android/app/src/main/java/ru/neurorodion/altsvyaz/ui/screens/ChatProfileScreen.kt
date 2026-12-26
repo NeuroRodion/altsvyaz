@@ -36,8 +36,12 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +74,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.data.Message
 import ru.neurorodion.altsvyaz.data.NetworkRepository
+import ru.neurorodion.altsvyaz.data.Person
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
@@ -79,6 +86,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
+import ru.neurorodion.altsvyaz.ui.components.pressSpring
 import ru.neurorodion.altsvyaz.DeviceUtils
 
 data class ProfileData(
@@ -104,6 +112,8 @@ data class ProfileData(
     val interests: List<String> = emptyList(),
     val isOnline: Boolean = false,
     val lastSeenAt: Long = 0,
+    /** Владелец официального канала «АльтСвязь · Новости» (видит подписчиков, не подписывается сам). */
+    val owner: Boolean = false,
 )
 
 private val ProfileBg = Color(0xFFF4F6FA)
@@ -147,6 +157,17 @@ fun ChatProfileScreen(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    // Владелец официального канала: видит реальный счётчик и вкладку «Подписчики»,
+    // не подписывается сам на себя. Обычные пользователи видят кнопку подписки,
+    // но не видят список подписчиков и профиль создателя.
+    val isOwner = profile.official && (
+        profile.owner ||
+            (session != null && (session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)))
+        )
+    // Чат с самим собой («Избранное»): у системного чата нет синей галочки.
+    val isSelfProfile = !profile.isChannel && !profile.official && session != null &&
+        profile.chatId.isNotBlank() && profile.chatId == session.userKey
     var selectedTab by remember { mutableStateOf(TabMedia) }
     val muteId = profile.chatId.ifBlank { profile.subtitle.removePrefix("@") }
     var muted by remember(muteId) { mutableStateOf(session?.isChatMuted(muteId) ?: false) }
@@ -163,6 +184,10 @@ fun ChatProfileScreen(
     var presenceLastSeen by remember(profile.chatId, profile.username) { mutableStateOf(profile.lastSeenAt) }
     var presenceGender by remember(profile.chatId, profile.username) { mutableStateOf("") }
     var subscribersCount by remember(profile.title) { mutableStateOf(profile.membersCount) }
+    var channelSubscribed by remember(profile.official) { mutableStateOf(false) }
+    var channelSubBusy by remember { mutableStateOf(false) }
+    var subscribers by remember(profile.title) { mutableStateOf<List<Person>>(emptyList()) }
+    var subscribersLoaded by remember(profile.title) { mutableStateOf(false) }
 
     LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
         if (repository == null || profile.official || profile.isChannel || profile.username.isBlank()) return@LaunchedEffect
@@ -194,19 +219,65 @@ fun ChatProfileScreen(
         }
     }
 
-    // Счётчик подписчиков официального канала (без аккаунта создателя).
+    // Счётчик подписчиков и статус подписки официального канала (без аккаунта создателя).
     LaunchedEffect(profile.official, repository) {
         if (profile.official && repository != null) {
             while (true) {
                 try {
                     val (st, ok) = repository.channelStatus()
                     if (ok && st != null) {
+                        channelSubscribed = st.optBoolean("subscribed", false)
                         val subs = st.optInt("subscribers", 0)
                         if (subs >= 0) subscribersCount = subs
                     }
                 } catch (_: Exception) { }
                 delay(15000)
             }
+        }
+    }
+
+    // Список подписчиков официального канала — только для его владельца.
+    // Аккаунт создателя на сервере и на клиенте исключён из списка.
+    LaunchedEffect(profile.official, isOwner, repository) {
+        if (profile.official && isOwner && repository != null) {
+            while (true) {
+                try {
+                    val (list, ok) = repository.channelSubscribers()
+                    if (ok) {
+                        subscribers = list.filter { it.userKey != session?.userKey }
+                        subscribersLoaded = true
+                    }
+                } catch (_: Exception) { }
+                delay(10000)
+            }
+        }
+    }
+
+    fun toggleChannelSubscription() {
+        if (isOwner || channelSubBusy || repository == null) return
+        channelSubBusy = true
+        val wantUnsubscribe = channelSubscribed
+        scope.launch {
+            try {
+                val (resp, ok) = repository.subscribeChannel(unsubscribe = wantUnsubscribe)
+                if (ok) {
+                    val newSub = resp?.optBoolean("subscribed", !wantUnsubscribe) ?: !wantUnsubscribe
+                    val fallback = subscribersCount + if (newSub) 1 else -1
+                    val count = resp?.optInt("subscribers", fallback) ?: fallback
+                    channelSubscribed = newSub
+                    subscribersCount = count.coerceAtLeast(0)
+                    Toast.makeText(
+                        context,
+                        if (newSub) "Вы подписались на «АльтСвязь · Новости»" else "Подписка отменена",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    Toast.makeText(context, "Не удалось изменить подписку", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_SHORT).show()
+            }
+            channelSubBusy = false
         }
     }
 
@@ -225,8 +296,9 @@ fun ChatProfileScreen(
     val isPersonal = !profile.isChannel && !profile.official
     val canCall = isPersonal && profile.chatId.isNotBlank()
     val usernameLine = when {
-        profile.official -> "Официальный канал"
-        profile.isChannel -> if (subscribersCount > 0) "$subscribersCount подписчиков" else "Канал"
+        profile.official -> if (subscribersCount > 0) "Официальный канал · ${subscribersLabel(subscribersCount)}" else "Официальный канал"
+        profile.isChannel -> if (subscribersCount > 0) subscribersLabel(subscribersCount) else "Канал"
+        isSelfProfile -> "Заметки и файлы"
         else -> if (profile.username.isNotBlank()) "@${profile.username}" else profile.subtitle
     }
     val statusLine = when {
@@ -289,7 +361,9 @@ fun ChatProfileScreen(
                         maxLines = 2,
                         lineHeight = 28.sp,
                     )
-                    if (profile.verified || profile.creator || profile.official || profile.isChannel) {
+                    // Синяя галочка — только у «Поддержки», «АльтСвязь · Новости»,
+                    // верифицированных людей и владельца канала. У «Избранного» её нет.
+                    if (!isSelfProfile && (profile.verified || profile.creator || profile.official || profile.isChannel || isOwner)) {
                         Spacer(Modifier.width(6.dp))
                         VerifiedBadge(size = 22.dp, tint = StatusBlue)
                     }
@@ -311,6 +385,32 @@ fun ChatProfileScreen(
                         color = if (presenceOnline) StatusBlue else StatusGrey,
                         fontWeight = if (presenceOnline) FontWeight.Medium else FontWeight.Normal,
                     )
+                }
+                // Кнопка «Подписаться / Отписаться» — только для подписчиков канала.
+                // Владелец канала на себя не подписывается, поэтому её не видит.
+                if (profile.official && !isOwner) {
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = { toggleChannelSubscription() },
+                        enabled = !channelSubBusy,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (channelSubscribed) Color(0xFFE8EEF9) else StatusBlue,
+                            disabledContainerColor = Color(0xFFCBD5E1),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 32.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            when {
+                                channelSubBusy -> "Подписка…"
+                                channelSubscribed -> "Отписаться"
+                                else -> "Подписаться"
+                            },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (channelSubscribed) StatusBlue else Color.White,
+                        )
+                    }
                 }
             }
 
@@ -402,8 +502,79 @@ fun ChatProfileScreen(
                 )
             }
 
+            // Вкладка «Подписчики» официального канала — только для владельца канала.
+            // Обычные пользователи список подписчиков не видят.
+            if (profile.official && isOwner) {
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.People,
+                        contentDescription = null,
+                        tint = StatusBlue,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Подписчики",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkBlack,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        subscribersLabel(subscribersCount),
+                        fontSize = 13.sp,
+                        color = StatusGrey,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ProfileCard),
+                ) {
+                    when {
+                        subscribers.isEmpty() && !subscribersLoaded -> Row(
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                color = StatusBlue,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Загружаем подписчиков…", fontSize = 14.sp, color = StatusGrey)
+                        }
+                        subscribers.isEmpty() -> Text(
+                            "Пока никто не подписался",
+                            fontSize = 14.sp,
+                            color = StatusGrey,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        )
+                        else -> {
+                            subscribers.forEachIndexed { index, person ->
+                                SubscriberRow(person)
+                                if (index < subscribers.lastIndex) {
+                                    HorizontalDivider(
+                                        color = ProfileDivider,
+                                        thickness = 0.5.dp,
+                                        modifier = Modifier.padding(start = 62.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Вложения переписки (только личный чат): Медиа / Голосовые / Ссылки.
-            // Вкладки «Подписчики» у канала нет — посты публикуются от имени канала.
             if (isPersonal) {
                 Spacer(Modifier.height(18.dp))
                 ScrollTabRow(
@@ -557,7 +728,7 @@ private fun ActionCard(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(ProfileCard)
-            .clickable(enabled = enabled) { onClick() }
+            .pressSpring(enabled = enabled) { onClick() }
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -607,6 +778,59 @@ private fun ProfileListRow(
                 contentDescription = null,
                 tint = Color(0xFF94A3B8),
                 modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Строка подписчика в списке владельца канала (без аккаунта создателя). */
+@Composable
+private fun SubscriberRow(person: Person) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarCircle(
+            seed = person.nick.ifEmpty { person.username.ifEmpty { person.code } },
+            size = 38,
+            showOnline = person.isOnline,
+            bitmap = remember(person.avatarUrl) { decodeBase64Image(person.avatarUrl) },
+            modifier = Modifier.size(38.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    person.nick.ifEmpty { person.username.ifEmpty { "Пользователь" } },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = InkBlack,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (person.verified) {
+                    Spacer(Modifier.width(4.dp))
+                    VerifiedBadge(size = 14.dp, tint = StatusBlue)
+                }
+            }
+            if (person.username.isNotBlank()) {
+                Text(
+                    "@${person.username}",
+                    fontSize = 12.sp,
+                    color = StatusGrey,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (person.isOnline || person.onlineLabel.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (person.isOnline) "в сети" else person.onlineLabel,
+                fontSize = 12.sp,
+                color = if (person.isOnline) StatusBlue else StatusGrey,
+                maxLines = 1,
             )
         }
     }

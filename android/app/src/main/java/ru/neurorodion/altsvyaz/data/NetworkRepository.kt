@@ -855,6 +855,34 @@ class NetworkRepository(private val session: Session) {
         o to Json.bool(o, "ok")
     }
 
+    /**
+     * Подписчики официального канала «АльтСвязь · Новости» (GET /api/channel/subscribers).
+     * Доступно только владельцу канала; сам создатель в список не попадает.
+     */
+    suspend fun channelSubscribers(): Pair<List<Person>, Boolean> = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/channel/subscribers", null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        val arr = o.optJSONArray("subscribers")
+        val out = mutableListOf<Person>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            val av = Json.get(m, "avatar_b64")
+            out.add(
+                Person(
+                    userKey = Json.get(m, "user_key"),
+                    nick = Json.get(m, "display_name").ifEmpty { Json.get(m, "username") },
+                    code = Json.get(m, "code").ifEmpty { Json.get(m, "friend_code") },
+                    username = Json.get(m, "username"),
+                    isOnline = m.optBoolean("is_online", false),
+                    onlineLabel = Json.get(m, "online_label"),
+                    avatarUrl = if (av.isEmpty()) "" else "data:image/jpeg;base64,$av",
+                    verified = m.optBoolean("verified", false) || m.optBoolean("is_verified", false),
+                )
+            )
+        }
+        out to Json.bool(o, "ok")
+    }
+
     /** Живой список участников сообщества / подписчиков канала. */
     suspend fun roomMembers(room: String): Pair<RoomMembers?, Boolean> = withContext(Dispatchers.IO) {
         val raw = ApiClient.request(

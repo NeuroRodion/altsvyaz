@@ -45,6 +45,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -175,12 +176,13 @@ fun MessageScreen(
     }
 
     val isOfficialChannel = isChannel
-    val selfVerified = session.isVerified || session.isCreator ||
-        DeviceUtils.isCreator(session.username, session.displayName)
+    // Владелец официального канала «АльтСвязь · Новости» (создатель приложения).
+    // Не подписывается сам на себя и видит список подписчиков.
+    val isOwner = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
     // Публиковать посты в «АльтСвязь · Новости» может создатель (Родион / Родя / ник rod…)
     // либо любой пользователь с включённым «Режимом автора канала» в профиле канала.
     val canPostOfficial = isOfficialChannel && (
-        DeviceUtils.isCreator(session.username, session.displayName) ||
+        isOwner ||
             channelAuthorMode ||
             session.channelAuthorMode
         )
@@ -937,8 +939,11 @@ fun MessageScreen(
             bitmap = if (!isChannel && !isUserChannel) decodeBase64Image(peerAvatarUrl) else null,
             status = statusText,
             description = if (isChannel) "Официальный канал обновлений" else "",
-            creator = !isChannel && !isUserChannel && DeviceUtils.isCreator(code, target.title),
-            verified = isChannel || peerVerified || DeviceUtils.isCreator(code, target.title),
+            creator = !isChannel && !isUserChannel && !isSelf && DeviceUtils.isCreator(code, target.title),
+            // У «Избранного» синей галочки нет: она остаётся у «Поддержки»,
+            // канала «АльтСвязь · Новости» и верифицированных людей.
+            verified = !isSelf && (isChannel || peerVerified || DeviceUtils.isCreator(code, target.title)),
+            owner = isChannel && isOwner,
             chatId = target.code,
             membersCount = roomTotal,
             onlineCount = roomOnline,
@@ -1117,10 +1122,14 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                val headerVerified = isChannel ||
-                                    (!isUserChannel && if (isSelf) selfVerified else (
-                                        peerVerified || DeviceUtils.isCreator(code, target.title)
-                                    ))
+                                // Синяя галочка в шапке: «АльтСвязь · Новости», «Поддержка»
+                                // и верифицированные люди. У «Избранного» галочки нет.
+                                val headerVerified = when {
+                                    isSelf -> false
+                                    isChannel -> true
+                                    isUserChannel -> false
+                                    else -> peerVerified || DeviceUtils.isCreator(code, target.title)
+                                }
                                 if (headerVerified) {
                                     VerifiedBadge(
                                         size = 16.dp,
@@ -1240,7 +1249,7 @@ fun MessageScreen(
                             Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Отправить", tint = RoyalBlue)
                         }
                     }
-                } else if (isOfficialChannel && !canPostOfficial) {
+                } else if (isOfficialChannel && !canPostOfficial && !isOwner) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1272,14 +1281,31 @@ fun MessageScreen(
                                 )
                             }
                         } else {
-                            androidx.compose.material3.Button(
-                                onClick = { notificationsOn = !notificationsOn },
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Text(if (notificationsOn) "Включены" else "Выключены", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Button(
+                                    onClick = { notificationsOn = !notificationsOn },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(if (notificationsOn) "Включены" else "Выключены", color = Color.White, style = AltType.Caption, fontWeight = FontWeight.SemiBold)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                TextButton(
+                                    onClick = { toggleChannelSubscription() },
+                                    enabled = !channelSubBusy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        if (channelSubBusy) "…" else "Отписаться",
+                                        style = AltType.Caption,
+                                        color = RoyalBlue,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1851,11 +1877,13 @@ fun MessageScreen(
     AnimatedVisibility(
         visible = inCall,
         enter = slideInHorizontally(
+            initialOffsetX = { it },
             animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ) { it } + fadeIn(tween(220)),
+        ),
         exit = slideOutHorizontally(
+            targetOffsetX = { it },
             animationSpec = tween(240, easing = FastOutSlowInEasing),
-        ) { it },
+        ),
         modifier = Modifier.fillMaxSize(),
     ) {
         if (lastCallRoomId.isNotBlank()) {

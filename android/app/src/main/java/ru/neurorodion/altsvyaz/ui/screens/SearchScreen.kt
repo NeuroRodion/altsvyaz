@@ -69,6 +69,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
+import ru.neurorodion.altsvyaz.ui.components.pressSpring
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
@@ -317,7 +318,7 @@ fun ChannelSearchScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) RoyalBlue else Paper)
-                            .clickable { tab = index }
+                            .pressSpring { tab = index }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Text(
@@ -378,7 +379,8 @@ fun ChannelSearchScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false),
                                             )
-                                            if (p.verified) {
+                                            // У системного чата «Избранное» (свой профиль) галочки нет.
+                                            if (p.verified && p.userKey != session.userKey) {
                                                 VerifiedBadge(size = 16.dp, tint = RoyalBlue, modifier = Modifier.padding(start = 4.dp))
                                             }
                                         }
@@ -507,20 +509,20 @@ fun ChannelSearchScreen(
                                                 )
                                             }
                                         }
-                                    } else if (official.subscribed) {
-                                        TextButton(
-                                            onClick = { toggleSubscribe() },
-                                            enabled = !busy,
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        ) {
-                                            Text(
-                                                if (busy) "…" else "Вы подписаны",
-                                                style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
-                                                color = RoyalBlue,
-                                                maxLines = 1,
-                                            )
+                                        } else if (official.subscribed && !official.isCreator) {
+                                            TextButton(
+                                                onClick = { toggleSubscribe() },
+                                                enabled = !busy,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(
+                                                    if (busy) "…" else "Отписаться",
+                                                    style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
+                                                    color = RoyalBlue,
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
-                                    }
                                 }
                                 RowDivider(filteredChannels.isNotEmpty())
                             }

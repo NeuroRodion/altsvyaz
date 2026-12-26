@@ -106,6 +106,7 @@ import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
 import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
 import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
+import ru.neurorodion.altsvyaz.ui.components.pressSpring
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
 import ru.neurorodion.altsvyaz.ui.theme.Error
@@ -607,15 +608,17 @@ fun ChatsScreen(
         }
     }
 
-    // Поиск — плавный выезд справа с fadeIn, назад — плавный уезд вправо.
+    // Поиск — плавный выезд справа (260 мс), назад — плавный уезд вправо (240 мс).
     AnimatedVisibility(
         visible = searchOpen,
         enter = slideInHorizontally(
+            initialOffsetX = { it },
             animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ) { it } + fadeIn(tween(220)),
+        ),
         exit = slideOutHorizontally(
+            targetOffsetX = { it },
             animationSpec = tween(240, easing = FastOutSlowInEasing),
-        ) { it } + fadeOut(tween(160)),
+        ),
     ) {
         SearchOverlay(
             catalog = catalog,
@@ -638,11 +641,13 @@ fun ChatsScreen(
     AnimatedVisibility(
         visible = channelCatalogOpen,
         enter = slideInHorizontally(
+            initialOffsetX = { it },
             animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ) { it } + fadeIn(tween(220)),
+        ),
         exit = slideOutHorizontally(
+            targetOffsetX = { it },
             animationSpec = tween(240, easing = FastOutSlowInEasing),
-        ) { it } + fadeOut(tween(160)),
+        ),
     ) {
         ChannelSearchScreen(
             session = session,
@@ -699,7 +704,7 @@ private fun RoundHeaderButton(
             .size(38.dp)
             .clip(CircleShape)
             .background(SearchBg)
-            .clickable { onClick() },
+            .pressSpring { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = InkMain, modifier = Modifier.size(20.dp))
@@ -1246,7 +1251,7 @@ private fun FilterCapsules(selected: Int, onSelect: (Int) -> Unit) {
                     .height(32.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (active) RoyalBlue.copy(alpha = 0.12f) else Color.Transparent)
-                    .clickable { onSelect(idx) }
+                    .pressSpring { onSelect(idx) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1331,7 +1336,7 @@ private fun FavoritesRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Paper)
-            .clickable { onClick() }
+            .pressSpring { onClick() }
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

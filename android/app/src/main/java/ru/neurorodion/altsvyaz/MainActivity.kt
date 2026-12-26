@@ -6,11 +6,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.data.StartupRecovery
@@ -100,7 +103,12 @@ class MainActivity : ComponentActivity() {
                 val mode = AltThemeState.mode
                 val scale = AltThemeState.fontScale
                 AltSvyazTheme(themeMode = mode, fontScale = scale) {
-                    MainApp()
+                    // Основной интерфейс стартует сразу под фирменным экраном запуска:
+                    // 450 мс логотипа «АльтСвязь» и плавный уход без белого экрана.
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainApp()
+                        ru.neurorodion.altsvyaz.ui.AltSvyazSplashHost()
+                    }
                 }
             }
         }
