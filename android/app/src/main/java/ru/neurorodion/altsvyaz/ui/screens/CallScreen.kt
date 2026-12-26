@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -71,10 +73,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import ru.neurorodion.altsvyaz.call.CallAudioRouter
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.net.Config
+import ru.neurorodion.altsvyaz.net.RealtimeClient
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
@@ -101,11 +110,13 @@ fun CallScreen(
     roomId: String,
     peerKey: String,
     audioOnly: Boolean,
+    isVideo: Boolean = !audioOnly,
     isCaller: Boolean,
     answered: Boolean,
     avatarUrl: String = "",
     repository: NetworkRepository,
     onEnd: () -> Unit,
+    onDismiss: () -> Unit = onEnd,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,16 +151,100 @@ fun CallScreen(
     }
 
     var micOn by remember { mutableStateOf(true) }
-    var speakerOn by remember { mutableStateOf(false) }
+    var speakerOn by remember(roomId, isVideo) { mutableStateOf(isVideo) }
     var seconds by remember { mutableStateOf(0) }
     var connected by remember { mutableStateOf(false) }
     var remoteVideo by remember { mutableStateOf(false) }
     var callError by remember(roomId) { mutableStateOf<String?>(null) }
     var webView by remember(roomId) { mutableStateOf<WebView?>(null) }
+    // Итог звонка от собеседника: "rejected" → «Звонок отклонён», "ended" → «Звонок завершён».
+    var remoteEnded by remember(roomId) { mutableStateOf<String?>(null) }
 
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val audioRouter = remember(roomId) { CallAudioRouter(context) }
+
+    // Видеозвонок: сразу включаем громкую связь, чтобы собеседник и гудки шли через динамик.
+    LaunchedEffect(roomId, isVideo) {
+        if (isVideo) {
+            try { audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION } catch (_: Throwable) { }
+            try { audioManager?.isSpeakerphoneOn = true } catch (_: Throwable) { }
+            speakerOn = true
+            try { audioRouter.setSpeakerOn(true) } catch (_: Throwable) { }
+        }
+    }
+
+    // Гудки ожидания у звонящего (аудио и видео), пока идёт «Вызов...».
+    // Отменяются мгновенно при ответе, ошибке, отклонении или сбросе.
+    LaunchedEffect(roomId, isCaller, answered, callError, remoteEnded) {
+        if (!isCaller || answered || callError != null || remoteEnded != null) return@LaunchedEffect
+        var tone: ToneGenerator? = null
+        try {
+            tone = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 85)
+            while (true) {
+                try { tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1200) } catch (_: Throwable) { }
+                delay(3000)
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try { tone?.stopTone() } catch (_: Throwable) { }
+            try { tone?.release() } catch (_: Throwable) { }
+        }
+    }
+
+    // Слушаем отказ/завершение от собеседника по WebSocket + резервный опрос статуса комнаты (1 с).
+    LaunchedEffect(roomId) {
+        try {
+            RealtimeClient.events.collect { ev ->
+                val evRoom = ev.json.optString("room", "")
+                if (evRoom.isNotBlank() && evRoom != roomId) return@collect
+                when (ev.type) {
+                    "call_rejected", "call_reject", "call_declined" -> {
+                        if (remoteEnded == null) remoteEnded = "rejected"
+                    }
+                    "call_ended", "call_end" -> {
+                        if (remoteEnded == null && answered) remoteEnded = "ended"
+                        else if (remoteEnded == null && isCaller) remoteEnded = "ended"
+                    }
+                }
+            }
+        } catch (_: Throwable) { }
+    }
+    LaunchedEffect(roomId) {
+        while (remoteEnded == null) {
+            delay(1000)
+            if (remoteEnded != null) break
+            val status = withContext(Dispatchers.IO) {
+                try {
+                    val url = URL("${Config.API_BASE}/api/calls/status?room=" + URLEncoder.encode(roomId, "UTF-8"))
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 1500
+                    conn.readTimeout = 1500
+                    try {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val obj = JSONObject(body)
+                        obj.optString("status", "") to obj.optString("reason", "")
+                    } finally {
+                        conn.disconnect()
+                    }
+                } catch (_: Throwable) { "" to "" }
+            }
+            val st = status.first
+            val reason = status.second
+            if (st == "ended" || st == "rejected") {
+                remoteEnded = if (reason == "rejected" || st == "rejected") "rejected" else "ended"
+            }
+        }
+    }
+    LaunchedEffect(remoteEnded) {
+        if (remoteEnded != null) {
+            delay(1000)
+            onDismiss()
+        }
+    }
+
     DisposableEffect(roomId) {
         onDispose {
+            try { audioManager?.isSpeakerphoneOn = false } catch (_: Throwable) { }
             try { audioRouter.release() } catch (_: Throwable) { }
             try {
                 webView?.let { wv ->
@@ -276,6 +371,8 @@ fun CallScreen(
     val bmp = remember(avatarUrl) { decodeBase64Image(avatarUrl) }
 
     val statusText = when {
+        remoteEnded == "rejected" -> "Звонок отклонён"
+        remoteEnded == "ended" -> "Звонок завершён"
         !permissionsGranted ->
             if (permissionDenied) {
                 if (audioOnly) "Нужно разрешение на микрофон" else "Нужно разрешение на микрофон и камеру"

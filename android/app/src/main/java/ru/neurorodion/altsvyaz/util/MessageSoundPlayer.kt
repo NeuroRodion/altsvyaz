@@ -3,7 +3,10 @@ package ru.neurorodion.altsvyaz.util
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import ru.neurorodion.altsvyaz.data.Session
 import kotlin.math.PI
 import kotlin.math.exp
@@ -35,24 +38,36 @@ object MessageSoundPlayer {
     @Synchronized
     fun playMessage(context: Context, session: Session?, chatId: String, incoming: Boolean) {
         if (!canPlay(session, chatId)) return
-        // Входящее сообщение: короткий приятный системный звук уведомления
-        // (RingtoneManager.TYPE_NOTIFICATION), с мягким фирменным синтезом как fallback.
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        // Входящее сообщение: чёткий системный звук уведомления через USAGE_NOTIFICATION.
+        // Если системный звук недоступен — запасной двойной мягкий сигнал ToneGenerator.
         if (incoming) {
+            var played = false
             try {
-                val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
-                val ringtone = if (uri != null) android.media.RingtoneManager.getRingtone(context.applicationContext, uri) else null
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val ringtone = if (uri != null) RingtoneManager.getRingtone(context.applicationContext, uri) else null
                 if (ringtone != null) {
+                    try { ringtone.audioAttributes = attrs } catch (_: Throwable) { }
                     ringtone.play()
-                    return
+                    played = true
                 }
-            } catch (_: Exception) { }
+            } catch (_: Throwable) { }
+            if (played) return
+            try {
+                val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90)
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
+                try { Thread.sleep(240) } catch (_: InterruptedException) { }
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 180)
+                try { Thread.sleep(240) } catch (_: InterruptedException) { }
+                tg.release()
+                return
+            } catch (_: Throwable) { }
         }
         try {
             val pcm = if (incoming) synthIncoming() else synthOutgoing()
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
             val t = AudioTrack.Builder()
                 .setAudioAttributes(attrs)
                 .setAudioFormat(
@@ -118,6 +133,9 @@ object MessageSoundPlayer {
 
     /** Входящее сообщение (новое чужое сообщение в чате). */
     fun playIncoming(context: Context, session: Session?, chatId: String) = playMessage(context, session, chatId, true)
+
+    /** Входящее сообщение без привязки к чату (например, из списка чатов по WebSocket). */
+    fun playIncoming(context: Context, session: Session? = null) = playMessage(context, session, "", true)
 
     /** Исходящее сообщение (отправлено пользователем). */
     fun playOutgoing(context: Context, session: Session?, chatId: String) = playMessage(context, session, chatId, false)

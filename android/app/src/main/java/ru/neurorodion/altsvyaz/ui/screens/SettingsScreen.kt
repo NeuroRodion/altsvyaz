@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1232,20 +1233,38 @@ fun SettingsScreen(
                         IconButtonSmall({ devicesOpen = false })
                     }
                     Spacer(Modifier.height(8.dp))
+                    // Текущее устройство показываем всегда сверху, даже если сервер
+                    // ещё не вернул список сеансов: «Активных сеансов не найдено» не пишем.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Devices)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Это устройство",
+                                style = AltType.Body.copy(fontWeight = FontWeight.Medium),
+                                color = InkMain,
+                                maxLines = 2,
+                            )
+                            Text(
+                                "Android · в сети",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                                maxLines = 2,
+                            )
+                        }
+                        Icon(Icons.Rounded.Check, contentDescription = "Текущее", tint = palette.accent, modifier = Modifier.size(18.dp))
+                    }
+                    HorizontalDivider(color = Hairline, thickness = 0.5.dp)
                     if (devicesBusy) {
                         Box(modifier = Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
                         }
-                    } else if (devices.isEmpty()) {
-                        Text(
-                            devicesMsg.ifEmpty { "Активных сеансов не найдено" },
-                            style = AltType.Caption,
-                            color = InkSecondary,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                    } else {
+                    } else if (devices.any { !it.isCurrent }) {
                         Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                            devices.forEach { d ->
+                            devices.filter { !it.isCurrent }.forEach { d ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1254,7 +1273,7 @@ fun SettingsScreen(
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            d.device.ifEmpty { "Устройство" } + if (d.isCurrent) " · это устройство" else "",
+                                            d.device.ifEmpty { "Устройство" },
                                             style = AltType.Body.copy(fontWeight = FontWeight.Medium),
                                             color = InkMain,
                                             maxLines = 2,
@@ -1265,9 +1284,6 @@ fun SettingsScreen(
                                             color = InkSecondary,
                                             maxLines = 2,
                                         )
-                                    }
-                                    if (d.isCurrent) {
-                                        Icon(Icons.Rounded.Check, contentDescription = "Текущее", tint = palette.accent, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 HorizontalDivider(color = Hairline, thickness = 0.5.dp)
@@ -1294,7 +1310,14 @@ fun SettingsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                     ) {
-                        Text("➕ Подключить устройство", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Подключить устройство", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
@@ -1318,9 +1341,15 @@ fun SettingsScreen(
                         enabled = !devicesBusy,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp),
                     ) {
-                        Text("Завершить все остальные сеансы", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Завершить все остальные сеансы",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

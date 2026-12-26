@@ -35,6 +35,24 @@ object RealtimeClient {
     @Volatile
     private var socket: Socket? = null
 
+    @Volatile
+    private var currentOut: java.io.OutputStream? = null
+    private val writeLock = Any()
+
+    /** Мгновенная отправка JSON-события в открытый WebSocket (например, {"type":"typing","to":...}). */
+    fun sendJson(json: JSONObject): Boolean {
+        if (!connected) return false
+        val out = currentOut ?: return false
+        return try {
+            synchronized(writeLock) {
+                writeFrame(out, 0x1, json.toString().toByteArray(Charsets.UTF_8))
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** Запускает соединение (идемпотентно). */
     @Synchronized
     fun start(userKey: String, token: String) {
@@ -53,6 +71,7 @@ object RealtimeClient {
         running = false
         try { socket?.close() } catch (_: Exception) { }
         socket = null
+        currentOut = null
         connected = false
         worker = null
     }
@@ -65,6 +84,7 @@ object RealtimeClient {
                 if (running) Log.d("AltSvyaz.WS", "reconnect: ${e.message}")
             }
             connected = false
+            currentOut = null
             try { socket?.close() } catch (_: Exception) { }
             socket = null
             if (!running) break
@@ -117,10 +137,10 @@ object RealtimeClient {
             if (header.length > 8192) throw IOException("ws header too long")
         }
         if (!header.contains(" 101 ")) throw IOException("ws handshake failed")
+        currentOut = out
         connected = true
 
         // Цикл чтения фреймов.
-        val outLock = Any()
         while (running) {
             val b0 = input.read()
             if (b0 < 0) break
@@ -159,7 +179,7 @@ object RealtimeClient {
                     } catch (_: Exception) { }
                 }
                 0x9 -> { // ping → pong
-                    synchronized(outLock) {
+                    synchronized(writeLock) {
                         try { writeFrame(out, 0xA, payload) } catch (_: Exception) { }
                     }
                 }

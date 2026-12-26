@@ -4,7 +4,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +117,7 @@ import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
+import ru.neurorodion.altsvyaz.util.MessageSoundPlayer
 
 /** Показывает push-уведомление Android о входе с нового устройства. */
 private fun pushLoginAlert(context: Context, alert: LoginAlert) {
@@ -433,27 +441,46 @@ fun MainApp() {
                             callAnswered = true
                         }
                     }
-                    "call_reject", "call_declined" -> {
+                    "call_reject", "call_declined", "call_rejected" -> {
+                        // Входящий звонок отменён/отклонён — убираем диалог и останавливаем рингтон.
+                        // Активный звонок закрывает сам CallScreen (показывает статус и вызывает onDismiss).
                         val room = ev.json.optString("room", "")
-                        val act = activeCall
-                        if (act != null && act.isCaller && (room.isEmpty() || room == act.room)) {
-                            activeCall = null
-                            callAnswered = false
-                            Toast.makeText(context, "Собеседник отклонил вызов", Toast.LENGTH_SHORT).show()
-                        }
+                        val inc = incomingCall
+                        if (inc != null && (room.isEmpty() || room == inc.room)) incomingCall = null
                     }
-                    "call_end" -> {
+                    "call_end", "call_ended" -> {
                         val room = ev.json.optString("room", "")
-                        val act = activeCall
-                        if (act != null && (room.isEmpty() || room == act.room)) {
-                            activeCall = null
-                            callAnswered = false
-                        }
+                        // call_ended завершает активный звонок в CallScreen; здесь только входящий диалог.
                         val inc = incomingCall
                         if (inc != null && (room.isEmpty() || room == inc.room)) incomingCall = null
                     }
                     "webrtc_offer", "webrtc_answer", "webrtc_ice" -> {
                         CallSignalBus.emit(ev.type, ev.json)
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    // Звук входящего сообщения по WebSocket в любой части приложения (список чатов и т.д.).
+    // Внутри открытого диалога звук играет MessageScreen, чтобы не дублировать сигнал.
+    LaunchedEffect(onboarded, session.userKey) {
+        if (!onboarded) return@LaunchedEffect
+        var lastPlayedId = 0L
+        try {
+            RealtimeClient.events.collect { ev ->
+                if (ev.type == "new_message" || ev.type == "message") {
+                    val m = ev.json.optJSONObject("message") ?: return@collect
+                    val sender = m.optString("user_key", "")
+                    val mid = m.optLong("id", 0L)
+                    if (sender.isNotEmpty() && sender != session.userKey && mid != lastPlayedId) {
+                        if (mid > 0L) lastPlayedId = mid
+                        if (chatOpen == null) {
+                            val peerField = ev.json.optString("peer", "")
+                            try {
+                                MessageSoundPlayer.playIncoming(context, session, peerField)
+                            } catch (_: Exception) { }
+                        }
                     }
                 }
             }
@@ -810,6 +837,45 @@ fun MainApp() {
             // Входящий звонок: всплывающий экран «Входящий звонок — Принять / Отклонить».
             val inc = incomingCall
             if (inc != null) {
+                // Системный рингтон + вибрация для входящего аудио-/видеозвонка.
+                // Звук немедленно останавливается при «Принять», «Отклонить» или отмене вызова.
+                DisposableEffect(inc.room) {
+                    val appCtx = context.applicationContext
+                    var ringtone: Ringtone? = null
+                    var vibrator: Vibrator? = null
+                    try {
+                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                        ringtone = RingtoneManager.getRingtone(appCtx, uri)
+                        try {
+                            ringtone?.audioAttributes = AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        } catch (_: Throwable) { }
+                        try { ringtone?.isLooping = true } catch (_: Throwable) { }
+                        ringtone?.play()
+                    } catch (_: Throwable) { }
+                    try {
+                        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            (appCtx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                                ?: (appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                        }
+                        val pattern = longArrayOf(0L, 700L, 500L)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                        } else {
+                            @Suppress("DEPRECATION")
+                            vibrator?.vibrate(pattern, 0)
+                        }
+                    } catch (_: Throwable) { }
+                    onDispose {
+                        try { ringtone?.stop() } catch (_: Throwable) { }
+                        try { vibrator?.cancel() } catch (_: Throwable) { }
+                    }
+                }
                 AlertDialog(
                     onDismissRequest = { },
                     shape = RoundedCornerShape(22.dp),
@@ -886,6 +952,7 @@ fun MainApp() {
                     roomId = act.room,
                     peerKey = act.peerKey,
                     audioOnly = act.audioOnly,
+                    isVideo = !act.audioOnly,
                     isCaller = act.isCaller,
                     answered = callAnswered,
                     avatarUrl = act.avatarUrl,
@@ -894,6 +961,10 @@ fun MainApp() {
                         scope.launch {
                             try { repository.callEnd(act.peerKey, act.room) } catch (_: Exception) { }
                         }
+                        activeCall = null
+                        callAnswered = false
+                    },
+                    onDismiss = {
                         activeCall = null
                         callAnswered = false
                     },

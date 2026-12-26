@@ -99,6 +99,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -215,19 +216,13 @@ fun MessageScreen(
     var peerOnline by remember { mutableStateOf(false) }
     var peerOnlineLabel by remember { mutableStateOf("") }
     var peerGender by remember { mutableStateOf("") }
-    // «печатает...»: включается на 4 секунды при WS-событии typing или is_typing == true
-    // из статуса собеседника; опрос онлайна его не затирает.
-    var peerIsTyping by remember { mutableStateOf(false) }
-    var peerTypingTick by remember { mutableStateOf(0) }
+    // «печатает...» изолировано: состояние читает только шапка чата (ChatPeerStatusLine),
+    // поэтому смена индикатора не перестраивает экран и не очищает список messages.
+    val peerTypingState = remember { mutableStateOf(false) }
+    val peerTypingTickState = remember { mutableStateOf(0) }
     fun markPeerTyping() {
-        peerIsTyping = true
-        peerTypingTick++
-    }
-    LaunchedEffect(peerIsTyping, peerTypingTick) {
-        if (peerIsTyping) {
-            delay(4000)
-            peerIsTyping = false
-        }
+        peerTypingState.value = true
+        peerTypingTickState.value += 1
     }
     var peerBattery by remember { mutableStateOf(-1) }
     var peerLastSeen by remember { mutableStateOf(0L) }
@@ -1082,15 +1077,24 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «печатает...»: POST /api/typing не чаще раза в 1.5 секунды.
+    // Живой индикатор «печатает...»: сразу шлём событие в открытый WebSocket (<50 мс),
+    // без задержек и HTTP; HTTP-запрос остаётся только резервом при разрыве WS.
     var lastTypingSentAt by remember { mutableStateOf(0L) }
     LaunchedEffect(input) {
         if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastTypingSentAt >= 1500L) {
+            if (nowMs - lastTypingSentAt >= 400L) {
                 lastTypingSentAt = nowMs
-                delay(200)
-                try { repository.sendTyping(code) } catch (_: Exception) { }
+                val target = peerUserKey.ifBlank { code }
+                val sent = try {
+                    RealtimeClient.sendJson(org.json.JSONObject().apply {
+                        put("type", "typing")
+                        put("to", target)
+                    })
+                } catch (_: Exception) { false }
+                if (!sent) {
+                    try { repository.sendTyping(code) } catch (_: Exception) { }
+                }
             }
         }
     }
@@ -1214,7 +1218,7 @@ fun MessageScreen(
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerIsTyping -> "печатает..."
+            peerTypingState.value -> "печатает..."
             else -> formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
         }
         // Человеческий @username с сервера; технический PA-XXXX не показываем.
@@ -1452,17 +1456,13 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
-                                val status = remember(peerIsTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
-                                    if (peerIsTyping) "печатает..."
-                                    else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
-                                }
-                                Text(
-                                    status,
-                                    style = AltType.Caption,
-                                    color = if (peerOnline || peerIsTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
-                                    fontWeight = if (peerOnline || peerIsTyping) FontWeight.Medium else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                ChatPeerStatusLine(
+                                    typing = peerTypingState,
+                                    typingTick = peerTypingTickState,
+                                    peerOnline = peerOnline,
+                                    peerLastSeen = peerLastSeen,
+                                    peerGender = peerGender,
+                                    presenceTick = presenceTick,
                                 )
                             }
                         }
@@ -3476,4 +3476,38 @@ private fun VideoNoteBubble(msg: UiMessage, mine: Boolean) {
             )
         }
     }
+}
+
+/**
+ * Строка статуса собеседника в шапке чата. Собственное состояние «печатает...»
+ * читается и таймер живёт только здесь — смена индикатора не пересоздаёт список сообщений.
+ */
+@Composable
+private fun ChatPeerStatusLine(
+    typing: MutableState<Boolean>,
+    typingTick: MutableState<Int>,
+    peerOnline: Boolean,
+    peerLastSeen: Long,
+    peerGender: String,
+    presenceTick: Long,
+) {
+    val isTyping = typing.value
+    val tick = typingTick.value
+    LaunchedEffect(isTyping, tick) {
+        if (isTyping) {
+            delay(4000)
+            typing.value = false
+        }
+    }
+    val status = remember(isTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
+        if (isTyping) "печатает..." else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
+    }
+    Text(
+        status,
+        style = AltType.Caption,
+        color = if (peerOnline || isTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
+        fontWeight = if (peerOnline || isTyping) FontWeight.Medium else FontWeight.Normal,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
