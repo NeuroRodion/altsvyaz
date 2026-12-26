@@ -185,6 +185,12 @@ fun DatingScreen(
     var showEditor by remember { mutableStateOf(false) }
     var filtersOpen by remember { mutableStateOf(false) }
 
+    // Ограничение только раздела «Знакомства 18+»: создатель никогда не блокируется,
+    // чаты и настройки остаются доступны остальным пользователям.
+    var datingAgeBlocked by remember(session.username, session.userKey) {
+        mutableStateOf(session.isUnderageBlocked && !session.isCreator)
+    }
+
     // ---- Моя анкета (редактор 18+) ----
     var age by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("female") } // female | male
@@ -216,6 +222,7 @@ fun DatingScreen(
 
     fun loadFeed() {
         if (loading) return
+        if (datingAgeBlocked && !session.isCreator) return
         loading = true
         errorText = ""
         val g = if (filterGender == "female" || filterGender == "male") filterGender else "all"
@@ -244,14 +251,14 @@ fun DatingScreen(
     }
 
     // При смене фильтров сбрасываем просмотренные и перезагружаем ленту.
-    LaunchedEffect(filterGender, filterAge, filterCity) {
+    LaunchedEffect(filterGender, filterAge, filterCity, datingAgeBlocked) {
         seenKeys = emptySet()
-        if (session.username.isNotEmpty()) loadFeed()
+        if (!datingAgeBlocked && session.username.isNotEmpty()) loadFeed()
     }
 
     // Первое открытие — подгружаем ленту, если ещё пусто.
     LaunchedEffect(Unit) {
-        if (session.username.isNotEmpty() && profiles.isEmpty() && !loading) {
+        if (!datingAgeBlocked && session.username.isNotEmpty() && profiles.isEmpty() && !loading) {
             loadFeed()
         }
     }
@@ -380,6 +387,17 @@ fun DatingScreen(
         (if (filterCity.isNotBlank()) 1 else 0)
 
     Surface(modifier = Modifier.fillMaxSize(), color = Background) {
+        if (datingAgeBlocked && !session.isCreator) {
+            DatingAgeRestrictedScreen(
+                palette = palette,
+                onConfirmAdult = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    session.clearAgeBlock()
+                    datingAgeBlocked = false
+                },
+            )
+            return@Surface
+        }
         AnimatedContent(
             targetState = showEditor,
             transitionSpec = {
@@ -794,6 +812,72 @@ fun DatingScreen(
                 }
             },
         )
+    }
+}
+
+/**
+ * Экран ограничения возраста для раздела «Знакомства 18+».
+ * Блокирует только этот раздел — чаты и настройки остаются доступны.
+ * Кнопка «Я нажал случайно — мне есть 18 лет» позволяет исправить случайное нажатие.
+ */
+@Composable
+private fun DatingAgeRestrictedScreen(
+    palette: AltPalette,
+    onConfirmAdult: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .background(Color(0xFFDC2626).copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+                .border(1.5.dp, Color(0xFFDC2626).copy(alpha = 0.45f), RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "18+",
+                fontSize = 38.sp,
+                fontWeight = FontWeight.Black,
+                color = Color(0xFFDC2626),
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = "Раздел «Знакомства 18+» недоступен",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = InkMain,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Раздел «Знакомства 18+» предназначен только для пользователей старше 18 лет. " +
+                "Чаты, звонки и настройки по-прежнему доступны.",
+            style = AltType.Body,
+            color = InkSecondary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onConfirmAdult,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text(
+                text = "Я нажал случайно — мне есть 18 лет",
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                style = AltType.Body,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

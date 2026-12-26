@@ -160,10 +160,39 @@ class Session(context: Context) {
         get() = sp.getBoolean(KEY_AGE_OK, false)
         set(v) = sp.edit().putBoolean(KEY_AGE_OK, v).apply()
 
-    /** Жёсткая блокировка 18+: пользователь указал возраст < 18 или выбрал «Мне меньше 18 лет». */
+    /**
+     * Ограничение только раздела «Знакомства 18+»: пользователь указал возраст < 18
+     * или нажал «Мне нет 18 лет». Чаты, звонки и настройки остаются доступны.
+     * Создатель приложения (isCreator) никогда не ограничивается.
+     */
     var isUnderageBlocked: Boolean
-        get() = sp.getBoolean(KEY_UNDERAGE_BLOCKED, false)
-        set(v) { sp.edit().putBoolean(KEY_UNDERAGE_BLOCKED, v).commit() }
+        get() = !isCreator && sp.getBoolean(KEY_UNDERAGE_BLOCKED, false)
+        set(v) { sp.edit().putBoolean(KEY_UNDERAGE_BLOCKED, v && !isCreator).commit() }
+
+    /** Псевдоним для ограничения возрастного раздела 18+. */
+    var datingAgeBlocked: Boolean
+        get() = isUnderageBlocked
+        set(v) { isUnderageBlocked = v }
+
+    /** Сбрасывает ограничение 18+ и подтверждает возраст (например, создателю или по кнопке «Я нажал случайно»). */
+    fun clearAgeBlock() {
+        sp.edit()
+            .putBoolean(KEY_UNDERAGE_BLOCKED, false)
+            .putBoolean(KEY_AGE_OK, true)
+            .commit()
+    }
+
+    /** Если текущий пользователь — создатель, автоматически сбрасывает флаг возрастной блокировки. */
+    fun resetAgeBlockIfCreator(): Boolean {
+        if (!isCreator) return false
+        if (sp.getBoolean(KEY_UNDERAGE_BLOCKED, false) || !sp.getBoolean(KEY_AGE_OK, false)) {
+            sp.edit()
+                .putBoolean(KEY_UNDERAGE_BLOCKED, false)
+                .putBoolean(KEY_AGE_OK, true)
+                .commit()
+        }
+        return true
+    }
 
     var onboarded: Boolean
         get() = sp.getBoolean(KEY_ONBOARDED, false)
@@ -495,6 +524,7 @@ class Session(context: Context) {
         if (acc.avatarB64.isNotEmpty()) avatarB64 = acc.avatarB64
         refreshAvatarB64FromFile(acc.avatarPath, acc.username)
         sp.edit().putBoolean(KEY_LOGGED_OUT, false).putBoolean(KEY_ONBOARDED, true).commit()
+        resetAgeBlockIfCreator()
         return true
     }
 
@@ -535,6 +565,7 @@ class Session(context: Context) {
         if (acc.avatarB64.isNotEmpty() && avatarB64.isEmpty()) avatarB64 = acc.avatarB64
         setActiveAccountIndex(index)
         sp.edit().putBoolean(KEY_LOGGED_OUT, false).putBoolean(KEY_ONBOARDED, true).commit()
+        resetAgeBlockIfCreator()
     }
 
     /**
@@ -560,6 +591,7 @@ class Session(context: Context) {
         if (acc.avatarB64.isNotEmpty() && avatarB64.isEmpty()) avatarB64 = acc.avatarB64
         setActiveAccountIndex(idx)
         sp.edit().putBoolean(KEY_ONBOARDED, true).putBoolean(KEY_LOGGED_OUT, false).commit()
+        resetAgeBlockIfCreator()
         return acc
     }
 
@@ -632,6 +664,7 @@ class Session(context: Context) {
         if (idx >= 0) list[idx] = acc else list.add(acc)
         persistAccounts(list)
         setActiveAccountIndex(if (idx >= 0) idx else list.size - 1)
+        if (creatorFlag) resetAgeBlockIfCreator()
         return ok
     }
 
@@ -684,6 +717,7 @@ class Session(context: Context) {
         if (ok) {
             if (acc.avatarB64.isNotEmpty()) avatarB64 = acc.avatarB64
             refreshAvatarB64FromFile(acc.avatarPath, acc.username)
+            resetAgeBlockIfCreator()
         }
         return ok
     }

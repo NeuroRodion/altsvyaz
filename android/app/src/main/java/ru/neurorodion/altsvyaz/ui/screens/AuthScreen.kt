@@ -122,9 +122,8 @@ fun AuthScreen(
     var showResetPass by remember { mutableStateOf(false) }
     var lastRecoveryCode by remember { mutableStateOf("") }
 
-    // Возрастной барьер 18+
+    // Возрастной барьер 18+: ограничивает только раздел «Знакомства 18+».
     var ageInput by remember { mutableStateOf("") }
-    var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
 
     // Вход по QR-коду (настоящая генерация QR + опрос link_poll каждые 2 сек)
     var qrOpen by remember { mutableStateOf(false) }
@@ -142,15 +141,12 @@ fun AuthScreen(
     var restoreError by remember { mutableStateOf("") }
     var restoreBusy by remember { mutableStateOf(false) }
 
-    fun blockUnderage() {
+    // Ограничиваем только раздел «Знакомства 18+», не блокируя вход, чаты и настройки.
+    // Для создателя ограничение не применяется.
+    fun restrictDating() {
+        if (session.isCreator) return
         session.isUnderageBlocked = true
-        session.ageOk = false
-        underageBlocked = true
-    }
-
-    if (underageBlocked || session.isUnderageBlocked) {
-        UnderageBlockedScreen(onExit = { (context as? android.app.Activity)?.finish() })
-        return
+        session.ageOk = true
     }
 
     // ---------- Живая проверка @username (свободен / вход в существующий аккаунт) ----------
@@ -199,6 +195,7 @@ fun AuthScreen(
         session.profileIsPro = isPro
         session.isVerified = verified
         session.isCreator = creator
+        if (creator) session.resetAgeBlockIfCreator()
         if (verifyCode.isNotEmpty()) session.verifyCode = verifyCode
         if (recovery.isNotEmpty()) session.recoveryCode = recovery
         lastRecoveryCode = recovery
@@ -570,14 +567,14 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    // Никакого обхода без ввода возраста: только честный возраст 18+.
+                    // «Мне нет 18 лет» ограничивает только раздел «Знакомства 18+».
                     AgeChoiceButton(
-                        title = "Мне меньше 18 лет",
+                        title = "Мне нет 18 лет",
                         selected = false,
                         accent = AuthRed,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        blockUnderage()
+                        restrictDating()
                     }
 
                     if (error.isNotBlank()) {
@@ -601,7 +598,7 @@ fun AuthScreen(
                                 error = "Укажите возраст цифрами (полных лет, 18+)"
                                 return@Button
                             }
-                            if (enteredAge < 18) { blockUnderage(); return@Button }
+                            if (enteredAge < 18) { restrictDating() }
                             if (enteredAge > 120) { error = "Проверьте указанный возраст"; return@Button }
                             session.ageOk = true
                             busy = true

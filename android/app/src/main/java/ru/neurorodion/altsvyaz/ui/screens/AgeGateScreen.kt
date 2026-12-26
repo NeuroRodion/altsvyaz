@@ -99,17 +99,23 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
     var ageInput by remember { mutableStateOf("") }
     var agreeChecked by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var blocked by remember { mutableStateOf(session.isUnderageBlocked) }
 
-    fun blockUnderage() {
-        session.isUnderageBlocked = true
-        session.ageOk = false
-        blocked = true
+    // Создатель никогда не ограничивается возрастным барьером:
+    // автоматически сбрасываем флаг и пускаем в приложение.
+    if (session.isCreator) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            session.resetAgeBlockIfCreator()
+            onPassed()
+        }
+        return
     }
 
-    if (blocked || session.isUnderageBlocked) {
-        UnderageBlockedScreen(onExit = onExit)
-        return
+    // Ограничиваем только раздел «Знакомства 18+» (по правилам RuStore):
+    // чаты и настройки остаются доступны.
+    fun restrictDating() {
+        session.isUnderageBlocked = true
+        session.ageOk = true
+        onPassed()
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = ChatBg) {
@@ -136,7 +142,7 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Text(text = "АльтСвязь", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = InkMain)
             Text(
-                text = "Приложение предназначено только для лиц 18 лет и старше. Укажите ваш возраст (полных лет) и подтвердите согласие с правилами.",
+                text = "Раздел «Знакомства 18+» предназначен только для лиц 18 лет и старше. Укажите ваш возраст (полных лет) и подтвердите согласие с правилами.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkSecondary,
                 textAlign = TextAlign.Center,
@@ -161,14 +167,14 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            // Никакого обхода без ввода возраста: только честный возраст 18+.
+            // Отказ от 18+ ограничивает только раздел «Знакомства 18+».
             AgeChoiceButton(
-                title = "Мне меньше 18 лет",
+                title = "Мне нет 18 лет",
                 selected = false,
                 accent = Color(0xFFDC2626),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                blockUnderage()
+                restrictDating()
             }
             Spacer(Modifier.height(12.dp))
             ChoiceRow(
@@ -193,7 +199,7 @@ fun AgeGateScreen(session: Session, onPassed: () -> Unit, onExit: () -> Unit) {
                         error = "Введите ваш возраст цифрами (полных лет)"
                         return@Button
                     }
-                    if (entered < 18) { blockUnderage(); return@Button }
+                    if (entered < 18) { restrictDating(); return@Button }
                     if (entered > 120) { error = "Проверьте указанный возраст"; return@Button }
                     if (!agreeChecked) { error = "Необходимо согласие с правилами"; return@Button }
                     session.ageOk = true

@@ -84,7 +84,6 @@ import ru.neurorodion.altsvyaz.ui.screens.PrivacySecurityScreen
 import ru.neurorodion.altsvyaz.ui.screens.ProfileData
 import ru.neurorodion.altsvyaz.ui.screens.SettingsScreen
 import ru.neurorodion.altsvyaz.ui.screens.SupportScreen
-import ru.neurorodion.altsvyaz.ui.screens.UnderageBlockedScreen
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
@@ -145,8 +144,10 @@ fun MainApp() {
     var privacyOpen by remember { mutableStateOf(false) }
     var supportOpen by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(0) }
-    var ageOk by remember { mutableStateOf(session.ageOk) }
-    var underageBlocked by remember { mutableStateOf(session.isUnderageBlocked) }
+    // Создатель никогда не ограничивается возрастным барьером:
+    // при входе создателя автоматически сбрасываем флаг блокировки возраста.
+    if (session.isCreator) session.resetAgeBlockIfCreator()
+    var ageOk by remember { mutableStateOf(session.ageOk || session.isCreator) }
     var onboarded by remember { mutableStateOf(session.onboarded || restoredFromDisk) }
     var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
     // Номер смены аккаунта: мгновенно пересоздаёт экраны с данными нового профиля.
@@ -161,6 +162,8 @@ fun MainApp() {
         profile = null
         profileRefreshKey++
         accountNonce++
+        if (session.isCreator) session.resetAgeBlockIfCreator()
+        ageOk = session.isCreator || session.ageOk
     }
 
     // Запрос разрешения на уведомления (Android 13+).
@@ -210,13 +213,9 @@ fun MainApp() {
         return
     }
 
-    // Жёсткая блокировка 18+: перекрывает весь доступ к чатам, звонкам и знакомствам.
-    if (underageBlocked || session.isUnderageBlocked) {
-        UnderageBlockedScreen(onExit = { (context as? android.app.Activity)?.finish() })
-        return
-    }
-
-    if (!ageOk) {
+    // Блокируется только раздел «Знакомства 18+» (внутри DatingScreen);
+    // чаты, звонки и настройки остаются доступны. Создатель не ограничивается.
+    if (!ageOk && !session.isCreator) {
         AgeGateScreen(
             session = session,
             onPassed = { ageOk = true },
@@ -232,6 +231,10 @@ fun MainApp() {
             onSuccess = {
                 // Ещё раз фиксируем только что созданный/введённый аккаунт на диск.
                 session.persistCurrentSessionToDisk()
+                if (session.isCreator) {
+                    session.resetAgeBlockIfCreator()
+                    ageOk = true
+                }
                 onboarded = true
             },
         )
