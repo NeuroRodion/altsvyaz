@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import ru.neurorodion.altsvyaz.call.CallSignalBus
 import ru.neurorodion.altsvyaz.data.LoginAlert
 import ru.neurorodion.altsvyaz.net.RealtimeClient
 import ru.neurorodion.altsvyaz.push.AltSvyazPushService
@@ -162,9 +164,12 @@ fun MainApp() {
 
     var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
     var pendingCallAudioOnly by remember { mutableStateOf<Boolean?>(null) }
-    // АльтСвязь 2.0.6: входящий звонок (WebSocket call_invite + резервный опрос) и активный звонок.
+    // АльтСвязь 2.0.7: нативный P2P WebRTC-звонок — входящий (WS call_invite + резервный опрос),
+    // активный звонок и признак «собеседник ответил» (таймер стартует только после ответа).
     var incomingCall by remember { mutableStateOf<IncomingCallInfo?>(null) }
     var activeCall by remember { mutableStateOf<ActiveCallInfo?>(null) }
+    var callAnswered by remember { mutableStateOf(false) }
+    var pendingAcceptCall by remember { mutableStateOf<IncomingCallInfo?>(null) }
     var profile by remember { mutableStateOf<ProfileData?>(null) }
     var channelAuthorMode by remember { mutableStateOf(session.channelAuthorMode) }
     var myProfileOpen by remember { mutableStateOf(false) }
@@ -196,6 +201,44 @@ fun MainApp() {
         accountNonce++
         if (session.isCreator) session.resetAgeBlockIfCreator()
         ageOk = session.isCreator || session.ageOk
+    }
+
+    // Разрешения на микрофон/камеру при принятии входящего звонка (нативный WebRTC).
+    val callPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val inc = pendingAcceptCall
+        pendingAcceptCall = null
+        if (inc != null) {
+            val micOk = perms[android.Manifest.permission.RECORD_AUDIO] == true
+            val camOk = inc.audioOnly || perms[android.Manifest.permission.CAMERA] == true
+            if (micOk && camOk) {
+                scope.launch {
+                    try { repository.callAnswer(inc.fromKey, inc.room, inc.audioOnly) } catch (_: Exception) { }
+                }
+                incomingCall = null
+                callAnswered = true
+                activeCall = ActiveCallInfo(
+                    title = inc.fromName,
+                    peerKey = inc.fromKey,
+                    room = inc.room,
+                    audioOnly = inc.audioOnly,
+                    isCaller = false,
+                    avatarUrl = "",
+                )
+            } else {
+                Toast.makeText(
+                    context,
+                    if (inc.audioOnly) "Нужно разрешение на микрофон"
+                    else "Нужны разрешения на камеру и микрофон",
+                    Toast.LENGTH_LONG,
+                ).show()
+                incomingCall = null
+                scope.launch {
+                    try { repository.callReject(inc.fromKey, inc.room) } catch (_: Exception) { }
+                }
+            }
+        }
     }
 
     // Запрос разрешения на уведомления (Android 13+).
@@ -374,7 +417,7 @@ fun MainApp() {
                 when (ev.type) {
                     "call_invite" -> {
                         val room = ev.json.optString("room", "")
-                        if (room.isNotEmpty()) {
+                        if (room.isNotEmpty() && activeCall == null && incomingCall?.room != room) {
                             incomingCall = IncomingCallInfo(
                                 fromKey = ev.json.optString("from_key", ev.json.optString("from", "")),
                                 fromName = ev.json.optString("from_name", "").ifBlank { "Входящий звонок" },
@@ -383,7 +426,35 @@ fun MainApp() {
                             )
                         }
                     }
-                    "call_declined" -> { /* собеседник отклонил входящий звонок */ }
+                    "call_answer" -> {
+                        val room = ev.json.optString("room", "")
+                        val act = activeCall
+                        if (act != null && act.isCaller && (room.isEmpty() || room == act.room)) {
+                            callAnswered = true
+                        }
+                    }
+                    "call_reject", "call_declined" -> {
+                        val room = ev.json.optString("room", "")
+                        val act = activeCall
+                        if (act != null && act.isCaller && (room.isEmpty() || room == act.room)) {
+                            activeCall = null
+                            callAnswered = false
+                            Toast.makeText(context, "Собеседник отклонил вызов", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    "call_end" -> {
+                        val room = ev.json.optString("room", "")
+                        val act = activeCall
+                        if (act != null && (room.isEmpty() || room == act.room)) {
+                            activeCall = null
+                            callAnswered = false
+                        }
+                        val inc = incomingCall
+                        if (inc != null && (room.isEmpty() || room == inc.room)) incomingCall = null
+                    }
+                    "webrtc_offer", "webrtc_answer", "webrtc_ice" -> {
+                        CallSignalBus.emit(ev.type, ev.json)
+                    }
                 }
             }
         } catch (_: Exception) { }
@@ -494,6 +565,17 @@ fun MainApp() {
                         channelAuthorMode = channelAuthorMode,
                         initialCallAudioOnly = pendingCallAudioOnly,
                         onInitialCallConsumed = { pendingCallAudioOnly = null },
+                        onStartCall = { room, peerCode, title, avatarUrl, audioOnly ->
+                            callAnswered = false
+                            activeCall = ActiveCallInfo(
+                                title = title.ifBlank { "АльтСвязь" },
+                                peerKey = peerCode,
+                                room = room,
+                                audioOnly = audioOnly,
+                                isCaller = true,
+                                avatarUrl = avatarUrl,
+                            )
+                        },
                     )
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -765,12 +847,16 @@ fun MainApp() {
                     confirmButton = {
                         Button(
                             onClick = {
-                                incomingCall = null
-                                activeCall = ActiveCallInfo(
-                                    title = inc.fromName,
-                                    room = inc.room,
-                                    audioOnly = inc.audioOnly,
-                                )
+                                pendingAcceptCall = inc
+                                val needed = if (inc.audioOnly) {
+                                    arrayOf(android.Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    arrayOf(
+                                        android.Manifest.permission.RECORD_AUDIO,
+                                        android.Manifest.permission.CAMERA,
+                                    )
+                                }
+                                callPermLauncher.launch(needed)
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
@@ -783,7 +869,7 @@ fun MainApp() {
                             val declined = inc
                             incomingCall = null
                             scope.launch {
-                                try { repository.callDecline(declined.fromKey) } catch (_: Exception) { }
+                                try { repository.callReject(declined.fromKey, declined.room) } catch (_: Exception) { }
                             }
                         }) {
                             Text("Отклонить", color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
@@ -792,14 +878,25 @@ fun MainApp() {
                 )
             }
 
-            // Активный звонок: чистый тёмный экран CallScreen.
+            // Активный звонок: нативный P2P WebRTC CallScreen (без Jitsi и WebView).
             val act = activeCall
             if (act != null) {
                 CallScreen(
                     title = act.title,
                     roomId = act.room,
+                    peerKey = act.peerKey,
                     audioOnly = act.audioOnly,
-                    onClose = { activeCall = null },
+                    isCaller = act.isCaller,
+                    answered = callAnswered,
+                    avatarUrl = act.avatarUrl,
+                    repository = repository,
+                    onEnd = {
+                        scope.launch {
+                            try { repository.callEnd(act.peerKey, act.room) } catch (_: Exception) { }
+                        }
+                        activeCall = null
+                        callAnswered = false
+                    },
                 )
             }
         }
@@ -815,8 +912,11 @@ private data class IncomingCallInfo(
 
 private data class ActiveCallInfo(
     val title: String,
+    val peerKey: String,
     val room: String,
     val audioOnly: Boolean,
+    val isCaller: Boolean,
+    val avatarUrl: String = "",
 )
 
 /**

@@ -103,6 +103,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
+import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
 import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
 import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
@@ -226,12 +227,23 @@ fun ChatsScreen(
         } catch (_: Exception) { }
     }
 
+    // Живой тик присутствия: пересчитываем «был(а) X мин назад» от текущего времени
+    // устройства каждые 5 секунд по единому formatPresenceStatus.
+    var presenceTick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5000)
+            presenceTick++
+        }
+    }
+
     LaunchedEffect(Unit) {
         refresh()
         while (true) {
             // Статусы собеседников обновляются каждые 3 секунды.
             delay(3000)
             refresh()
+            presenceTick++
         }
     }
 
@@ -475,12 +487,13 @@ fun ChatsScreen(
                                     // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим
                                     // Medium, офлайн — короткая серая подпись без слова «в сети»
                                     // («была 5 мин назад», «был 2 ч назад», «была вчера в HH:mm»).
-                                    val status = when {
-                                        p.isTyping -> "печатает…"
-                                        p.isOnline -> "в сети"
-                                        p.onlineLabel.isNotEmpty() -> p.onlineLabel
-                                        p.lastSeenAt > 0 -> formatShortStatus(false, p.lastSeenAt)
-                                        else -> ""
+                                    // Статус считается ТОЛЬКО единым formatPresenceStatus
+                                    // от текущего времени устройства по last_seen_ts.
+                                    val status = remember(p.isTyping, p.isOnline, p.lastSeenAt, p.gender, presenceTick) {
+                                        when {
+                                            p.isTyping -> "печатает…"
+                                            else -> formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
+                                        }
                                     }
                                     val isCreatorPerson = DeviceUtils.isCreator(p.username, name)
                                     ChatRow(
@@ -743,6 +756,14 @@ private fun SearchOverlay(
     // («АльтСвязь», «Новости» и т.п.) — без жёстко прописанного списка.
     var officialChannel by remember { mutableStateOf<JSONObject?>(null) }
     var searching by remember { mutableStateOf(false) }
+    // Живой тик статуса присутствия в результатах поиска — единый formatPresenceStatus.
+    var presenceTick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5000)
+            presenceTick++
+        }
+    }
     LaunchedEffect(q) {
         if (q.isBlank() || q.length < 4) {
             liveResults = emptyList()
@@ -978,11 +999,9 @@ private fun SearchOverlay(
                                                 )
                                             }
                                         }
-                                        val preview = when {
-                                            p.isTyping -> "✍️ печатает…"
-                                            p.isOnline -> "в сети"
-                                            p.onlineLabel.isNotEmpty() -> p.onlineLabel
-                                            else -> formatShortStatus(false, p.lastSeenAt)
+                                        val preview = remember(p.isTyping, p.isOnline, p.lastSeenAt, p.gender, presenceTick) {
+                                            if (p.isTyping) "✍️ печатает…"
+                                            else formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
                                         }
                                         Text(
                                             if (p.username.isNotBlank()) "@${p.username} · $preview" else preview,

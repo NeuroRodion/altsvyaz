@@ -7,7 +7,9 @@ data class Person(
     val username: String = "",
     val isOnline: Boolean = false,
     val onlineLabel: String = "",
+    /** Числовой UTC timestamp последнего визита в секундах (из last_seen_ts). */
     val lastSeenAt: Long = 0,
+    val gender: String = "",
     val isTyping: Boolean = false,
     val batteryPct: Int = -1,
     val avatarUrl: String = "",

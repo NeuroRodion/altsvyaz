@@ -1,13 +1,5 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.media.AudioManager
-import android.view.ViewGroup
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cameraswitch
@@ -32,8 +25,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,10 +34,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,54 +47,102 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.view.ViewGroup
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.webrtc.SurfaceViewRenderer
+import ru.neurorodion.altsvyaz.call.CallSignalBus
+import ru.neurorodion.altsvyaz.call.WebRtcManager
+import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 
+private val CallBg = Color(0xFF0F172A)
+
 /**
- * Фирменный экран аудио-/видеозвонка АльтСвязь поверх Jitsi Meet.
- *  • Английское окно «Allow microphone» не показывается: WebChromeClient.onPermissionRequest
- *    сразу выдаёт микрофон и камеру.
- *  • Стандартная английская шторка Jitsi скрыта CSS-инъекцией.
- *  • Поверх — чистый интерфейс АльтСвязь: аватар, имя, живой таймер, кнопки
- *    «Микрофон», «Громкая связь», «Камера» и красная кнопка завершения.
+ * АльтСвязь 2.0.7 — 100% собственный нативный P2P WebRTC-звонок (без Jitsi и WebView).
+ *
+ *  • Аудиозвонок: чистый тёмный экран #0F172A, аватарка, имя, честный статус
+ *    «Вызов...» до ответа собеседника, затем живой таймер 00:01, кнопки
+ *    «Микрофон», «Громкая связь», «Завершить».
+ *  • Видеозвонок: полноэкранный нативный SurfaceViewRenderer с видео собеседника,
+ *    маленькое превью своей камеры в правом верхнем углу и переключение камеры.
+ *  • Сигнализация offer / answer / ICE идёт через наш сервер (REST + WebSocket).
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CallScreen(
     title: String,
     roomId: String,
+    peerKey: String,
     audioOnly: Boolean,
-    onClose: () -> Unit,
+    isCaller: Boolean,
+    answered: Boolean,
     avatarUrl: String = "",
+    repository: NetworkRepository,
+    onEnd: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cleanRoom = roomId.trim().ifEmpty { "room" }
-    val url = "https://meet.jit.si/$cleanRoom" +
-        "#config.prejoinPageEnabled=false&config.deeplinking.disabled=true" +
-        "&config.startWithVideoMuted=${if (audioOnly) "true" else "false"}" +
-        "&config.defaultLanguage=%22ru%22" +
-        "&config.hideConferenceSubject=true" +
-        "&config.disableTileEnlargement=false" +
-        "&config.toolbarButtons=%5B%5D" +
-        "&config.hideLobbyButton=true" +
-        "&config.notifications=%5B%5D" +
-        "&config.interfaceConfigOverwrite=" +
-        "%7B%22TOOLBAR_BUTTONS%22%3A%5B%5D%2C%22DISABLE_JOIN_LEAVE_NOTIFICATIONS%22%3Atrue" +
-        "%2C%22HIDE_INVITE_MORE_HEADER%22%3Atrue%2C%22SHOW_JITSI_WATERMARK%22%3Afalse" +
-        "%2C%22SHOW_BRAND_WATERMARK%22%3Afalse%2C%22SHOW_WATERMARK%22%3Afalse" +
-        "%2C%22CHAT_DISABLED%22%3Atrue%2C%22FILM_STRIP_MAX_HEIGHT%22%3A0%7D"
+    val scope = rememberCoroutineScope()
 
-    var webView by remember { mutableStateOf<WebView?>(null) }
     var micOn by remember { mutableStateOf(true) }
-    var cameraOn by remember { mutableStateOf(!audioOnly) }
     var speakerOn by remember { mutableStateOf(false) }
+    var cameraOn by remember { mutableStateOf(!audioOnly) }
     var seconds by remember { mutableStateOf(0) }
+    var connected by remember { mutableStateOf(false) }
+    var remoteVideo by remember { mutableStateOf(false) }
 
-    // Живой таймер разговора.
-    LaunchedEffect(Unit) {
+    val seenSignalIds = remember(roomId) { mutableSetOf<Long>() }
+    var lastSignalId by remember(roomId) { mutableStateOf(0L) }
+
+    val manager = remember(roomId) {
+        WebRtcManager(
+            context = context,
+            audioOnly = audioOnly,
+            isCaller = isCaller,
+            onSignal = { type, sdp, candidate, sdpMid, sdpMLineIndex ->
+                scope.launch {
+                    try {
+                        if (type == "ice") {
+                            repository.callSignal(
+                                peer = peerKey,
+                                room = roomId,
+                                type = "ice",
+                                candidate = candidate,
+                                sdpMid = sdpMid,
+                                sdpMLineIndex = sdpMLineIndex,
+                            )
+                        } else {
+                            repository.callSignal(
+                                peer = peerKey,
+                                room = roomId,
+                                type = type,
+                                sdp = sdp,
+                            )
+                        }
+                    } catch (_: Exception) { }
+                }
+            },
+            onRemoteVideoAvailable = { available -> remoteVideo = available },
+            onConnected = { connected = true },
+            onFailed = { },
+        )
+    }
+
+    DisposableEffect(roomId) {
+        onDispose {
+            try { manager.release() } catch (_: Exception) { }
+        }
+    }
+
+    // Живой таймер разговора стартует строго после ответа собеседника (или при принятии).
+    LaunchedEffect(answered, roomId) {
+        if (!answered) {
+            seconds = 0
+            return@LaunchedEffect
+        }
         seconds = 0
         while (true) {
             delay(1000)
@@ -111,101 +150,173 @@ fun CallScreen(
         }
     }
 
-    // Громкая связь через системный AudioManager.
-    DisposableEffect(Unit) {
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        val prevSpeaker = try { am?.isSpeakerphoneOn ?: false } catch (_: Exception) { false }
-        try { am?.isSpeakerphoneOn = speakerOn } catch (_: Exception) { }
-        onDispose {
-            try { am?.isSpeakerphoneOn = prevSpeaker } catch (_: Exception) { }
-        }
-    }
-    LaunchedEffect(speakerOn) {
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            am?.isSpeakerphoneOn = speakerOn
-        } catch (_: Exception) { }
-    }
-
-    fun js(code: String) {
-        try { webView?.evaluateJavascript(code, null) } catch (_: Exception) { }
-    }
-
-    BackHandler(enabled = true) { onClose() }
-
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0F17)) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Видео/аудио Jitsi на заднем плане — стандартные элементы скрыты CSS.
-            // Для аудиозвонка WebView полностью скрыт (1.dp, alpha 0f), чтобы английская
-            // страница Jitsi не просвечивала сквозь тёмный экран звонка.
-            AndroidView(
-                modifier = if (audioOnly) Modifier.size(1.dp).alpha(0f) else Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        settings.userAgentString = (settings.userAgentString ?: "").replace("; wv", "")
-                        settings.javaScriptEnabled = true
-                        settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(false)
-                        settings.databaseEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, pageUrl: String?) {
-                                super.onPageFinished(view, pageUrl)
-                                // Скрываем английскую шторку Jitsi и все её панели.
-                                view?.evaluateJavascript(
-                                    "(function(){" +
-                                        "var s=document.createElement('style');s.id='altsvyaz-call-hide';" +
-                                        "s.innerHTML='.new-toolbox,.toolbox,.subject,.watermark,.details-container," +
-                                        ".largeVideoWrapper .videocontainer__toolbar,.videocontainer__toolbar," +
-                                        ".filmstrip,#filmstrip,.notifications-container,.invite-more-dialog," +
-                                        ".join-leave-button,.prejoin,'+'{display:none!important;visibility:hidden!important;}';" +
-                                        "(document.head||document.documentElement).appendChild(s);" +
-                                        "var pre=document.querySelector('.prejoin-container,.prejoin');" +
-                                        "if(pre){pre.style.display='none';}" +
-                                        "})();",
-                                    null,
-                                )
-                            }
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            // Автоматически разрешаем микрофон и камеру без английского окна.
-                            override fun onPermissionRequest(request: PermissionRequest?) {
-                                try {
-                                    request?.grant(request.resources)
-                                } catch (_: Exception) { }
-                            }
-                        }
-                        loadUrl(url)
-                        webView = this
+    // Приём WebRTC-сигналов: мгновенно по WebSocket + резервный опрос очереди сервера.
+    LaunchedEffect(roomId, answered) {
+        fun process(type: String, json: JSONObject) {
+            val sigRoom = json.optString("room", "")
+            if (sigRoom.isNotEmpty() && sigRoom != roomId) return
+            val id = json.optLong("id", 0L)
+            if (id > 0L) {
+                if (!seenSignalIds.add(id)) return
+                if (id > lastSignalId) lastSignalId = id
+            }
+            when (type) {
+                "webrtc_offer" -> if (!isCaller) manager.handleOffer(json.optString("sdp", ""))
+                "webrtc_answer" -> if (isCaller) manager.handleAnswer(json.optString("sdp", ""))
+                "webrtc_ice" -> {
+                    val candRaw = json.opt("candidate")
+                    val candSdp = when (candRaw) {
+                        is JSONObject -> candRaw.optString("candidate", "")
+                        is String -> candRaw
+                        else -> candRaw?.toString() ?: ""
                     }
-                },
-                update = { wv ->
-                    if (wv.url != url) wv.loadUrl(url)
-                },
-            )
+                    manager.handleIce(
+                        candSdp,
+                        json.optString("sdpMid", ""),
+                        json.optInt("sdpMLineIndex", 0),
+                    )
+                }
+            }
+        }
 
-            // Затемняющий градиент для читаемости фирменного интерфейса.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xCC0B0F17), Color(0x330B0F17),
-                                Color(0x330B0F17), Color(0xE60B0F17),
+        val collector = launch {
+            try {
+                CallSignalBus.signals.collect { sig ->
+                    process(sig.type, sig.json)
+                }
+            } catch (_: Exception) { }
+        }
+
+        while (true) {
+            try {
+                val arr = repository.callSignals(lastSignalId)
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val sig = arr.optJSONObject(i) ?: continue
+                        process(sig.optString("type", ""), sig)
+                    }
+                }
+            } catch (_: Exception) { }
+            delay(1200)
+        }
+        collector.cancel()
+    }
+
+    BackHandler(enabled = true) { onEnd() }
+
+    val bmp = remember(avatarUrl) { decodeBase64Image(avatarUrl) }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = CallBg) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // ===== ВИДЕОЗВОНОК: полноэкранное нативное видео собеседника =====
+            if (!audioOnly) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        SurfaceViewRenderer(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            manager.attachRemoteRenderer(this)
+                        }
+                    },
+                )
+
+                // Пока видео собеседника ещё не пришло — показываем аватарку и имя.
+                if (!remoteVideo) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(132.dp)
+                                .clip(CircleShape)
+                                .background(RoyalBlue.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AvatarCircle(
+                                seed = title.ifBlank { "АльтСвязь" },
+                                size = 124,
+                                bitmap = bmp,
+                                modifier = Modifier.size(124.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            title.ifBlank { "АльтСвязь" },
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 18.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // Затемняющий градиент сверху и снизу для читаемости интерфейса.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xB30F172A), Color(0x000F172A),
+                                    Color(0x000F172A), Color(0xCC0F172A),
+                                ),
                             ),
                         ),
-                    ),
-            )
+                )
 
-            // ===== Верх: имя и таймер =====
+                // Маленькое превью своей камеры в правом верхнем углу.
+                if (cameraOn) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 14.dp, end = 14.dp)
+                            .size(width = 108.dp, height = 158.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1E293B)),
+                    ) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                SurfaceViewRenderer(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
+                                    manager.attachLocalRenderer(this)
+                                }
+                            },
+                        )
+                    }
+                }
+            } else {
+                // ===== АУДИОЗВОНОК: чистый тёмный экран #0F172A + крупная аватарка =====
+                Box(
+                    modifier = Modifier.align(Alignment.Center),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(150.dp)
+                            .clip(CircleShape)
+                            .background(RoyalBlue.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AvatarCircle(
+                            seed = title.ifBlank { "АльтСвязь" },
+                            size = 140,
+                            bitmap = bmp,
+                            modifier = Modifier.size(140.dp),
+                        )
+                    }
+                }
+            }
+
+            // ===== Верх: тип звонка, имя, честный статус / таймер =====
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,14 +341,16 @@ fun CallScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(OnlineGreen, CircleShape),
-                    )
-                    Spacer(Modifier.width(6.dp))
+                    if (answered) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(OnlineGreen, CircleShape),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
-                        formatCallDuration(seconds),
+                        if (!answered) "Вызов..." else formatCallDuration(seconds),
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -245,29 +358,7 @@ fun CallScreen(
                 }
             }
 
-            // ===== Центр: крупный аватар собеседника =====
-            Box(
-                modifier = Modifier.align(Alignment.Center),
-                contentAlignment = Alignment.Center,
-            ) {
-                val bmp = remember(avatarUrl) { decodeBase64Image(avatarUrl) }
-                Box(
-                    modifier = Modifier
-                        .size(132.dp)
-                        .clip(CircleShape)
-                        .background(RoyalBlue.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AvatarCircle(
-                        seed = title.ifBlank { "АльтСвязь" },
-                        size = 124,
-                        bitmap = bmp,
-                        modifier = Modifier.size(124.dp),
-                    )
-                }
-            }
-
-            // ===== Низ: фирменные кнопки управления =====
+            // ===== Низ: кнопки управления звонком =====
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -287,24 +378,24 @@ fun CallScreen(
                         active = micOn,
                         onClick = {
                             micOn = !micOn
-                            js("try{APP.conference.muteAudio(${if (micOn) "false" else "true"});}catch(e){}")
+                            manager.setMicEnabled(micOn)
                         },
                     )
                     CallControlButton(
                         icon = if (speakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeDown,
                         label = "Громкая связь",
                         active = speakerOn,
-                        onClick = { speakerOn = !speakerOn },
+                        onClick = {
+                            speakerOn = !speakerOn
+                            manager.setSpeakerOn(speakerOn)
+                        },
                     )
                     if (!audioOnly) {
                         CallControlButton(
-                            icon = if (cameraOn) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                            icon = Icons.Rounded.Cameraswitch,
                             label = "Камера",
-                            active = cameraOn,
-                            onClick = {
-                                cameraOn = !cameraOn
-                                js("try{APP.conference.muteVideo(${if (cameraOn) "false" else "true"});}catch(e){}")
-                            },
+                            active = true,
+                            onClick = { manager.switchCamera() },
                         )
                     }
                 }
@@ -315,7 +406,7 @@ fun CallScreen(
                         .size(70.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFEF4444))
-                        .clickableNoRipple { onClose() },
+                        .clickableNoRipple { onEnd() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -333,14 +424,6 @@ fun CallScreen(
                     fontWeight = FontWeight.Medium,
                 )
             }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try { webView?.stopLoading() } catch (_: Exception) { }
-            try { webView?.destroy() } catch (_: Exception) { }
-            webView = null
         }
     }
 }

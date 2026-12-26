@@ -12,8 +12,8 @@ android {
         applicationId = "ru.neurorodion.altsvyaz"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.0.6"
+        versionCode = 9
+        versionName = "2.0.7"
     }
 
     flavorDimensions += "edition"
@@ -99,6 +99,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // Нативный P2P WebRTC (аудио/видео звонки АльтСвязь 2.0.7) — без WebView и сторонних сайтов.
+    implementation("io.getstream:stream-webrtc-android:1.1.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.6")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.7.6")

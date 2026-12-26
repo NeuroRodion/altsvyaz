@@ -86,7 +86,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
-import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
+import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
 import ru.neurorodion.altsvyaz.ui.components.pressSpring
 import ru.neurorodion.altsvyaz.DeviceUtils
 
@@ -184,6 +184,8 @@ fun ChatProfileScreen(
     var presenceOnline by remember(profile.chatId, profile.username) { mutableStateOf(profile.isOnline) }
     var presenceLastSeen by remember(profile.chatId, profile.username) { mutableStateOf(profile.lastSeenAt) }
     var presenceGender by remember(profile.chatId, profile.username) { mutableStateOf("") }
+    // Живой тик: пересчёт статуса от текущего времени устройства каждые 5 секунд.
+    var presenceTick by remember(profile.chatId, profile.username) { mutableStateOf(0L) }
     var subscribersCount by remember(profile.title) { mutableStateOf(profile.membersCount) }
     var channelSubscribed by remember(profile.official) { mutableStateOf(false) }
     var channelSubBusy by remember { mutableStateOf(false) }
@@ -216,10 +218,12 @@ fun ChatProfileScreen(
                     val ts = p.optDouble("last_seen_ts", 0.0).toLong()
                     presenceLastSeen = if (ts > 0) ts else p.optLong("last_seen_at", 0)
                     presenceGender = p.optString("gender", "")
+                    presenceTick++
                 }
             } catch (_: Exception) { }
-            // Живой статус обновляется каждые 3 секунды.
-            delay(3000)
+            // Свежий last_seen_ts при открытии (сразу) и далее каждые 5 секунд —
+            // идентично шапке переписки и списку чатов.
+            delay(5000)
         }
     }
 
@@ -315,8 +319,10 @@ fun ChatProfileScreen(
     val statusLine = when {
         profile.isChannel || profile.official -> ""
         isSelfProfile -> "Личные заметки и файлы"
-        presenceOnline -> "в сети"
-        else -> formatShortStatus(false, presenceLastSeen, presenceGender)
+        else -> presenceTick.let {
+            // Читаем presenceTick, чтобы статус пересчитывался каждые 5 секунд.
+            formatPresenceStatus(presenceOnline, presenceLastSeen, presenceGender)
+        }
     }
 
     if (avatarViewerOpen) {

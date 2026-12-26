@@ -125,7 +125,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
-import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
+import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.ChatTarget
 import ru.neurorodion.altsvyaz.DeviceUtils
@@ -154,6 +154,9 @@ fun MessageScreen(
     channelAuthorMode: Boolean = session.channelAuthorMode,
     initialCallAudioOnly: Boolean? = null,
     onInitialCallConsumed: () -> Unit = {},
+    /** Запуск нативного P2P WebRTC-звонка (экран звонка открывает MainApp). */
+    onStartCall: (room: String, peerCode: String, title: String, avatarUrl: String, audioOnly: Boolean) -> Unit =
+        { _, _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -397,7 +400,9 @@ fun MessageScreen(
                         peerGender = (peer["gender"] as? String) ?: ""
                         peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: false
                         peerBattery = peer["battery_pct"] as? Int ?: -1
-                        peerLastSeen = peer["last_seen_at"] as? Long ?: 0L
+                        // Единый числовой UTC timestamp в секундах: last_seen_ts, иначе last_seen_at.
+                        peerLastSeen = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
+                            ?: (peer["last_seen_at"] as? Number)?.toLong() ?: 0L
                         peerAvatarUrl = peer["avatar_url"] as? String ?: ""
                         peerVerified = (peer["verified"] as? Boolean ?: false) || (peer["is_verified"] as? Boolean ?: false)
                         peerPublicKey = (peer["public_key"] as? String) ?: ""
@@ -610,9 +615,7 @@ fun MessageScreen(
         )
     }
 
-    // ---------- Аудио-/видеозвонок 1-на-1 (Jitsi Meet) ----------
-    var callRoomId by remember { mutableStateOf("") }
-    var callAudioOnly by remember { mutableStateOf(true) }
+    // ---------- Аудио-/видеозвонок 1-на-1 (нативный P2P WebRTC через наш сервер) ----------
     var pendingCallAudioOnly by remember { mutableStateOf(true) }
     // Комната, к которой нужно присоединиться по нажатию на баббл приглашения.
     var pendingJoinRoom by remember { mutableStateOf("") }
@@ -626,23 +629,19 @@ fun MessageScreen(
         if (micOk && camOk) {
             val joinRoom = pendingJoinRoom
             pendingJoinRoom = ""
+            val audioOnly = pendingCallAudioOnly
             val room = joinRoom.ifBlank {
                 "AltSvyaz_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
             }
-            callAudioOnly = pendingCallAudioOnly
-            callRoomId = room
-            if (isSelf || joinRoom.isNotBlank()) {
-                // Чат с самим собой («Избранное») или присоединение к уже созданному звонку.
-                callAudioOnly = pendingCallAudioOnly
-                callRoomId = room
-            } else {
+            if (!isSelf) {
                 // Сигнал входящего звонка собеседнику (WebSocket + резервный опрос /api/calls/pending).
                 scope.launch {
-                    try { repository.callInvite(code, room, pendingCallAudioOnly) } catch (_: Exception) { }
+                    try { repository.callInvite(code, room, audioOnly) } catch (_: Exception) { }
                 }
-                // Компактный системный баббл звонка вместо длинной технической ссылки:
-                // в чате он отображается как «📞 Аудиозвонок · время · статус».
-                sendMessage(callInviteText(pendingCallAudioOnly, room))
+                // Компактный баббл звонка в переписке: «📞 Аудиозвонок · время».
+                sendMessage(callInviteText(audioOnly, room))
+                // Открываем нативный экран звонка поверх приложения.
+                onStartCall(room, code, chatTitle, peerAvatarUrl, audioOnly)
             }
         } else {
             pendingJoinRoom = ""
@@ -655,7 +654,7 @@ fun MessageScreen(
     }
 
     fun startCall(audioOnly: Boolean) {
-        if (!isPersonalChat) return
+        if (!isPersonalChat || isSelf) return
         pendingJoinRoom = ""
         pendingCallAudioOnly = audioOnly
         val needed = if (audioOnly) {
@@ -844,6 +843,31 @@ fun MessageScreen(
                 Toast.makeText(context, "ИИ недоступен", Toast.LENGTH_SHORT).show()
             }
             aiBusy = false
+        }
+    }
+
+    // Живой тик статуса присутствия — пересчёт «был(а) X мин назад» от текущего
+    // времени устройства по единому formatPresenceStatus.
+    var presenceTick by remember { mutableStateOf(0L) }
+
+    // Свежий last_seen_ts сразу при открытии переписки и далее каждые 5 секунд:
+    // статус в шапке чата всегда совпадает с профилем собеседника и списком чатов.
+    LaunchedEffect(code, isChannel, isUserChannel, isSelf) {
+        if (isChannel || isUserChannel || isSelf || code.isBlank()) return@LaunchedEffect
+        while (true) {
+            try {
+                val (_, peer) = repository.dmMessages(code)
+                if (peer != null) {
+                    peerOnline = peer["is_online"] as? Boolean ?: false
+                    peerGender = (peer["gender"] as? String) ?: peerGender
+                    peerTyping = (peer["peer_typing"] as? Boolean) ?: (peer["is_typing"] as? Boolean) ?: peerTyping
+                    val ts = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
+                        ?: (peer["last_seen_at"] as? Number)?.toLong()
+                    if (ts != null && ts > 0L) peerLastSeen = ts
+                }
+            } catch (_: Exception) { }
+            presenceTick++
+            delay(5000)
         }
     }
 
@@ -1037,8 +1061,7 @@ fun MessageScreen(
         val statusText = when {
             isChannel || isUserChannel -> ""
             peerTyping -> "печатает..."
-            peerOnline -> "в сети"
-            else -> formatShortStatus(false, peerLastSeen, peerGender)
+            else -> formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
         }
         val data = ProfileData(
             title = target.title,
@@ -1181,13 +1204,6 @@ fun MessageScreen(
         )
     }
 
-    // Звонок — плавный выезд справа с fadeIn поверх чата и плавный уезд вправо при завершении.
-    val inCall = callRoomId.isNotBlank()
-    var lastCallRoomId by remember { mutableStateOf("") }
-    if (inCall) lastCallRoomId = callRoomId
-
-    Box(modifier = Modifier.fillMaxSize()) {
-    if (!inCall) {
     Scaffold(
         containerColor = Background,
         topBar = {
@@ -1278,10 +1294,9 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             } else {
-                                val status = when {
-                                    peerTyping -> "печатает..."
-                                    peerOnline -> "в сети"
-                                    else -> formatShortStatus(false, peerLastSeen, peerGender)
+                                val status = remember(peerTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
+                                    if (peerTyping) "печатает..."
+                                    else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
                                 }
                                 Text(
                                     status,
@@ -2025,7 +2040,6 @@ fun MessageScreen(
             }
         }
     }
-    }
     // Полноэкранный просмотр аватарки из шапки диалога (тёмный фон #090D16, zoom 1f..4f).
     AvatarViewerDialog(
         visible = avatarViewerOpen,
@@ -2036,29 +2050,6 @@ fun MessageScreen(
         isChannel = isChannel,
         onDismiss = { avatarViewerOpen = false },
     )
-    AnimatedVisibility(
-        visible = inCall,
-        enter = slideInHorizontally(
-            initialOffsetX = { it },
-            animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ),
-        exit = slideOutHorizontally(
-            targetOffsetX = { it },
-            animationSpec = tween(240, easing = FastOutSlowInEasing),
-        ),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        if (lastCallRoomId.isNotBlank()) {
-            CallScreen(
-                title = chatTitle,
-                roomId = lastCallRoomId,
-                audioOnly = callAudioOnly,
-                onClose = { callRoomId = "" },
-                avatarUrl = peerAvatarUrl,
-            )
-        }
-    }
-    }
 }
 
 // Рисует водяной знак с непрозрачностью alpha (иконки чата/звезды/облака/замка)
@@ -2435,13 +2426,6 @@ private fun parseCallInvite(text: String): Pair<Boolean, String>? {
         val kind = rest.substringBefore(":", "")
         val room = rest.substringAfter(":", "").trim()
         if (room.isNotEmpty()) return (kind == "audio") to room
-    }
-    // Совместимость со старыми приглашениями: ссылка meet.jit.si в переписке скрывается.
-    val old = Regex("https://meet\\.jit\\.si/(AltSvyaz_[A-Za-z0-9]+)").find(t)
-    if (old != null) {
-        val room = old.groupValues[1]
-        val audio = t.contains("Аудиозвонок") || t.contains("startWithVideoMuted=true")
-        return audio to room
     }
     return null
 }

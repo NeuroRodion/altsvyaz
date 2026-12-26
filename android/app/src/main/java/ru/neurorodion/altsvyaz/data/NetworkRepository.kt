@@ -6,6 +6,13 @@ import org.json.JSONObject
 import ru.neurorodion.altsvyaz.net.ApiClient
 import ru.neurorodion.altsvyaz.net.Json
 
+/** Числовой UTC timestamp последнего визита в секундах: last_seen_ts, иначе last_seen_at. */
+private fun lastSeenSec(o: JSONObject): Long {
+    val ts = o.optDouble("last_seen_ts", 0.0)
+    if (ts > 0.0) return ts.toLong()
+    return o.optLong("last_seen_at", 0L)
+}
+
 /** Repository that wraps all network calls. */
 class NetworkRepository(private val session: Session) {
 
@@ -327,7 +334,8 @@ class NetworkRepository(private val session: Session) {
                     username = Json.get(p, "username"),
                     isOnline = p.optBoolean("is_online", false),
                     onlineLabel = Json.get(p, "online_label"),
-                    lastSeenAt = p.optLong("last_seen_at", 0),
+                    lastSeenAt = lastSeenSec(p),
+                    gender = Json.get(p, "gender"),
                     isTyping = p.optBoolean("is_typing", false),
                     batteryPct = p.optInt("battery_pct", -1),
                     avatarUrl = Json.get(p, "avatar_url"),
@@ -355,7 +363,8 @@ class NetworkRepository(private val session: Session) {
                     username = Json.get(p, "username"),
                     isOnline = p.optBoolean("is_online", false),
                     onlineLabel = Json.get(p, "online_label"),
-                    lastSeenAt = p.optLong("last_seen_at", 0),
+                    lastSeenAt = lastSeenSec(p),
+                    gender = Json.get(p, "gender"),
                     isTyping = p.optBoolean("is_typing", false),
                     batteryPct = p.optInt("battery_pct", -1),
                     avatarUrl = Json.get(p, "avatar_url"),
@@ -393,7 +402,8 @@ class NetworkRepository(private val session: Session) {
                     username = Json.get(p, "username"),
                     isOnline = p.optBoolean("is_online", false),
                     onlineLabel = Json.get(p, "online_label"),
-                    lastSeenAt = p.optLong("last_seen_at", 0),
+                    lastSeenAt = lastSeenSec(p),
+                    gender = Json.get(p, "gender"),
                     isTyping = p.optBoolean("is_typing", false),
                     batteryPct = p.optInt("battery_pct", -1),
                     avatarUrl = Json.get(p, "avatar_url"),
@@ -439,6 +449,8 @@ class NetworkRepository(private val session: Session) {
                 "is_online" to it.optBoolean("is_online", false),
                 "online_label" to it.optString("online_label", ""),
                 "last_seen_at" to it.optLong("last_seen_at", 0),
+                "last_seen_ts" to it.optDouble("last_seen_ts", 0.0),
+                "gender" to it.optString("gender", ""),
                 "is_typing" to it.optBoolean("is_typing", false),
                 "battery_pct" to it.optInt("battery_pct", -1),
                 "avatar_url" to it.optString("avatar_url", ""),
@@ -1178,7 +1190,8 @@ class NetworkRepository(private val session: Session) {
                     username = Json.get(p, "username"),
                     isOnline = p.optBoolean("is_online", false),
                     onlineLabel = Json.get(p, "online_label"),
-                    lastSeenAt = p.optLong("last_seen_at", 0),
+                    lastSeenAt = lastSeenSec(p),
+                    gender = Json.get(p, "gender"),
                     isTyping = p.optBoolean("is_typing", false),
                     batteryPct = p.optInt("battery_pct", -1),
                     avatarUrl = Json.get(p, "avatar_url"),
@@ -1286,6 +1299,70 @@ class NetworkRepository(private val session: Session) {
         if (peer.isNotBlank()) o.put("peer", peer)
         val raw = ApiClient.request("POST", "/api/calls/decline", o.toString(), session.userKey, session.deviceFp, timeoutMs = 6000)
         Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Принять входящий звонок: сигнал call_answer вызывающему (POST /api/calls/answer). */
+    suspend fun callAnswer(peer: String, room: String, audioOnly: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        o.put("peer", peer)
+        o.put("room", room)
+        o.put("audio_only", audioOnly)
+        val raw = ApiClient.request("POST", "/api/calls/answer", o.toString(), session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Отклонить входящий звонок: сигнал call_reject вызывающему (POST /api/calls/reject). */
+    suspend fun callReject(peer: String, room: String): Boolean = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        o.put("peer", peer)
+        o.put("room", room)
+        val raw = ApiClient.request("POST", "/api/calls/reject", o.toString(), session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Завершить активный звонок: сигнал call_end собеседнику (POST /api/calls/end). */
+    suspend fun callEnd(peer: String, room: String): Boolean = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        o.put("peer", peer)
+        o.put("room", room)
+        val raw = ApiClient.request("POST", "/api/calls/end", o.toString(), session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /**
+     * WebRTC-сигнализация через сервер (POST /api/calls/signal):
+     * type = "offer" | "answer" | "ice". События webrtc_offer / webrtc_answer / webrtc_ice.
+     */
+    suspend fun callSignal(
+        peer: String,
+        room: String,
+        type: String,
+        sdp: String = "",
+        candidate: String = "",
+        sdpMid: String = "",
+        sdpMLineIndex: Int = 0,
+    ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        if (peer.isBlank()) return@withContext (null to false)
+        val o = JSONObject()
+        o.put("peer", peer)
+        o.put("room", room)
+        o.put("type", type)
+        if (type == "ice") {
+            o.put("candidate", candidate)
+            o.put("sdpMid", sdpMid)
+            o.put("sdpMLineIndex", sdpMLineIndex)
+        } else {
+            o.put("sdp", sdp)
+        }
+        val raw = ApiClient.request("POST", "/api/calls/signal", o.toString(), session.userKey, session.deviceFp, timeoutMs = 8000)
+        val resp = Json.obj(raw)
+        resp to Json.bool(resp, "ok")
+    }
+
+    /** Очередь входящих WebRTC-сигналов с id > since (GET /api/calls/signals — резерв для WebSocket). */
+    suspend fun callSignals(since: Long): org.json.JSONArray? = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/calls/signals?since=$since", null, session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.obj(raw).optJSONArray("signals")
     }
 
     /** Удаление собственного аккаунта навсегда (POST /api/users/delete). */

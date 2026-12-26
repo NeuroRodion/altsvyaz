@@ -14,27 +14,34 @@ private fun genderWas(gender: String?): String = when (gender?.trim()?.lowercase
 }
 
 /**
- * Короткая естественная подпись статуса в стиле Telegram / Truba:
- *  * в сети          -> «в сети»
- *  * < 1 мин         -> «была только что» / «был только что»
- *  * < 60 мин        -> «была 5 мин назад» / «был 5 мин назад»
- *  * < 24 ч          -> «была 2 ч назад» / «был 2 ч назад»
- *  * < 48 ч          -> «была вчера в HH:mm»
- *  * иначе           -> «была давно» / «был давно» / «был(а) давно»
+ * ЕДИНЫЙ форматер статуса присутствия для всех экранов приложения
+ * (список чатов, шапка переписки, профиль собеседника).
+ *
+ * Считается строго от текущего времени устройства по числовому UTC timestamp
+ * last_seen_ts (в секундах), который присылает сервер. Серверные текстовые
+ * подписи online_label на клиенте не используются — только эта функция.
+ *
+ *  * isOnline        -> «в сети»
+ *  * ts <= 0         -> «был(а) давно»
+ *  * < 1 мин         -> «был(а) только что»
+ *  * < 60 мин        -> «был(а) N мин назад» (N >= 1)
+ *  * < 24 ч          -> «был(а) N ч назад» (N >= 1)
+ *  * < 48 ч          -> «был(а) вчера в HH:mm»
+ *  * иначе           -> «был(а) давно»
  * Пол берётся из gender, если указан, иначе — «был(а)».
  */
-fun formatShortStatus(isOnline: Boolean, lastSeenSec: Long, gender: String = ""): String {
+fun formatPresenceStatus(isOnline: Boolean, lastSeenTs: Long, gender: String = ""): String {
     if (isOnline) return "в сети"
     val was = genderWas(gender)
-    if (lastSeenSec <= 0) return "$was давно"
+    if (lastSeenTs <= 0L) return "$was давно"
     val now = System.currentTimeMillis() / 1000L
-    val diff = (now - lastSeenSec).coerceAtLeast(0L)
+    val diff = (now - lastSeenTs).coerceAtLeast(0L)
     return when {
         diff < 60L -> "$was только что"
         diff < 3600L -> "$was ${(diff / 60L).coerceAtLeast(1L)} мин назад"
         diff < 86_400L -> "$was ${(diff / 3600L).coerceAtLeast(1L)} ч назад"
         diff < 172_800L -> {
-            val cal = Calendar.getInstance().apply { timeInMillis = lastSeenSec * 1000L }
+            val cal = Calendar.getInstance().apply { timeInMillis = lastSeenTs * 1000L }
             val time = String.format(
                 Locale.getDefault(), "%02d:%02d",
                 cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE),
@@ -45,9 +52,13 @@ fun formatShortStatus(isOnline: Boolean, lastSeenSec: Long, gender: String = "")
     }
 }
 
+/** Совместимость: старые вызовы сведены к единому formatPresenceStatus. */
+fun formatShortStatus(isOnline: Boolean, lastSeenSec: Long, gender: String = ""): String =
+    formatPresenceStatus(isOnline, lastSeenSec, gender)
+
 /** Совместимость: прежняя функция форматирования статуса. */
 fun formatLastSeen(isOnline: Boolean, lastSeenSec: Long): String =
-    formatShortStatus(isOnline, lastSeenSec, "")
+    formatPresenceStatus(isOnline, lastSeenSec, "")
 
 fun relativeTime(epochMs: Long): String {
     if (epochMs <= 0) return ""
