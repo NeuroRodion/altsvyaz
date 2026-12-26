@@ -35,6 +35,18 @@ object MessageSoundPlayer {
     @Synchronized
     fun playMessage(context: Context, session: Session?, chatId: String, incoming: Boolean) {
         if (!canPlay(session, chatId)) return
+        // Входящее сообщение: короткий приятный системный звук уведомления
+        // (RingtoneManager.TYPE_NOTIFICATION), с мягким фирменным синтезом как fallback.
+        if (incoming) {
+            try {
+                val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                val ringtone = if (uri != null) android.media.RingtoneManager.getRingtone(context.applicationContext, uri) else null
+                if (ringtone != null) {
+                    ringtone.play()
+                    return
+                }
+            } catch (_: Exception) { }
+        }
         try {
             val pcm = if (incoming) synthIncoming() else synthOutgoing()
             val attrs = AudioAttributes.Builder()

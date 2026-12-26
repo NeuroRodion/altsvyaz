@@ -81,6 +81,7 @@ import ru.neurorodion.altsvyaz.data.Person
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.AvatarViewerDialog
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
@@ -189,6 +190,8 @@ fun ChatProfileScreen(
     var subscribers by remember(profile.title) { mutableStateOf<List<Person>>(emptyList()) }
     var subscribersLoaded by remember(profile.title) { mutableStateOf(false) }
     var isLoading by remember(profile.title) { mutableStateOf(false) }
+    // Полноэкранный просмотр аватарки профиля.
+    var avatarViewerOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
         if (repository == null || profile.official || profile.isChannel || profile.username.isBlank()) return@LaunchedEffect
@@ -273,6 +276,7 @@ fun ChatProfileScreen(
                     val count = resp?.optInt("subscribers", fallback) ?: fallback
                     channelSubscribed = newSub
                     subscribersCount = count.coerceAtLeast(0)
+                    ChatsMemoryCache.channelSubscribed = newSub
                     Toast.makeText(
                         context,
                         if (newSub) "Вы подписались на «АльтСвязь · Новости»" else "Подписка отменена",
@@ -315,6 +319,19 @@ fun ChatProfileScreen(
         else -> formatShortStatus(false, presenceLastSeen, presenceGender)
     }
 
+    if (avatarViewerOpen) {
+        AvatarViewerDialog(
+            visible = true,
+            name = profile.title,
+            username = if (profile.official || profile.isChannel) "" else profile.username,
+            avatarUrl = "",
+            seed = profile.seed,
+            isChannel = profile.official || profile.isChannel,
+            bitmap = profile.bitmap,
+            onDismiss = { avatarViewerOpen = false },
+        )
+    }
+
     Scaffold(containerColor = ProfileBg) { padding ->
         Column(
             modifier = Modifier
@@ -346,17 +363,24 @@ fun ChatProfileScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (profile.official) {
-                    BrandAvatar(kind = BrandKind.CHANNEL, size = 96, modifier = Modifier.size(96.dp))
-                } else {
-                    AvatarCircle(
-                        seed = profile.seed,
-                        size = 96,
-                        isChannel = profile.isChannel,
-                        showOnline = isPersonal && presenceOnline,
-                        bitmap = profile.bitmap,
-                        modifier = Modifier.size(96.dp),
-                    )
+                // Тап по аватарке — полноэкранный просмотр (zoom 1f..4f, фон #090D16).
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .pressSpring { avatarViewerOpen = true },
+                ) {
+                    if (profile.official) {
+                        BrandAvatar(kind = BrandKind.CHANNEL, size = 96, modifier = Modifier.size(96.dp))
+                    } else {
+                        AvatarCircle(
+                            seed = profile.seed,
+                            size = 96,
+                            isChannel = profile.isChannel,
+                            showOnline = isPersonal && presenceOnline,
+                            bitmap = profile.bitmap,
+                            modifier = Modifier.size(96.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

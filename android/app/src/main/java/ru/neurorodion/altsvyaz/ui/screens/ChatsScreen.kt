@@ -118,6 +118,7 @@ import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.ui.theme.SearchBg
+import ru.neurorodion.altsvyaz.net.RealtimeClient
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -212,6 +213,17 @@ fun ChatsScreen(
         } catch (_: Exception) { }
         loading = false
         applyCache()
+    }
+
+    // WebSocket: мгновенно обновляем список чатов при новом сообщении.
+    LaunchedEffect(Unit) {
+        try {
+            RealtimeClient.events.collect { ev ->
+                if (ev.type == "new_message" || ev.type == "message") {
+                    refresh()
+                }
+            }
+        } catch (_: Exception) { }
     }
 
     LaunchedEffect(Unit) {

@@ -839,11 +839,17 @@ class NetworkRepository(private val session: Session) {
             resp to Json.bool(resp, "ok")
         }
 
-    /** Самостоятельная подписка на официальный канал «АльтСвязь · Новости» (POST /api/channel/subscribe). */
+    /** Самостоятельная подписка на официальный канал «АльтСвязь · Новости» (POST /api/channel/subscribe | /unsubscribe). */
     suspend fun subscribeChannel(unsubscribe: Boolean = false): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         val o = JSONObject()
-        if (unsubscribe) o.put("unsubscribe", true)
-        val raw = ApiClient.request("POST", "/api/channel/subscribe", o.toString(), session.userKey, session.deviceFp)
+        val endpoint: String
+        if (unsubscribe) {
+            o.put("unsubscribe", true)
+            endpoint = "/api/channel/unsubscribe"
+        } else {
+            endpoint = "/api/channel/subscribe"
+        }
+        val raw = ApiClient.request("POST", endpoint, o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         resp to Json.bool(resp, "ok")
     }
@@ -1145,6 +1151,186 @@ class NetworkRepository(private val session: Session) {
         val raw = ApiClient.request("POST", "/api/admin/verify/review", o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         resp to Json.bool(resp, "ok")
+    }
+
+    // ======================================================================
+    // АльтСвязь 2.0.6: поиск, мгновенная доставка, звонки, удаление аккаунта
+    // ======================================================================
+
+    /** Единый поиск людей и каналов от 2 символов (GET /api/search?q=...). */
+    suspend fun searchAll(q: String): SearchResult = withContext(Dispatchers.IO) {
+        val query = q.trim().removePrefix("@").trim()
+        if (query.length < 2) return@withContext SearchResult()
+        val endpoint = "/api/search?q=" + java.net.URLEncoder.encode(query, "UTF-8")
+        val raw = ApiClient.request("GET", endpoint, null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        val people = mutableListOf<Person>()
+        val pArr = o.optJSONArray("people")
+        if (pArr != null) for (i in 0 until pArr.length()) {
+            val p = pArr.optJSONObject(i) ?: continue
+            val uk = Json.get(p, "user_key")
+            if (uk == session.userKey) continue
+            people.add(
+                Person(
+                    userKey = uk,
+                    nick = Json.get(p, "display_name").ifEmpty { Json.get(p, "nick") },
+                    code = Json.get(p, "code").ifEmpty { Json.get(p, "friend_code") },
+                    username = Json.get(p, "username"),
+                    isOnline = p.optBoolean("is_online", false),
+                    onlineLabel = Json.get(p, "online_label"),
+                    lastSeenAt = p.optLong("last_seen_at", 0),
+                    isTyping = p.optBoolean("is_typing", false),
+                    batteryPct = p.optInt("battery_pct", -1),
+                    avatarUrl = Json.get(p, "avatar_url"),
+                    hasConversation = p.optBoolean("has_conversation", false),
+                    verified = p.optBoolean("verified", false) || p.optBoolean("is_verified", false),
+                    publicKey = Json.get(p, "public_key"),
+                )
+            )
+        }
+        val channels = mutableListOf<SearchChannel>()
+        val cArr = o.optJSONArray("channels")
+        if (cArr != null) for (i in 0 until cArr.length()) {
+            val c = cArr.optJSONObject(i) ?: continue
+            channels.add(
+                SearchChannel(
+                    id = c.optString("id", ""),
+                    official = c.optBoolean("official", false),
+                    title = Json.get(c, "title"),
+                    description = Json.get(c, "description"),
+                    verified = c.optBoolean("verified", false) || c.optBoolean("is_verified", false),
+                    subscribed = c.optBoolean("subscribed", false),
+                    subscribers = c.optInt("subscribers", 0),
+                    isCreator = c.optBoolean("is_creator", false),
+                    ownerKey = Json.get(c, "owner_key"),
+                    createdAt = c.optLong("created_at", 0),
+                )
+            )
+        }
+        val off = o.optJSONObject("official")
+        val official = if (off != null) OfficialChannelInfo(
+            title = Json.get(off, "title").ifEmpty { "АльтСвязь · Новости" },
+            subtitle = Json.get(off, "description").ifEmpty { "Официальный канал обновлений" },
+            verified = true,
+            subscribed = off.optBoolean("subscribed", false),
+            subscribers = off.optInt("subscribers", 0),
+            isCreator = off.optBoolean("is_creator", false),
+        ) else null
+        SearchResult(people, channels, official)
+    }
+
+    /** Лёгкий резервный синхрон новых сообщений открытого чата (GET /api/dm?code=..&since_id=..). */
+    suspend fun dmMessagesSince(code: String, sinceId: Long): List<Message> = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request(
+            "GET",
+            "/api/dm?code=" + java.net.URLEncoder.encode(code, "UTF-8") + "&since_id=" + sinceId,
+            null, session.userKey, session.deviceFp, timeoutMs = 8000,
+        )
+        val o = Json.obj(raw)
+        val arr = o.optJSONArray("messages")
+        val msgs = mutableListOf<Message>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val m = arr.optJSONObject(i) ?: continue
+            msgs.add(
+                Message(
+                    id = m.optLong("id", 0),
+                    text = Json.get(m, "text"),
+                    mine = m.optBoolean("mine", false),
+                    senderNick = Json.get(m, "nick"),
+                    created = Json.get(m, "created"),
+                    attachmentB64 = Json.get(m, "attachment_b64"),
+                    attachmentType = Json.get(m, "attachment_type").ifEmpty { "text" },
+                    durationMs = m.optInt("duration_ms", 0),
+                    ttlSec = m.optInt("ttl_sec", 0),
+                    expiresAt = m.optDouble("expires_at", 0.0),
+                    reaction = Json.get(m, "reaction"),
+                    reactionBy = Json.get(m, "reaction_by"),
+                )
+            )
+        }
+        msgs
+    }
+
+    /** Живой индикатор «печатает...» (POST /api/typing, TTL 4 сек). */
+    suspend fun sendTyping(code: String): Boolean = withContext(Dispatchers.IO) {
+        if (code.isBlank()) return@withContext false
+        val raw = ApiClient.request(
+            "POST", "/api/typing",
+            Json.body("code", code.trim()), session.userKey, session.deviceFp,
+            timeoutMs = 8000,
+        )
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Сигнал входящего звонка собеседнику (POST /api/calls/invite). */
+    suspend fun callInvite(peer: String, room: String, audioOnly: Boolean): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        if (peer.isBlank() || room.isBlank()) return@withContext (null to false)
+        val o = JSONObject()
+        o.put("peer", peer)
+        o.put("room", room)
+        o.put("audio_only", audioOnly)
+        val raw = ApiClient.request("POST", "/api/calls/invite", o.toString(), session.userKey, session.deviceFp)
+        val resp = Json.obj(raw)
+        resp to Json.bool(resp, "ok")
+    }
+
+    /** Ожидающий входящий звонок (GET /api/calls/pending — резерв для WebSocket). */
+    suspend fun callPending(): JSONObject? = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/calls/pending", null, session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.obj(raw).optJSONObject("call")
+    }
+
+    /** Отклонить/завершить входящий звонок (POST /api/calls/decline). */
+    suspend fun callDecline(peer: String = ""): Boolean = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        if (peer.isNotBlank()) o.put("peer", peer)
+        val raw = ApiClient.request("POST", "/api/calls/decline", o.toString(), session.userKey, session.deviceFp, timeoutMs = 6000)
+        Json.bool(Json.obj(raw), "ok")
+    }
+
+    /** Удаление собственного аккаунта навсегда (POST /api/users/delete). */
+    suspend fun deleteAccount(): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("POST", "/api/users/delete", "{}", session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        o to Json.bool(o, "ok")
+    }
+
+    /** Вход по Email / @username и паролю (POST /api/auth/login). */
+    suspend fun authLogin(
+        login: String,
+        password: String,
+        encryptedKeyBackup: String = "",
+    ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("login", login.trim().removePrefix("@").trim())
+            put("password", password)
+            if (encryptedKeyBackup.isNotBlank()) put("encrypted_key_backup", encryptedKeyBackup)
+        }
+        val raw = ApiClient.request("POST", "/api/auth/login", body.toString(), session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        o to Json.bool(o, "ok")
+    }
+
+    /** Регистрация: Имя, @username, Email, Пароль (POST /api/auth/register). */
+    suspend fun authRegister(
+        name: String,
+        username: String,
+        email: String,
+        password: String,
+        encryptedKeyBackup: String = "",
+    ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val body = JSONObject().apply {
+            put("name", name.trim())
+            put("username", username.trim().lowercase().removePrefix("@"))
+            put("email", email.trim().lowercase())
+            put("password", password)
+            put("device_model", android.os.Build.MANUFACTURER.orEmpty().trim() + " " + android.os.Build.MODEL.orEmpty().trim())
+            put("device_os", "Android " + android.os.Build.VERSION.RELEASE)
+            if (encryptedKeyBackup.isNotBlank()) put("encrypted_key_backup", encryptedKeyBackup)
+        }
+        val raw = ApiClient.request("POST", "/api/auth/register", body.toString(), session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        o to Json.bool(o, "ok")
     }
 }
 

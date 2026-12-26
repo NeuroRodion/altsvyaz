@@ -457,7 +457,13 @@ fun AuthScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            // Карточка формы
+            // Карточка формы: вкладки «Войти» / «Регистрация» (АльтСвязь 2.0.6)
+            var authTab by remember { mutableStateOf(0) } // 0 — Войти, 1 — Регистрация
+            var loginValue by remember { mutableStateOf("") }
+            var regName by remember { mutableStateOf("") }
+            var regUsername by remember { mutableStateOf("") }
+            var regEmail by remember { mutableStateOf("") }
+
             Surface(
                 color = AuthCard,
                 shape = RoundedCornerShape(24.dp),
@@ -465,175 +471,280 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    // @username с живой подсказкой
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = cleanUsername(it); error = "" },
-                        label = { Text("@username") },
-                        placeholder = { Text("например, rodion_dev") },
-                        singleLine = true,
-                        isError = username.isNotBlank() && !NICK_REGEX.matches(username),
-                        supportingText = {
-                            when {
-                                username.isBlank() -> Text(
-                                    "3–24 символа: a-z, 0-9, _ или .",
-                                    color = AuthInkTertiary, fontSize = 12.sp,
-                                )
-                                !NICK_REGEX.matches(username) -> Text(
-                                    "Никнейм: 3–24 символа, латиница a-z, цифры 0-9, _ или .",
-                                    color = AuthRed, fontSize = 12.sp,
-                                )
-                                usernameCheck == "checking" -> Text(
-                                    "Проверяем ник…", color = AuthInkSecondary, fontSize = 12.sp,
-                                )
-                                usernameCheck == "free" -> Text(
-                                    "✓ Ник свободен — создадим новый аккаунт", color = AuthGreen, fontSize = 12.sp,
-                                )
-                                usernameCheck == "exists" -> Text(
-                                    "✓ Ник занят — это вход в существующий аккаунт" +
-                                        if (existingName.isNotBlank()) " ($existingName)" else "",
-                                    color = AuthBlue, fontSize = 12.sp,
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = authFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    // Имя (для новых аккаунтов)
-                    OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it.take(40) },
-                        label = { Text("Имя") },
-                        placeholder = { Text("как вас показывать в чате") },
-                        supportingText = {
-                            Text(
-                                if (usernameCheck == "free") "Так вас увидят в чатах и профиле"
-                                else "Для новых аккаунтов — как вас показывать в чате",
-                                color = AuthInkTertiary, fontSize = 12.sp,
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = authFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    // Пароль с кнопкой-глазом
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it; error = "" },
-                        label = { Text("Пароль") },
-                        placeholder = { Text("минимум 4 символа") },
-                        singleLine = true,
-                        isError = password.isNotEmpty() && password.length < 4,
-                        supportingText = {
-                            if (password.isNotEmpty() && password.length < 4) {
-                                Text("Пароль минимум 4 символа", color = AuthRed, fontSize = 12.sp)
-                            }
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { showPass = !showPass }) {
-                                Icon(
-                                    if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                                    contentDescription = if (showPass) "Скрыть пароль" else "Показать пароль",
-                                    tint = AuthInkSecondary,
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = authFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    // Возраст 18+
-                    OutlinedTextField(
-                        value = ageInput,
-                        onValueChange = { v ->
-                            ageInput = v.filter { it.isDigit() }.take(3)
-                            error = ""
-                        },
-                        label = { Text("Возраст (18+)") },
-                        placeholder = { Text("полных лет, например 21") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = authFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    // «Мне нет 18 лет» ограничивает только раздел «Знакомства 18+».
-                    AgeChoiceButton(
-                        title = "Мне нет 18 лет",
-                        selected = false,
-                        accent = AuthRed,
-                        modifier = Modifier.fillMaxWidth(),
+                    // Вкладки «Войти» / «Регистрация»
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFFEDF2FA))
+                            .padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        restrictDating()
-                    }
-
-                    if (error.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(error, color = AuthRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            error = ""
-                            val nick = cleanUsername(username)
-                            if (nick.isEmpty()) { error = "Введите @username"; return@Button }
-                            if (!NICK_REGEX.matches(nick)) {
-                                error = "Никнейм: 3–24 символа, латиница a-z, цифры 0-9, _ или ."
-                                return@Button
-                            }
-                            if (password.length < 4) { error = "Пароль минимум 4 символа"; return@Button }
-                            val enteredAge = ageInput.trim().toIntOrNull()
-                            if (ageInput.isBlank() || enteredAge == null) {
-                                error = "Укажите возраст цифрами (полных лет, 18+)"
-                                return@Button
-                            }
-                            if (enteredAge < 18) { restrictDating() }
-                            if (enteredAge > 120) { error = "Проверьте указанный возраст"; return@Button }
-                            session.ageOk = true
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val (obj, ok) = repository.authQuick(
-                                        nick, password, displayName.trim(), enteredAge,
-                                    )
-                                    busy = false
-                                    if (ok && obj != null) {
-                                        completeLogin(obj, nick, password)
-                                    } else {
-                                        error = Json.get(obj, "error").ifEmpty { "Ошибка входа" }
+                        listOf("Войти", "Регистрация").forEachIndexed { idx, label ->
+                            val selected = authTab == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (selected) AuthBlue else Color.Transparent)
+                                    .clickable(enabled = !busy) {
+                                        authTab = idx
+                                        error = ""
                                     }
-                                } catch (_: Exception) {
-                                    busy = false
-                                    error = "Нет связи с сервером"
-                                }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color.White else AuthInkSecondary,
+                                )
                             }
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AuthBlue,
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        if (busy) CircularProgressIndicator(
-                            color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp),
-                        ) else Text(
-                            "Войти / Создать аккаунт",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    if (authTab == 0) {
+                        // ===================== ВХОД (POST /api/auth/login) =====================
+                        OutlinedTextField(
+                            value = loginValue,
+                            onValueChange = { loginValue = it; error = "" },
+                            label = { Text("Email или @username") },
+                            placeholder = { Text("например, ivan@mail.ru или ivan_dev") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it; error = "" },
+                            label = { Text("Пароль") },
+                            placeholder = { Text("ваш пароль") },
+                            singleLine = true,
+                            trailingIcon = {
+                                IconButton(onClick = { showPass = !showPass }) {
+                                    Icon(
+                                        if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        contentDescription = if (showPass) "Скрыть пароль" else "Показать пароль",
+                                        tint = AuthInkSecondary,
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                            visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        )
+
+                        if (error.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(error, color = AuthRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = {
+                                error = ""
+                                val login = loginValue.trim().removePrefix("@").trim()
+                                if (login.isEmpty()) { error = "Введите email или @username"; return@Button }
+                                if (password.length < 4) { error = "Пароль минимум 4 символа"; return@Button }
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val (obj, ok) = repository.authLogin(login, password)
+                                        busy = false
+                                        if (ok && obj != null) {
+                                            session.ageOk = true
+                                            completeLogin(obj, Json.get(obj, "username").ifEmpty { login }, password)
+                                        } else {
+                                            error = Json.get(obj, "error").ifEmpty { "Не удалось войти" }
+                                        }
+                                    } catch (_: Exception) {
+                                        busy = false
+                                        error = "Нет связи с сервером"
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthBlue, contentColor = Color.White),
+                        ) {
+                            if (busy) CircularProgressIndicator(
+                                color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp),
+                            ) else Text("Войти", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                resetOpen = true
+                                resetError = ""
+                                resetDone = ""
+                                recoveryCode = ""
+                                newPassword = ""
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.5.dp, AuthBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
+                        ) {
+                            Text(
+                                "Забыли пароль? Войти по резервному коду",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        // ===================== РЕГИСТРАЦИЯ (POST /api/auth/register) =====================
+                        OutlinedTextField(
+                            value = regName,
+                            onValueChange = { regName = it.take(40); error = "" },
+                            label = { Text("Имя") },
+                            placeholder = { Text("как вас показывать в чате") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = regUsername,
+                            onValueChange = { regUsername = cleanUsername(it); error = "" },
+                            label = { Text("@username") },
+                            placeholder = { Text("например, rodion_dev") },
+                            singleLine = true,
+                            isError = regUsername.isNotBlank() && !NICK_REGEX.matches(regUsername),
+                            supportingText = {
+                                if (regUsername.isNotBlank() && !NICK_REGEX.matches(regUsername)) {
+                                    Text("3–24 символа: a-z, 0-9, _ или .", color = AuthRed, fontSize = 12.sp)
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = regEmail,
+                            onValueChange = { regEmail = it.trim().lowercase(); error = "" },
+                            label = { Text("Email") },
+                            placeholder = { Text("name@example.com") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it; error = "" },
+                            label = { Text("Пароль") },
+                            placeholder = { Text("минимум 6 символов") },
+                            singleLine = true,
+                            isError = password.isNotEmpty() && password.length < 6,
+                            trailingIcon = {
+                                IconButton(onClick = { showPass = !showPass }) {
+                                    Icon(
+                                        if (showPass) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        contentDescription = if (showPass) "Скрыть пароль" else "Показать пароль",
+                                        tint = AuthInkSecondary,
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                            visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = ageInput,
+                            onValueChange = { v ->
+                                ageInput = v.filter { it.isDigit() }.take(3)
+                                error = ""
+                            },
+                            label = { Text("Возраст (18+)") },
+                            placeholder = { Text("полных лет, например 21") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        // «Мне нет 18 лет» ограничивает только раздел «Знакомства 18+».
+                        AgeChoiceButton(
+                            title = "Мне нет 18 лет",
+                            selected = false,
+                            accent = AuthRed,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            restrictDating()
+                        }
+
+                        if (error.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(error, color = AuthRed, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = {
+                                error = ""
+                                val name = regName.trim()
+                                val nick = cleanUsername(regUsername)
+                                val mail = regEmail.trim().lowercase()
+                                if (name.isEmpty()) { error = "Введите имя"; return@Button }
+                                if (!NICK_REGEX.matches(nick)) {
+                                    error = "Никнейм: 3–24 символа, латиница a-z, цифры 0-9, _ или ."
+                                    return@Button
+                                }
+                                if (!mail.contains("@") || !mail.contains(".")) {
+                                    error = "Введите корректный email"
+                                    return@Button
+                                }
+                                if (password.length < 6) { error = "Пароль минимум 6 символов"; return@Button }
+                                val enteredAge = ageInput.trim().toIntOrNull()
+                                if (ageInput.isBlank() || enteredAge == null) {
+                                    error = "Укажите возраст цифрами (полных лет, 18+)"
+                                    return@Button
+                                }
+                                if (enteredAge < 18) { restrictDating() }
+                                if (enteredAge > 120) { error = "Проверьте указанный возраст"; return@Button }
+                                session.ageOk = true
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val (obj, ok) = repository.authRegister(name, nick, mail, password)
+                                        busy = false
+                                        if (ok && obj != null) {
+                                            completeLogin(obj, nick, password)
+                                        } else {
+                                            error = Json.get(obj, "error").ifEmpty { "Не удалось зарегистрироваться" }
+                                        }
+                                    } catch (_: Exception) {
+                                        busy = false
+                                        error = "Нет связи с сервером"
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AuthBlue, contentColor = Color.White),
+                        ) {
+                            if (busy) CircularProgressIndicator(
+                                color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp),
+                            ) else Text("Зарегистрироваться", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
                     Spacer(Modifier.height(14.dp))
@@ -656,30 +767,6 @@ fun AuthScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
                     ) {
                         Text("Войти по QR-коду", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            resetOpen = true
-                            resetError = ""
-                            resetDone = ""
-                            recoveryCode = ""
-                            newPassword = ""
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.5.dp, AuthBlue),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AuthBlue),
-                    ) {
-                        Text(
-                            "Забыли пароль? Войти по резервному коду",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            textAlign = TextAlign.Center,
-                        )
                     }
                 }
             }

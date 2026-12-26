@@ -41,6 +41,26 @@ data class OfficialChannelInfo(
     val isCreator: Boolean = false,
 )
 
+/** Результат единого поиска (GET /api/search?q=...): люди, каналы, официальный канал. */
+data class SearchChannel(
+    val id: String = "",
+    val official: Boolean = false,
+    val title: String = "",
+    val description: String = "",
+    val verified: Boolean = false,
+    val subscribed: Boolean = false,
+    val subscribers: Int = 0,
+    val isCreator: Boolean = false,
+    val ownerKey: String = "",
+    val createdAt: Long = 0,
+)
+
+data class SearchResult(
+    val people: List<Person> = emptyList(),
+    val channels: List<SearchChannel> = emptyList(),
+    val official: OfficialChannelInfo? = null,
+)
+
 /** Публичный каталог каналов (GET /api/channels/catalog). */
 data class ChannelCatalog(
     val official: OfficialChannelInfo = OfficialChannelInfo(),

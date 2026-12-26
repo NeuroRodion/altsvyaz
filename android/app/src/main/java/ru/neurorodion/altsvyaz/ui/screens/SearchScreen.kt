@@ -1,9 +1,10 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,12 +19,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -55,16 +58,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.data.Channel
-import ru.neurorodion.altsvyaz.data.Message
-import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.OfficialChannelInfo
 import ru.neurorodion.altsvyaz.data.Person
+import ru.neurorodion.altsvyaz.data.SearchChannel
 import ru.neurorodion.altsvyaz.data.Session
+import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.AvatarViewerDialog
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
@@ -78,7 +81,6 @@ import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.InkTertiary
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
-import ru.neurorodion.altsvyaz.ui.theme.SearchBg
 
 /** Правильное склонение «N подписчик / подписчика / подписчиков». */
 internal fun subscribersLabel(count: Int): String {
@@ -94,9 +96,9 @@ internal fun subscribersLabel(count: Int): String {
     return "$n $word"
 }
 
-/** Подсветка совпавших букв запроса синим (#1A6DFF, Bold), как в Truba. */
+/** Подсветка совпавших букв запроса синим (#1A6DFF, Bold). */
 private fun highlightMatch(text: String, query: String): AnnotatedString {
-    val q = query.trim()
+    val q = query.trim().removePrefix("@").trim()
     if (q.isEmpty()) return AnnotatedString(text)
     val lower = text.lowercase()
     val ql = q.lowercase()
@@ -117,21 +119,16 @@ private fun highlightMatch(text: String, query: String): AnnotatedString {
     }
 }
 
-private val SearchTabs = listOf("Все", "Чаты", "Каналы", "Медиа")
-private const val SearchTabAll = 0
-private const val SearchTabChats = 1
-private const val SearchTabChannels = 2
-private const val SearchTabMedia = 3
-
-/** Минимальная длина запроса для поиска новых пользователей по нику. */
-private const val UserSearchMinLen = 4
-/** Поиск по своим чатам и каналам работает сразу (с любой длины запроса). */
+/** Минимальная длина запроса для поиска людей и каналов. */
+private const val SearchMinLen = 2
 
 /**
- * Экран «Поиск» в стиле Truba:
- *  - вкладки-чипсы под полем: Все · Чаты · Каналы · Медиа;
- *  - совпавшие буквы запроса подсвечиваются синим (#1A6DFF, Bold);
- *  - свои чаты и каналы ищутся сразу, новые пользователи по нику — с 4 символов.
+ * Экран «Поиск» (АльтСвязь 2.0.6):
+ *  • пустая строка — витрина «Популярные каналы» (официальный канал «АльтСвязь · Новости»
+ *    с кнопкой «Подписаться» / «Открыть» прямо в карточке) + недавние контакты;
+ *  • от 2 символов (без учёта регистра и символа @) — мгновенный серверный поиск
+ *    GET /api/search?q=... по имени и @username, разделы «Каналы» и «Люди»
+ *    с подсветкой совпавших букв синим #1A6DFF и переходом в диалог в 1 тап.
  */
 @Composable
 fun ChannelSearchScreen(
@@ -147,120 +144,105 @@ fun ChannelSearchScreen(
     val scope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(SearchTabAll) }
-    var loading by remember { mutableStateOf(true) }
-    var official by remember { mutableStateOf(OfficialChannelInfo()) }
-    var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    var myPeople by remember { mutableStateOf<List<Person>>(emptyList()) }
-    var foundUsers by remember { mutableStateOf<List<Person>>(emptyList()) }
-    var mediaItems by remember { mutableStateOf<List<Pair<Person, Message>>>(emptyList()) }
-    var mediaLoading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf("") }
+    var official by remember { mutableStateOf<OfficialChannelInfo?>(null) }
+    var channels by remember { mutableStateOf<List<SearchChannel>>(emptyList()) }
+    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var recent by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var recentLoading by remember { mutableStateOf(true) }
+    // Просмотр аватарки на весь экран.
+    var viewerFor by remember { mutableStateOf<Person?>(null) }
+    var viewerOfficial by remember { mutableStateOf(false) }
 
-    suspend fun load() {
+    // Витрина при открытии: официальный канал + недавние контакты.
+    LaunchedEffect(Unit) {
         try {
-            val cat = repository.channelCatalog(query.trim())
-            official = cat.official
-            channels = cat.channels
+            val (st, ok) = repository.channelStatus()
+            if (ok && st != null) {
+                official = OfficialChannelInfo(
+                    title = st.optJSONObject("channel")?.optString("title")?.ifBlank { "АльтСвязь · Новости" } ?: "АльтСвязь · Новости",
+                    subtitle = st.optJSONObject("channel")?.optString("subtitle")?.ifBlank { "Официальный канал обновлений" } ?: "Официальный канал обновлений",
+                    verified = true,
+                    subscribed = st.optBoolean("subscribed", false),
+                    subscribers = st.optInt("subscribers", 0),
+                    isCreator = st.optJSONObject("channel")?.optBoolean("is_creator", false) ?: false,
+                )
+            }
+        } catch (_: Exception) { }
+        try {
+            recent = repository.activePeople().take(8)
+        } catch (_: Exception) { }
+        recentLoading = false
+    }
+
+    // Поиск от 2 символов (без учёта регистра и @).
+    LaunchedEffect(query) {
+        val q = query.trim().removePrefix("@").trim()
+        loadError = ""
+        if (q.length < SearchMinLen) {
+            people = emptyList()
+            channels = emptyList()
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        delay(180)
+        try {
+            val res = repository.searchAll(q)
+            people = res.people
+            channels = res.channels
+            if (res.official != null) official = res.official
             loadError = ""
         } catch (_: Exception) {
-            loadError = "Не удалось загрузить каталог каналов"
+            loadError = "Нет связи с сервером"
         }
-        loading = false
-    }
-
-    // Свои чаты загружаем один раз — поиск по ним работает сразу.
-    LaunchedEffect(Unit) {
-        try { myPeople = repository.activePeople() } catch (_: Exception) { }
-    }
-
-    LaunchedEffect(query) {
-        delay(180)
-        load()
-        // Поиск новых пользователей по нику — только при длине запроса >= 4 символов.
-        val q = query.trim()
-        if (q.length >= UserSearchMinLen) {
-            try {
-                val (users, _) = repository.searchDirectory(q)
-                foundUsers = users
-            } catch (_: Exception) {
-                foundUsers = emptyList()
-            }
-        } else {
-            foundUsers = emptyList()
-        }
-    }
-
-    // Медиа из своих переписок — подгружаем при открытии вкладки «Медиа» или вводе запроса.
-    LaunchedEffect(tab, myPeople) {
-        if ((tab == SearchTabMedia || tab == SearchTabAll) && mediaItems.isEmpty() && myPeople.isNotEmpty() && !mediaLoading) {
-            mediaLoading = true
-            try {
-                val acc = mutableListOf<Pair<Person, Message>>()
-                myPeople.filter { it.code.isNotBlank() }.take(10).forEach { p ->
-                    try {
-                        val (msgs, _) = repository.dmMessages(p.code)
-                        msgs.filter { it.attachmentType == "image" || it.attachmentType == "video_note" }
-                            .forEach { m -> acc.add(p to m) }
-                    } catch (_: Exception) { }
-                }
-                mediaItems = acc
-            } catch (_: Exception) { }
-            mediaLoading = false
-        }
+        searching = false
     }
 
     fun toggleSubscribe() {
+        val cur = official ?: return
         if (busy) return
         busy = true
-        val wantUnsubscribe = official.subscribed
+        val wantUnsubscribe = cur.subscribed
         scope.launch {
             try {
                 val (resp, ok) = repository.subscribeChannel(unsubscribe = wantUnsubscribe)
                 if (ok) {
                     val newSub = resp?.optBoolean("subscribed", !wantUnsubscribe) ?: !wantUnsubscribe
-                    val fallbackCount = official.subscribers + if (newSub) 1 else -1
+                    val fallbackCount = cur.subscribers + if (newSub) 1 else -1
                     val count = resp?.optInt("subscribers", fallbackCount) ?: fallbackCount
-                    official = official.copy(
-                        subscribed = newSub,
-                        subscribers = count.coerceAtLeast(0),
-                    )
+                    official = cur.copy(subscribed = newSub, subscribers = count.coerceAtLeast(0))
                     onSubscriptionChanged(newSub)
                     Toast.makeText(
                         context,
-                        if (newSub) "Вы подписались на «${official.title}»" else "Подписка отменена",
+                        if (newSub) "Вы подписались на «${cur.title}»" else "Подписка отменена",
                         Toast.LENGTH_SHORT,
                     ).show()
+                } else {
+                    Toast.makeText(context, "Не удалось изменить подписку", Toast.LENGTH_SHORT).show()
                 }
-            } catch (_: Exception) { }
+            } catch (_: Exception) {
+                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_SHORT).show()
+            }
             busy = false
         }
     }
 
-    val q = query.trim().lowercase()
-    val officialMatches = q.isBlank() ||
-        official.title.lowercase().contains(q) ||
-        official.subtitle.lowercase().contains(q) ||
-        "альтсвязь".contains(q) || "новости".contains(q)
-    val filteredChannels = if (q.isBlank()) channels else channels.filter {
-        it.title.lowercase().contains(q) || it.description.lowercase().contains(q)
+    val qRaw = query.trim()
+    val q = qRaw.removePrefix("@").trim()
+    val showShowcase = q.isEmpty()
+    val tooShort = !showShowcase && q.length < SearchMinLen
+    val off = official
+    val filteredChannels = if (q.isEmpty()) channels else channels.filter {
+        it.title.lowercase().contains(q.lowercase()) || it.description.lowercase().contains(q.lowercase())
     }
-    // Свои чаты — поиск сразу, с любой длины запроса.
-    val chatMatches = myPeople.filter { p ->
-        q.isBlank() || p.nick.lowercase().contains(q) || p.username.lowercase().contains(q) || p.code.lowercase().contains(q)
+    val filteredPeople = if (q.isEmpty()) emptyList() else people.filter { u ->
+        u.nick.lowercase().contains(q.lowercase()) ||
+            u.username.lowercase().contains(q.lowercase()) ||
+            u.code.lowercase().contains(q.lowercase())
     }
-    val userMatches = foundUsers.filter { u ->
-        q.length >= UserSearchMinLen &&
-            (u.nick.lowercase().contains(q) || u.username.lowercase().contains(q)) &&
-            chatMatches.none { it.userKey == u.userKey }
-    }
-    val mediaMatches = mediaItems.filter { (p, m) ->
-        q.isBlank() || p.nick.lowercase().contains(q) || m.text.lowercase().contains(q)
-    }
-    val showChats = tab == SearchTabAll || tab == SearchTabChats
-    val showChannels = tab == SearchTabAll || tab == SearchTabChannels
-    val showMedia = (tab == SearchTabAll || tab == SearchTabMedia) && mediaMatches.isNotEmpty()
 
     Surface(color = Background, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -281,15 +263,22 @@ fun ChannelSearchScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Поиск", style = AltType.ScreenTitle, color = InkMain)
-                    Text("Чаты, каналы, люди и медиа", style = AltType.Caption, color = InkSecondary)
+                    Text("Люди, @username и каналы", style = AltType.Caption, color = InkSecondary)
                 }
             }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Поиск по чатам, каналам, @username…", style = AltType.Body, color = InkTertiary) },
+                placeholder = { Text("Имя, @username или канал…", style = AltType.Body, color = InkTertiary) },
                 leadingIcon = {
                     Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp))
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Очистить", tint = InkTertiary, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 },
                 textStyle = AltType.Body,
                 singleLine = true,
@@ -304,45 +293,17 @@ fun ChannelSearchScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
-            // Вкладки-чипсы под полем поиска: Все · Чаты · Каналы · Медиа
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    .weight(1f)
+                    .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
             ) {
-                SearchTabs.forEachIndexed { index, title ->
-                    val selected = tab == index
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) RoyalBlue else Paper)
-                            .pressSpring { tab = index }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            title,
-                            fontSize = 14.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) Color.White else InkSecondary,
-                            maxLines = 1,
-                        )
+                if (searching && filteredPeople.isEmpty() && filteredChannels.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = RoyalBlue, strokeWidth = 2.dp)
                     }
-                }
-            }
-
-            if (loading) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = RoyalBlue, strokeWidth = 2.dp)
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
-                ) {
+                } else {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -350,308 +311,147 @@ fun ChannelSearchScreen(
                             .background(Paper),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        // ---- Чаты и пользователи ----
-                        if (showChats && chatMatches.isNotEmpty()) {
-                            item(key = "hdr_chats") { SectionHeader("Чаты") }
-                            itemsIndexed(chatMatches, key = { i, p -> "chat_${p.userKey}_$i" }) { index, p ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenChat(p.code, p.nick.ifEmpty { p.username }) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AvatarCircle(
-                                        seed = p.nick.ifEmpty { p.code },
-                                        size = 50,
-                                        showOnline = p.isOnline,
-                                        bitmap = remember(p.avatarUrl) { decodeBase64Image(p.avatarUrl) },
-                                        modifier = Modifier.size(50.dp),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                highlightMatch(p.nick.ifEmpty { p.code }, query),
-                                                style = AltType.ItemTitle,
-                                                color = InkMain,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            // У системного чата «Избранное» (свой профиль) галочки нет.
-                                            if (p.verified && p.userKey != session.userKey) {
-                                                VerifiedBadge(size = 16.dp, tint = RoyalBlue, modifier = Modifier.padding(start = 4.dp))
-                                            }
-                                        }
-                                        val sub = buildString {
-                                            if (p.username.isNotBlank()) append("@${p.username}")
-                                            if (p.isOnline) { if (isNotEmpty()) append(" · "); append("в сети") }
-                                        }
-                                        if (sub.isNotBlank()) {
-                                            Text(
-                                                highlightMatch(sub, query),
-                                                style = AltType.Caption,
-                                                color = if (p.isOnline) Color(0xFF1A6DFF) else InkSecondary,
-                                                fontWeight = if (p.isOnline) FontWeight.Medium else FontWeight.Normal,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                                RowDivider(index < chatMatches.lastIndex)
+                        // ================= ВИТРИНА (пустой запрос) =================
+                        if (showShowcase) {
+                            item(key = "showcase_channels_header") {
+                                SectionHeader("Популярные каналы")
                             }
-                        }
-
-                        if (showChats && userMatches.isNotEmpty()) {
-                            item(key = "hdr_users") { SectionHeader("Пользователи") }
-                            itemsIndexed(userMatches, key = { i, u -> "user_${u.userKey}_$i" }) { index, u ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenChat(u.code, u.nick.ifEmpty { u.username }) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AvatarCircle(
-                                        seed = u.nick.ifEmpty { u.code },
-                                        size = 50,
-                                        showOnline = u.isOnline,
-                                        bitmap = remember(u.avatarUrl) { decodeBase64Image(u.avatarUrl) },
-                                        modifier = Modifier.size(50.dp),
+                            if (off != null) {
+                                item(key = "official_channel_card") {
+                                    OfficialChannelCard(
+                                        official = off,
+                                        busy = busy,
+                                        onOpen = { onOpenOfficial(off.title) },
+                                        onToggle = { toggleSubscribe() },
+                                        onAvatar = { viewerOfficial = true },
                                     )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            highlightMatch(u.nick.ifEmpty { u.username }, query),
-                                            style = AltType.ItemTitle,
-                                            color = InkMain,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (u.username.isNotBlank()) {
-                                            Text(
-                                                highlightMatch("@${u.username}", query),
-                                                style = AltType.Caption,
-                                                color = InkSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
+                                    RowDivider(channels.isNotEmpty())
                                 }
-                                RowDivider(index < userMatches.lastIndex)
-                            }
-                        }
-
-                        // ---- Каналы ----
-                        if (showChannels && officialMatches) {
-                            item(key = "official_channel_card") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenOfficial(official.title) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BrandAvatar(
-                                        kind = BrandKind.CHANNEL,
-                                        size = 54,
-                                        modifier = Modifier.size(54.dp),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                highlightMatch(official.title, query),
-                                                style = AltType.ItemTitle,
-                                                color = InkMain,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            VerifiedBadge(
-                                                size = 16.dp,
-                                                tint = RoyalBlue,
-                                                modifier = Modifier.padding(start = 4.dp),
-                                            )
-                                        }
-                                        Text(
-                                            "Официальный канал · ${subscribersLabel(official.subscribers)}",
-                                            style = AltType.Caption,
-                                            color = InkSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (official.isCreator) {
-                                            Text("Вы — создатель канала", style = AltType.Meta, color = RoyalBlue)
-                                        }
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    if (!official.subscribed && !official.isCreator) {
-                                        Button(
-                                            onClick = { toggleSubscribe() },
-                                            enabled = !busy,
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                            modifier = Modifier.height(36.dp),
-                                        ) {
-                                            if (busy) {
-                                                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                                            } else {
-                                                Text(
-                                                    "Подписаться",
-                                                    style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = Color.White,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                        }
-                                        } else if (official.subscribed && !official.isCreator) {
-                                            TextButton(
-                                                onClick = { toggleSubscribe() },
-                                                enabled = !busy,
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                            ) {
-                                                Text(
-                                                    if (busy) "…" else "Отписаться",
-                                                    style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
-                                                    color = RoyalBlue,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                        }
-                                }
-                                RowDivider(filteredChannels.isNotEmpty())
-                            }
-                        }
-                        if (showChannels) {
-                            itemsIndexed(filteredChannels, key = { index, ch -> "catalog_channel_${ch.id}_$index" }) { index, ch ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenUserChannel(ch) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AvatarCircle(
-                                        seed = ch.id.toString(),
-                                        size = 54,
-                                        isChannel = true,
-                                        showOnline = false,
-                                        bitmap = null,
-                                        modifier = Modifier.size(54.dp),
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            highlightMatch(ch.title, query),
-                                            style = AltType.ItemTitle,
-                                            color = InkMain,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            if (ch.description.isNotBlank()) "Канал · ${ch.description}" else "Публичный канал",
-                                            style = AltType.Caption,
-                                            color = InkSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Icon(
-                                        Icons.Rounded.ChevronRight,
-                                        contentDescription = null,
-                                        tint = InkTertiary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                RowDivider(index < filteredChannels.lastIndex)
-                            }
-                        }
-
-                        // ---- Медиа ----
-                        if (showMedia) {
-                            item(key = "hdr_media") { SectionHeader("Медиа") }
-                            itemsIndexed(mediaMatches, key = { i, pair -> "media_${pair.second.id}_$i" }) { index, pair ->
-                                val (p, m) = pair
-                                val bmp = remember(m.attachmentB64) { decodeBase64Image(m.attachmentB64) }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenChat(p.code, p.nick.ifEmpty { p.username }) }
-                                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(SearchBg),
-                                        contentAlignment = Alignment.Center,
+                            } else {
+                                item(key = "official_channel_loading") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if (bmp != null) {
-                                            androidx.compose.foundation.Image(
-                                                bitmap = bmp.asImageBitmap(),
-                                                contentDescription = null,
-                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp))
+                                        BrandAvatar(kind = BrandKind.CHANNEL, size = 54, modifier = Modifier.size(54.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("АльтСвязь · Новости", style = AltType.ItemTitle, color = InkMain)
+                                            Text("Официальный канал обновлений", style = AltType.Caption, color = InkSecondary)
                                         }
                                     }
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            highlightMatch(p.nick.ifEmpty { p.username }, query),
-                                            style = AltType.ItemTitle,
-                                            color = InkMain,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            if (m.text.isNotBlank()) m.text else "Медиа из переписки",
-                                            style = AltType.Caption,
-                                            color = InkSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                }
+                            }
+                            itemsIndexed(channels, key = { i, ch -> "showcase_ch_${ch.id}_$i" }) { index, ch ->
+                                ChannelRow(ch, query = "", onClick = {
+                                    if (ch.official) onOpenOfficial(ch.title)
+                                    else onOpenUserChannel(ch.toChannel())
+                                })
+                                RowDivider(index < channels.lastIndex || !recentLoading && recent.isNotEmpty())
+                            }
+                            if (!recentLoading && recent.isNotEmpty()) {
+                                item(key = "recent_header") { SectionHeader("Недавние контакты") }
+                                itemsIndexed(recent, key = { i, p -> "recent_${p.userKey}_$i" }) { index, p ->
+                                    PersonRow(
+                                        person = p,
+                                        query = "",
+                                        onClick = { onOpenChat(p.code.ifBlank { p.userKey }, p.nick.ifEmpty { p.username }) },
+                                        onAvatar = { viewerFor = p },
+                                    )
+                                    RowDivider(index < recent.lastIndex)
+                                }
+                            }
+                            if (recentLoading) {
+                                item(key = "recent_loading") {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(color = RoyalBlue, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                                     }
                                 }
-                                RowDivider(index < mediaMatches.lastIndex)
                             }
                         }
 
-                        val nothing = (tab == SearchTabChannels && !officialMatches && filteredChannels.isEmpty()) ||
-                            (tab == SearchTabChats && chatMatches.isEmpty() && userMatches.isEmpty()) ||
-                            (tab == SearchTabMedia && mediaMatches.isEmpty()) ||
-                            (tab == SearchTabAll && !officialMatches && filteredChannels.isEmpty() && chatMatches.isEmpty() && userMatches.isEmpty() && mediaMatches.isEmpty())
-                        if (nothing) {
-                            item(key = "catalog_empty") {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                        // ================= ПОДСКАЗКА «ВВЕДИТЕ ЕЩЁ» =================
+                        if (tooShort) {
+                            item(key = "too_short") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 30.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        modifier = Modifier.size(56.dp).background(SearchBg, CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(24.dp))
-                                    }
                                     Text(
-                                        when {
-                                            tab == SearchTabChats && query.trim().length in 1..3 ->
-                                                "Для поиска новых пользователей введите минимум 4 символа"
-                                            loadError.isNotEmpty() -> loadError
-                                            else -> "Ничего не найдено"
-                                        },
+                                        "Введите ещё ${SearchMinLen - q.length} символ(а) для поиска людей и каналов",
                                         style = AltType.Body,
                                         color = InkSecondary,
-                                        modifier = Modifier.padding(top = 12.dp),
                                     )
+                                }
+                            }
+                        }
+
+                        // ================= РЕЗУЛЬТАТЫ ПОИСКА (от 2 символов) =================
+                        if (!showShowcase && !tooShort) {
+                            // ---- Каналы ----
+                            if (filteredChannels.isNotEmpty()) {
+                                item(key = "hdr_channels") { SectionHeader("Каналы") }
+                                itemsIndexed(filteredChannels, key = { i, ch -> "res_ch_${ch.id}_$i" }) { index, ch ->
+                                    if (ch.official) {
+                                        OfficialChannelCard(
+                                            official = OfficialChannelInfo(
+                                                title = ch.title,
+                                                subtitle = ch.description.ifBlank { "Официальный канал обновлений" },
+                                                verified = true,
+                                                subscribed = ch.subscribed,
+                                                subscribers = ch.subscribers,
+                                                isCreator = ch.isCreator,
+                                            ),
+                                            busy = busy,
+                                            query = query,
+                                            onOpen = { onOpenOfficial(ch.title) },
+                                            onToggle = { toggleSubscribe() },
+                                            onAvatar = { viewerOfficial = true },
+                                        )
+                                    } else {
+                                        ChannelRow(
+                                            ch = ch,
+                                            query = query,
+                                            onClick = { onOpenUserChannel(ch.toChannel()) },
+                                        )
+                                    }
+                                    RowDivider(index < filteredChannels.lastIndex)
+                                }
+                            }
+                            // ---- Люди ----
+                            if (filteredPeople.isNotEmpty()) {
+                                item(key = "hdr_people") { SectionHeader("Люди") }
+                                itemsIndexed(filteredPeople, key = { i, u -> "res_person_${u.userKey}_$i" }) { index, u ->
+                                    PersonRow(
+                                        person = u,
+                                        query = query,
+                                        onClick = { onOpenChat(u.code.ifBlank { u.userKey }, u.nick.ifEmpty { u.username }) },
+                                        onAvatar = { viewerFor = u },
+                                    )
+                                    RowDivider(index < filteredPeople.lastIndex)
+                                }
+                            }
+                            if (filteredChannels.isEmpty() && filteredPeople.isEmpty() && !searching) {
+                                item(key = "empty_results") {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .background(RoyalBlue.copy(alpha = 0.08f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.Search, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(24.dp))
+                                        }
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            loadError.ifEmpty { "Ничего не найдено" },
+                                            style = AltType.Body,
+                                            color = InkSecondary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -659,6 +459,232 @@ fun ChannelSearchScreen(
                 }
             }
         }
+    }
+
+    // Полноэкранный просмотр аватарки пользователя из результатов поиска.
+    val vp = viewerFor
+    if (vp != null) {
+        AvatarViewerDialog(
+            visible = true,
+            name = vp.nick.ifEmpty { vp.username },
+            username = vp.username,
+            avatarUrl = vp.avatarUrl,
+            seed = vp.nick.ifEmpty { vp.code },
+            onDismiss = { viewerFor = null },
+        )
+    }
+    if (viewerOfficial) {
+        AvatarViewerDialog(
+            visible = true,
+            name = off?.title ?: "АльтСвязь · Новости",
+            username = "",
+            avatarUrl = "",
+            seed = "altsvyaz-channel",
+            isChannel = true,
+            onDismiss = { viewerOfficial = false },
+        )
+    }
+}
+
+private fun SearchChannel.toChannel(): Channel = Channel(
+    id = id.toLongOrNull() ?: 0L,
+    title = title,
+    description = description,
+    ownerKey = ownerKey,
+    createdAt = createdAt,
+)
+
+@Composable
+private fun OfficialChannelCard(
+    official: OfficialChannelInfo,
+    busy: Boolean,
+    query: String = "",
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+    onAvatar: () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.clip(CircleShape).pressSpring { onAvatar() }) {
+            BrandAvatar(kind = BrandKind.CHANNEL, size = 54, modifier = Modifier.size(54.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (query.isBlank()) androidx.compose.ui.text.AnnotatedString(official.title) else highlightMatch(official.title, query),
+                    style = AltType.ItemTitle,
+                    color = InkMain,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                VerifiedBadge(size = 16.dp, tint = RoyalBlue, modifier = Modifier.padding(start = 4.dp))
+            }
+            Text(
+                "Официальный канал · ${subscribersLabel(official.subscribers)}",
+                style = AltType.Caption,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (official.isCreator) {
+                Text("Вы — создатель канала", style = AltType.Meta, color = RoyalBlue)
+            } else if (official.subscribed) {
+                Text("Вы подписаны", style = AltType.Meta, color = Color(0xFF1A6DFF))
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        if (official.isCreator) {
+            TextButton(
+                onClick = { onOpen() },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text("Открыть", style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold), color = RoyalBlue, maxLines = 1)
+            }
+        } else if (!official.subscribed) {
+            Button(
+                onClick = { onToggle() },
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Text(
+                        "Подписаться",
+                        style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else {
+            Button(
+                onClick = { onOpen() },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text(
+                    "Открыть",
+                    style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(
+    ch: SearchChannel,
+    query: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarCircle(
+            seed = ch.id.ifBlank { ch.title },
+            size = 54,
+            isChannel = true,
+            showOnline = false,
+            bitmap = null,
+            modifier = Modifier.size(54.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                highlightMatch(ch.title, query),
+                style = AltType.ItemTitle,
+                color = InkMain,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (ch.description.isNotBlank()) "Канал · ${ch.description}" else "Публичный канал",
+                style = AltType.Caption,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun PersonRow(
+    person: Person,
+    query: String,
+    onClick: () -> Unit,
+    onAvatar: () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.clip(CircleShape).pressSpring { onAvatar() }) {
+            AvatarCircle(
+                seed = person.nick.ifEmpty { person.code.ifEmpty { "?" } },
+                size = 50,
+                showOnline = person.isOnline,
+                bitmap = remember(person.avatarUrl) { decodeBase64Image(person.avatarUrl) },
+                modifier = Modifier.size(50.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    highlightMatch(person.nick.ifEmpty { person.username.ifEmpty { person.code } }, query),
+                    style = AltType.ItemTitle,
+                    color = InkMain,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (person.verified) {
+                    VerifiedBadge(size = 16.dp, tint = RoyalBlue, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+            val sub = buildString {
+                if (person.username.isNotBlank()) append("@${person.username}")
+                if (person.isOnline) {
+                    if (isNotEmpty()) append(" · ")
+                    append("в сети")
+                }
+            }
+            if (sub.isNotBlank()) {
+                Text(
+                    highlightMatch(sub, query),
+                    style = AltType.Caption,
+                    color = if (person.isOnline) Color(0xFF1A6DFF) else InkSecondary,
+                    fontWeight = if (person.isOnline) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -678,5 +704,3 @@ private fun RowDivider(show: Boolean) {
         HorizontalDivider(color = Hairline, thickness = 0.5.dp, modifier = Modifier.padding(start = 76.dp))
     }
 }
-
-

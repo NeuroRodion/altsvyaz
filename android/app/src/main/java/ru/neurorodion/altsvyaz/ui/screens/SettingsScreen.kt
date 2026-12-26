@@ -214,6 +214,10 @@ fun SettingsScreen(
     var pinDialogOpen by remember { mutableStateOf(false) }
     var pinDialogForBiometric by remember { mutableStateOf(false) }
     var securityDialogOpen by remember { mutableStateOf(false) }
+    // АльтСвязь 2.0.6: полноэкранный просмотр своей аватарки и удаление аккаунта навсегда.
+    var avatarViewerOpen by remember { mutableStateOf(false) }
+    var deleteAccountConfirm by remember { mutableStateOf(false) }
+    var deleteAccountBusy by remember { mutableStateOf(false) }
     val biometricAvailable = remember { ru.neurorodion.altsvyaz.ui.components.isBiometricAvailable(context) }
 
     // Включение фоновых уведомлений: сначала разрешение Android 13+, затем запуск сервиса
@@ -383,7 +387,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .clickable { avatarViewerOpen = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             AvatarCircle(
                                 seed = displayName.ifEmpty { username },
                                 size = 64,
@@ -779,6 +789,30 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    SettingsDivider()
+                    // Удаление аккаунта навсегда (POST /api/users/delete + очистка локальной сессии)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { deleteAccountConfirm = true }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionIcon(Icons.Rounded.Delete)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Удалить аккаунт навсегда",
+                                style = AltType.Body.copy(fontWeight = FontWeight.Medium),
+                                color = Color(0xFFDC2626),
+                            )
+                            Text(
+                                "Профиль, переписки и подписки будут удалены без возможности восстановления",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -829,6 +863,69 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    // Полноэкранный просмотр своей аватарки.
+    if (avatarViewerOpen) {
+        ru.neurorodion.altsvyaz.ui.components.AvatarViewerDialog(
+            visible = true,
+            name = displayName.ifEmpty { username },
+            username = username,
+            avatarUrl = "",
+            seed = displayName.ifEmpty { username },
+            bitmap = avatarBitmap,
+            onDismiss = { avatarViewerOpen = false },
+        )
+    }
+
+    // Подтверждение удаления аккаунта навсегда.
+    if (deleteAccountConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!deleteAccountBusy) deleteAccountConfirm = false },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Удалить аккаунт навсегда?", color = InkMain) },
+            text = { Text("Аккаунт, профиль, переписки, подписки и устройства будут удалены с сервера без возможности восстановления.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleteAccountBusy,
+                    onClick = {
+                        if (deleteAccountBusy) return@TextButton
+                        deleteAccountBusy = true
+                        scope.launch {
+                            try {
+                                val (resp, ok) = repository.deleteAccount()
+                                deleteAccountBusy = false
+                                deleteAccountConfirm = false
+                                if (ok) {
+                                    Toast.makeText(context, "Аккаунт удалён навсегда", Toast.LENGTH_LONG).show()
+                                    try { session.logout() } catch (_: Exception) { }
+                                    onLogout()
+                                } else {
+                                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось удалить аккаунт"
+                                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                }
+                            } catch (_: Exception) {
+                                deleteAccountBusy = false
+                                deleteAccountConfirm = false
+                                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        if (deleteAccountBusy) "Удаляем…" else "Удалить навсегда",
+                        color = Color(0xFFDC2626),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!deleteAccountBusy) deleteAccountConfirm = false }) {
+                    Text("Отмена", color = InkSecondary)
+                }
+            },
+            containerColor = Paper,
+        )
     }
 
     // ===== Диалоги =====

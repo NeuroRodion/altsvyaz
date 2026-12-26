@@ -44,6 +44,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +81,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import ru.neurorodion.altsvyaz.data.LoginAlert
+import ru.neurorodion.altsvyaz.net.RealtimeClient
 import ru.neurorodion.altsvyaz.push.AltSvyazPushService
 import ru.neurorodion.altsvyaz.push.BootReceiver
 import ru.neurorodion.altsvyaz.push.PushRuntime
@@ -85,6 +90,7 @@ import ru.neurorodion.altsvyaz.ui.components.rememberSession
 import ru.neurorodion.altsvyaz.ui.screens.AgeGateScreen
 import ru.neurorodion.altsvyaz.ui.screens.AiScreen
 import ru.neurorodion.altsvyaz.ui.screens.AuthScreen
+import ru.neurorodion.altsvyaz.ui.screens.CallScreen
 import ru.neurorodion.altsvyaz.ui.screens.ChatProfileScreen
 import ru.neurorodion.altsvyaz.ui.screens.ChatsMemoryCache
 import ru.neurorodion.altsvyaz.ui.screens.ChatsScreen
@@ -156,6 +162,9 @@ fun MainApp() {
 
     var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
     var pendingCallAudioOnly by remember { mutableStateOf<Boolean?>(null) }
+    // АльтСвязь 2.0.6: входящий звонок (WebSocket call_invite + резервный опрос) и активный звонок.
+    var incomingCall by remember { mutableStateOf<IncomingCallInfo?>(null) }
+    var activeCall by remember { mutableStateOf<ActiveCallInfo?>(null) }
     var profile by remember { mutableStateOf<ProfileData?>(null) }
     var channelAuthorMode by remember { mutableStateOf(session.channelAuthorMode) }
     var myProfileOpen by remember { mutableStateOf(false) }
@@ -344,6 +353,63 @@ fun MainApp() {
             }
         } else if (!onboarded) {
             try { AltSvyazPushService.stop(context) } catch (_: Exception) { }
+        }
+    }
+
+    // WebSocket в реальном времени (wss://.../ws?user_key=...&token=...):
+    // автопереподключение каждые 2 секунды, мгновенная доставка сообщений и сигналов звонка.
+    LaunchedEffect(onboarded, session.userKey, session.sessionToken, session.username) {
+        if (onboarded && session.username.isNotEmpty() && session.sessionToken.isNotEmpty()) {
+            RealtimeClient.start(session.userKey, session.sessionToken)
+        } else {
+            RealtimeClient.stop()
+        }
+    }
+
+    // Входящие звонки по WebSocket: call_invite → экран «Входящий звонок — Принять / Отклонить».
+    LaunchedEffect(onboarded, session.userKey) {
+        if (!onboarded) return@LaunchedEffect
+        try {
+            RealtimeClient.events.collect { ev ->
+                when (ev.type) {
+                    "call_invite" -> {
+                        val room = ev.json.optString("room", "")
+                        if (room.isNotEmpty()) {
+                            incomingCall = IncomingCallInfo(
+                                fromKey = ev.json.optString("from_key", ev.json.optString("from", "")),
+                                fromName = ev.json.optString("from_name", "").ifBlank { "Входящий звонок" },
+                                room = room,
+                                audioOnly = ev.json.optBoolean("audio_only", true),
+                            )
+                        }
+                    }
+                    "call_declined" -> { /* собеседник отклонил входящий звонок */ }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    // Резервный опрос входящих звонков (если WebSocket ещё переподключается).
+    LaunchedEffect(appResumed, onboarded, session.userKey) {
+        if (!onboarded || session.username.isEmpty()) return@LaunchedEffect
+        while (appResumed) {
+            try {
+                if (incomingCall == null && activeCall == null) {
+                    val call = repository.callPending()
+                    if (call != null) {
+                        val room = call.optString("room", "")
+                        if (room.isNotEmpty()) {
+                            incomingCall = IncomingCallInfo(
+                                fromKey = call.optString("from_key", ""),
+                                fromName = call.optString("from_name", "").ifBlank { "Входящий звонок" },
+                                room = room,
+                                audioOnly = call.optBoolean("audio_only", true),
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+            delay(3000)
         }
     }
 
@@ -658,9 +724,100 @@ fun MainApp() {
                     onSaved = { profileRefreshKey++ },
                 )
             }
+
+            // Входящий звонок: всплывающий экран «Входящий звонок — Принять / Отклонить».
+            val inc = incomingCall
+            if (inc != null) {
+                AlertDialog(
+                    onDismissRequest = { },
+                    shape = RoundedCornerShape(22.dp),
+                    containerColor = Paper,
+                    title = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (inc.audioOnly) "📞 Входящий звонок" else "📹 Входящий видеозвонок",
+                                color = InkMain,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                inc.fromName,
+                                color = InkSecondary,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    },
+                    text = {
+                        Text(
+                            "Входящий звонок — Принять или Отклонить",
+                            color = InkSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                incomingCall = null
+                                activeCall = ActiveCallInfo(
+                                    title = inc.fromName,
+                                    room = inc.room,
+                                    audioOnly = inc.audioOnly,
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                        ) {
+                            Text("Принять", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            val declined = inc
+                            incomingCall = null
+                            scope.launch {
+                                try { repository.callDecline(declined.fromKey) } catch (_: Exception) { }
+                            }
+                        }) {
+                            Text("Отклонить", color = Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
+                        }
+                    },
+                )
+            }
+
+            // Активный звонок: чистый тёмный экран CallScreen.
+            val act = activeCall
+            if (act != null) {
+                CallScreen(
+                    title = act.title,
+                    roomId = act.room,
+                    audioOnly = act.audioOnly,
+                    onClose = { activeCall = null },
+                )
+            }
         }
     }
 }
+
+private data class IncomingCallInfo(
+    val fromKey: String,
+    val fromName: String,
+    val room: String,
+    val audioOnly: Boolean,
+)
+
+private data class ActiveCallInfo(
+    val title: String,
+    val room: String,
+    val audioOnly: Boolean,
+)
 
 /**
  * Вложенный экран (чат, профиль, безопасность, поддержка и т.п.):

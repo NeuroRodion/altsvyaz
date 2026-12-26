@@ -118,6 +118,8 @@ import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.PrefsManager
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
+import ru.neurorodion.altsvyaz.ui.components.AvatarViewerDialog
+import ru.neurorodion.altsvyaz.net.RealtimeClient
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
@@ -245,6 +247,8 @@ fun MessageScreen(
     // Подписка на официальный канал: только по явному нажатию «Подписаться».
     var channelSubscribed by remember { mutableStateOf(false) }
     var channelSubBusy by remember { mutableStateOf(false) }
+    // Полноэкранный просмотр аватарки из шапки диалога.
+    var avatarViewerOpen by remember { mutableStateOf(false) }
 
     // Живой счётчик участников сообщества / подписчиков канала
     var roomTotal by remember { mutableStateOf(0) }
@@ -284,6 +288,7 @@ fun MessageScreen(
                     channelSubscribed = resp?.optBoolean("subscribed", !wantUnsubscribe) ?: !wantUnsubscribe
                     val subs = resp?.optInt("subscribers", roomTotal) ?: roomTotal
                     if (subs > 0) roomTotal = subs
+                    ChatsMemoryCache.channelSubscribed = channelSubscribed
                     Toast.makeText(
                         context,
                         if (channelSubscribed) "Вы подписались на «АльтСвязь · Новости»" else "Подписка отменена",
@@ -440,6 +445,21 @@ fun MessageScreen(
             videoB64.isNotEmpty() -> videoB64
             else -> ""
         }
+        // Оптимистичная мгновенная вставка отправленного сообщения (без ожидания сервера).
+        if (!isChannel && !isUserChannel && (trimmed.isNotBlank() || attachmentB64.isNotEmpty())) {
+            val optimisticId = -(System.currentTimeMillis() % 1_000_000_000L) - 1L
+            val optimistic = UiMessage(
+                id = optimisticId,
+                text = trimmed,
+                mine = true,
+                nick = session.displayName.ifBlank { session.username }.ifBlank { "Я" },
+                created = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).format(java.util.Date()),
+                attachmentB64 = attachmentB64,
+                attachmentType = attachType,
+                durationMs = durationMs,
+            )
+            messages = messages + optimistic
+        }
         scope.launch {
             try {
                 when {
@@ -482,7 +502,7 @@ fun MessageScreen(
                 if (!isChannel && !isUserChannel) {
                     MessageSoundPlayer.playOutgoing(context, session, chatIdForMute)
                 }
-                delay(300)
+                delay(120)
                 loadUnpaused()
             } catch (_: Exception) { }
         }
@@ -616,6 +636,10 @@ fun MessageScreen(
                 callAudioOnly = pendingCallAudioOnly
                 callRoomId = room
             } else {
+                // Сигнал входящего звонка собеседнику (WebSocket + резервный опрос /api/calls/pending).
+                scope.launch {
+                    try { repository.callInvite(code, room, pendingCallAudioOnly) } catch (_: Exception) { }
+                }
                 // Компактный системный баббл звонка вместо длинной технической ссылки:
                 // в чате он отображается как «📞 Аудиозвонок · время · статус».
                 sendMessage(callInviteText(pendingCallAudioOnly, room))
@@ -856,11 +880,101 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «✍️ печатает...»: при вводе текста сообщаем серверу (TTL 4 сек).
+    // WebSocket: мгновенная доставка новых сообщений (<100 мс) и статуса «печатает...».
+    LaunchedEffect(code, isChannel, isUserChannel) {
+        if (isChannel || isUserChannel || code.isBlank()) return@LaunchedEffect
+        try {
+            RealtimeClient.events.collect { ev ->
+                when (ev.type) {
+                    "new_message", "message" -> {
+                        val m = ev.json.optJSONObject("message") ?: return@collect
+                        val peerField = ev.json.optString("peer", "")
+                        val senderKey = m.optString("user_key", "")
+                        val myKey = session.userKey
+                        val relevant = peerField == code || peerField == peerUserKey ||
+                            senderKey == code || (peerUserKey.isNotBlank() && senderKey == peerUserKey)
+                        if (!relevant) return@collect
+                        val mid = m.optLong("id", 0L)
+                        if (mid <= 0L || messages.any { it.id == mid }) return@collect
+                        val mine = senderKey == myKey
+                        val fresh = UiMessage(
+                            id = mid,
+                            text = decryptForDisplay(m.optString("text", ""), peerPublicKey),
+                            mine = mine,
+                            nick = m.optString("sender_nick", ""),
+                            created = m.optString("created", ""),
+                            attachmentB64 = m.optString("attachment_b64", ""),
+                            attachmentType = m.optString("attachment_type", "text").ifEmpty { "text" },
+                            durationMs = m.optInt("duration_ms", 0),
+                            ttlSec = m.optInt("ttl_sec", 0),
+                            expiresAt = m.optDouble("expires_at", 0.0),
+                            reaction = m.optString("reaction", ""),
+                            reactionBy = m.optString("reaction_by", ""),
+                        )
+                        messages = (messages + fresh).sortedBy { it.id }
+                        if (!mine) {
+                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
+                        }
+                    }
+                    "typing" -> {
+                        val from = ev.json.optString("from", "")
+                        if (from == code || (peerUserKey.isNotBlank() && from == peerUserKey)) {
+                            peerTyping = true
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    // Быстрый резервный синхрон новых сообщений открытого чата: раз в 1 секунду (since_id).
+    LaunchedEffect(code, isChannel, isUserChannel) {
+        if (isChannel || isUserChannel || code.isBlank()) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            try {
+                val since = messages.maxOfOrNull { it.id } ?: 0L
+                if (since <= 0L) continue
+                val fresh = repository.dmMessagesSince(code, since)
+                if (fresh.isNotEmpty()) {
+                    val existing = messages.map { it.id }.toSet()
+                    val toAdd = fresh.filter { it.id !in existing }.map { m ->
+                        UiMessage(
+                            id = m.id,
+                            text = decryptForDisplay(m.text, peerPublicKey),
+                            mine = m.mine,
+                            nick = m.senderNick,
+                            created = m.created,
+                            attachmentB64 = m.attachmentB64,
+                            attachmentType = m.attachmentType,
+                            durationMs = m.durationMs,
+                            ttlSec = m.ttlSec,
+                            expiresAt = m.expiresAt,
+                            reaction = m.reaction,
+                            reactionBy = m.reactionBy,
+                        )
+                    }
+                    if (toAdd.isNotEmpty()) {
+                        messages = (messages + toAdd).sortedBy { it.id }
+                        if (toAdd.any { !it.mine }) {
+                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+    }
+
+    // Живой индикатор «печатает...»: POST /api/typing не чаще раза в 1.5 секунды.
+    var lastTypingSentAt by remember { mutableStateOf(0L) }
     LaunchedEffect(input) {
         if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
-            delay(250)
-            try { repository.dmTyping(code) } catch (_: Exception) { }
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastTypingSentAt >= 1500L) {
+                lastTypingSentAt = nowMs
+                delay(200)
+                try { repository.sendTyping(code) } catch (_: Exception) { }
+            }
         }
     }
 
@@ -922,7 +1036,7 @@ fun MessageScreen(
     fun openProfile() {
         val statusText = when {
             isChannel || isUserChannel -> ""
-            peerTyping -> "печатает…"
+            peerTyping -> "печатает..."
             peerOnline -> "в сети"
             else -> formatShortStatus(false, peerLastSeen, peerGender)
         }
@@ -1098,18 +1212,24 @@ fun MessageScreen(
                             .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Чистая шапка: круглая аватарка (зелёная точка только когда онлайн)
-                        if (isChannel) {
-                            BrandAvatar(kind = BrandKind.CHANNEL, size = 40, modifier = Modifier.size(40.dp))
-                        } else {
-                            AvatarCircle(
-                                seed = chatTitle,
-                                size = 40,
-                                isChannel = isUserChannel,
-                                showOnline = peerOnline && !isChannel && !isUserChannel && !isSelf,
-                                bitmap = decodeBase64Image(peerAvatarUrl),
-                                modifier = Modifier.size(40.dp),
-                            )
+                        // Чистая шапка: круглая аватарка (тап — полноэкранный просмотр).
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { avatarViewerOpen = true },
+                        ) {
+                            if (isChannel) {
+                                BrandAvatar(kind = BrandKind.CHANNEL, size = 40, modifier = Modifier.size(40.dp))
+                            } else {
+                                AvatarCircle(
+                                    seed = chatTitle,
+                                    size = 40,
+                                    isChannel = isUserChannel,
+                                    showOnline = peerOnline && !isChannel && !isUserChannel && !isSelf,
+                                    bitmap = decodeBase64Image(peerAvatarUrl),
+                                    modifier = Modifier.size(40.dp),
+                                )
+                            }
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -1159,7 +1279,7 @@ fun MessageScreen(
                                 )
                             } else {
                                 val status = when {
-                                    peerTyping -> "печатает…"
+                                    peerTyping -> "печатает..."
                                     peerOnline -> "в сети"
                                     else -> formatShortStatus(false, peerLastSeen, peerGender)
                                 }
@@ -1172,6 +1292,24 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                    }
+                    if (isPersonalChat && !isSelf) {
+                        IconButton(onClick = { startCall(true) }, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                Icons.Rounded.Call,
+                                contentDescription = "Аудиозвонок",
+                                tint = RoyalBlue,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                        IconButton(onClick = { startCall(false) }, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                Icons.Rounded.Videocam,
+                                contentDescription = "Видеозвонок",
+                                tint = RoyalBlue,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
@@ -1250,41 +1388,55 @@ fun MessageScreen(
                         }
                     }
                 } else if (isOfficialChannel && !canPostOfficial && !isOwner) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            when {
-                                !channelSubscribed -> "Официальный канал «АльтСвязь · Новости»"
-                                notificationsOn -> "Вы подписаны · уведомления включены"
-                                else -> "Вы подписаны · уведомления выключены"
-                            },
-                            style = AltType.Caption,
-                            color = InkSecondary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        if (!channelSubscribed) {
-                            androidx.compose.material3.Button(
+                    if (!channelSubscribed) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Button(
                                 onClick = { toggleChannelSubscription() },
                                 enabled = !channelSubBusy,
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
-                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
                             ) {
-                                Text(
-                                    if (channelSubBusy) "Подписка…" else "Подписаться",
-                                    color = Color.White,
-                                    style = AltType.Caption,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                if (channelSubBusy) {
+                                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                } else {
+                                    Text(
+                                        "Подписаться на канал",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
-                        } else {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Официальный канал «АльтСвязь · Новости» · ${subscribersLabel(roomTotal)}",
+                                style = AltType.Meta,
+                                color = InkSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                if (notificationsOn) "Вы подписаны · уведомления включены"
+                                else "Вы подписаны · уведомления выключены",
+                                style = AltType.Caption,
+                                color = InkSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.Button(
+                                Button(
                                     onClick = { notificationsOn = !notificationsOn },
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
@@ -1874,6 +2026,16 @@ fun MessageScreen(
         }
     }
     }
+    // Полноэкранный просмотр аватарки из шапки диалога (тёмный фон #090D16, zoom 1f..4f).
+    AvatarViewerDialog(
+        visible = avatarViewerOpen,
+        name = chatTitle,
+        username = if (isSelf) session.username else peerUsername,
+        avatarUrl = if (isChannel) "" else peerAvatarUrl,
+        seed = if (isChannel) "altsvyaz-channel" else chatTitle,
+        isChannel = isChannel,
+        onDismiss = { avatarViewerOpen = false },
+    )
     AnimatedVisibility(
         visible = inCall,
         enter = slideInHorizontally(
@@ -1997,7 +2159,7 @@ private fun nextReaction(current: String): String {
 private fun formatSeconds(sec: Int): String {
     val m = sec / 60
     val s = sec % 60
-    return "$m:${String.format(Locale.getDefault(), "%02d", s)}"
+    return String.format(Locale.getDefault(), "%02d:%02d", m, s)
 }
 
 private fun formatMs(ms: Int): String {

@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -135,8 +136,10 @@ fun CallScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B0F17)) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Видео/аудио Jitsi на заднем плане — стандартные элементы скрыты CSS.
+            // Для аудиозвонка WebView полностью скрыт (1.dp, alpha 0f), чтобы английская
+            // страница Jitsi не просвечивала сквозь тёмный экран звонка.
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (audioOnly) Modifier.size(1.dp).alpha(0f) else Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
