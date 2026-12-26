@@ -1,4 +1,4 @@
-﻿package ru.neurorodion.altsvyaz.data
+package ru.neurorodion.altsvyaz.data
 
 import android.content.Context
 import android.content.SharedPreferences

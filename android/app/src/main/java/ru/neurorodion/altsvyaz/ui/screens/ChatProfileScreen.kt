@@ -1,4 +1,4 @@
-﻿package ru.neurorodion.altsvyaz.ui.screens
+package ru.neurorodion.altsvyaz.ui.screens
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image

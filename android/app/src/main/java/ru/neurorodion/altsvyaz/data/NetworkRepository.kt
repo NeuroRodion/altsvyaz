@@ -1,4 +1,4 @@
-﻿package ru.neurorodion.altsvyaz.data
+package ru.neurorodion.altsvyaz.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -682,7 +682,7 @@ class NetworkRepository(private val session: Session) {
         val raw = ApiClient.request("GET", "/api/limits", null, session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         val usage = o.optJSONObject("usage")
-        val text = usage?.let { "РЎРІРѕР±РѕРґРЅС‹Рµ: ${it.optInt("bonus_requests", 0)} В· РЎРµРіРѕРґРЅСЏ: ${it.optInt("daily_requests", 0)}" }
+        val text = usage?.let { "Свободные: ${it.optInt("bonus_requests", 0)} · Сегодня: ${it.optInt("daily_requests", 0)}" }
         text to Json.bool(o, "ok")
     }
 
