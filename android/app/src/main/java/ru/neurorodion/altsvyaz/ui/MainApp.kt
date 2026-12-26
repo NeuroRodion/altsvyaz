@@ -84,6 +84,7 @@ import ru.neurorodion.altsvyaz.ui.screens.PrivacySecurityScreen
 import ru.neurorodion.altsvyaz.ui.screens.ProfileData
 import ru.neurorodion.altsvyaz.ui.screens.SettingsScreen
 import ru.neurorodion.altsvyaz.ui.screens.SupportScreen
+import ru.neurorodion.altsvyaz.ui.theme.Background
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
@@ -133,7 +134,12 @@ fun MainApp() {
     // Восстановление активного аккаунта из saved_profiles до чтения onboarded:
     // если процесс был убит/телефон перезагружен, сессия не слетает на экран входа.
     val restoredFromDisk = remember(session) {
-        try { session.restoreSessionFromSaved() } catch (_: Exception) { false }
+        try { session.restoreSessionFromSaved() } catch (_: Throwable) { false }
+    }
+
+    // Первый кадр MainApp применён — снимаем сторожевой таймер запуска.
+    LaunchedEffect(Unit) {
+        try { ru.neurorodion.altsvyaz.data.StartupRecovery.markFirstFrameDrawn() } catch (_: Throwable) { }
     }
 
     var chatOpen by remember { mutableStateOf<ChatTarget?>(null) }
@@ -148,7 +154,10 @@ fun MainApp() {
     var selectedTab by remember { mutableStateOf(0) }
     // Создатель никогда не ограничивается возрастным барьером:
     // при входе создателя автоматически сбрасываем флаг блокировки возраста.
-    if (session.isCreator) session.resetAgeBlockIfCreator()
+    // Побочные эффекты — только в LaunchedEffect, не в теле композиции.
+    LaunchedEffect(Unit) {
+        try { if (session.isCreator) session.resetAgeBlockIfCreator() } catch (_: Throwable) { }
+    }
     var ageOk by remember { mutableStateOf(session.ageOk || session.isCreator) }
     var onboarded by remember { mutableStateOf(session.onboarded || restoredFromDisk) }
     var loginBanner by remember { mutableStateOf<LoginAlert?>(null) }
@@ -210,16 +219,8 @@ fun MainApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Короткая фирменная заставка (0.7 сек) при старте приложения
-    var splashVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(700)
-        splashVisible = false
-    }
-    if (splashVisible) {
-        ru.neurorodion.altsvyaz.ui.components.BrandSplashScreen()
-        return
-    }
+    // Заставка убрана из блокирующего пути: первый экран (AgeGate/Auth/Chats)
+    // отрисовывается сразу в первом кадре, без ожидания таймера или сети.
 
     // Блокируется только раздел «Знакомства 18+» (внутри DatingScreen);
     // чаты, звонки и настройки остаются доступны. Создатель не ограничивается.
@@ -376,7 +377,9 @@ fun MainApp() {
         add(TabSpec("Настройки", Icons.Rounded.Settings))
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Paper) {
+    // Корневой фон — мягкий #F4F6FA (не белый #FFFFFF), чтобы даже до отрисовки
+    // дочернего экрана пользователь не видел пустой белый экран.
+    Surface(modifier = Modifier.fillMaxSize(), color = Background) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Чистая непрозрачная iOS-анимация: только горизонтальный слайд на плотном
             // фоне #F4F6FA, без полупрозрачного fadeIn/Crossfade и наложения экранов.

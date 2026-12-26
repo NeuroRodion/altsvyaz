@@ -625,8 +625,12 @@ class Session(context: Context) {
     }
 
     fun ensureDeviceIdentity() {
-        if (userKey.isEmpty()) userKey = "u_" + UUID.randomUUID().toString().replace("-", "").take(16)
-        if (deviceFp.isEmpty()) deviceFp = "altsvyaz_" + UUID.randomUUID().toString().replace("-", "").take(16)
+        try {
+            if (userKey.isEmpty()) userKey = "u_" + UUID.randomUUID().toString().replace("-", "").take(16)
+            if (deviceFp.isEmpty()) deviceFp = "altsvyaz_" + UUID.randomUUID().toString().replace("-", "").take(16)
+        } catch (_: Throwable) {
+            // Повреждённые SharedPreferences не должны ронять запуск приложения.
+        }
     }
 
     /**

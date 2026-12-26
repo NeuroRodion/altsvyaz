@@ -12,11 +12,15 @@ import ru.neurorodion.altsvyaz.data.Session
 
 @Composable
 fun rememberSession(context: Context): Session = remember(context) {
-    Session(context).also { it.ensureDeviceIdentity() }
+    val s = try { Session(context) } catch (_: Throwable) { Session(context.applicationContext) }
+    try { s.ensureDeviceIdentity() } catch (_: Throwable) { }
+    s
 }
 
 @Composable
-fun rememberRepository(session: Session): NetworkRepository = remember(session) { NetworkRepository(session) }
+fun rememberRepository(session: Session): NetworkRepository = remember(session) {
+    try { NetworkRepository(session) } catch (_: Throwable) { NetworkRepository(session) }
+}
 
 private fun exifOrientation(context: Context, uri: Uri): Int {
     return try {
