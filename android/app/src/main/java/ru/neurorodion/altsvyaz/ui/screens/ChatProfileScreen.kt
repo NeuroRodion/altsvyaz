@@ -87,6 +87,7 @@ import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
+import ru.neurorodion.altsvyaz.ui.components.humanUsername
 import ru.neurorodion.altsvyaz.ui.components.pressSpring
 import ru.neurorodion.altsvyaz.DeviceUtils
 
@@ -177,6 +178,11 @@ fun ChatProfileScreen(
     var voiceMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
     var linkMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
 
+    // Человеческий @username (никогда не показываем технический PA-XXXX).
+    var displayUsername by remember(profile.chatId, profile.username) {
+        mutableStateOf(humanUsername(profile.username))
+    }
+
     // «О себе», живой статус, интересы, статус присутствия (с учётом пола).
     var bio by remember(profile.chatId, profile.username) { mutableStateOf(profile.bio) }
     var mood by remember(profile.chatId, profile.username) { mutableStateOf(profile.moodStatus) }
@@ -196,11 +202,20 @@ fun ChatProfileScreen(
     var avatarViewerOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.chatId, profile.username, repository, profile.official, profile.isChannel) {
-        if (repository == null || profile.official || profile.isChannel || profile.username.isBlank()) return@LaunchedEffect
+        if (repository == null || profile.official || profile.isChannel ||
+            (profile.username.isBlank() && profile.chatId.isBlank())
+        ) return@LaunchedEffect
         while (true) {
             try {
-                val p = repository.userProfile(username = profile.username)
+                // Ищем по реальному @username, а при его отсутствии — по user_key.
+                val p = if (profile.username.isNotBlank()) {
+                    repository.userProfile(username = profile.username)
+                } else {
+                    repository.userProfile(userKey = profile.chatId)
+                }
                 if (p != null && p.optBoolean("ok", false)) {
+                    val human = humanUsername(Json.get(p, "username"))
+                    if (human.isNotBlank()) displayUsername = human
                     val b = Json.get(p, "bio")
                     if (b.isNotBlank()) bio = b
                     val m = Json.get(p, "mood_status")
@@ -314,7 +329,11 @@ fun ChatProfileScreen(
         profile.official -> if (subscribersCount > 0) "Официальный канал · ${subscribersLabel(subscribersCount)}" else "Официальный канал"
         profile.isChannel -> if (subscribersCount > 0) subscribersLabel(subscribersCount) else "Канал"
         isSelfProfile -> "Заметки и файлы"
-        else -> if (profile.username.isNotBlank()) "@${profile.username}" else profile.subtitle
+        else -> when {
+            displayUsername.isNotBlank() -> "@$displayUsername"
+            humanUsername(profile.subtitle).isNotBlank() -> "@${humanUsername(profile.subtitle)}"
+            else -> profile.subtitle
+        }
     }
     val statusLine = when {
         profile.isChannel || profile.official -> ""
@@ -329,7 +348,7 @@ fun ChatProfileScreen(
         AvatarViewerDialog(
             visible = true,
             name = profile.title,
-            username = if (profile.official || profile.isChannel) "" else profile.username,
+            username = if (profile.official || profile.isChannel) "" else displayUsername,
             avatarUrl = "",
             seed = profile.seed,
             isChannel = profile.official || profile.isChannel,
@@ -382,7 +401,7 @@ fun ChatProfileScreen(
                             seed = profile.seed,
                             size = 96,
                             isChannel = profile.isChannel,
-                            showOnline = isPersonal && presenceOnline,
+                            showOnline = false,
                             bitmap = profile.bitmap,
                             modifier = Modifier.size(96.dp),
                         )
@@ -400,8 +419,8 @@ fun ChatProfileScreen(
                         lineHeight = 28.sp,
                     )
                     // Синяя галочка — только у «Поддержки», «АльтСвязь · Новости»,
-                    // верифицированных людей и владельца канала. У «Избранного» её нет.
-                    if (!isSelfProfile && (profile.verified || profile.creator || profile.official || profile.isChannel || isOwner)) {
+                    // главного создателя и верифицированных сервером людей. У «Избранного» её нет.
+                    if (!isSelfProfile && (profile.verified || profile.creator || profile.official || profile.isChannel)) {
                         Spacer(Modifier.width(6.dp))
                         VerifiedBadge(size = 22.dp, tint = StatusBlue)
                     }

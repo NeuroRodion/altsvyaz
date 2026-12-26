@@ -183,8 +183,8 @@ fun AuthScreen(
         val uk = Json.get(obj, "user_key")
         val isPro = obj.optBoolean("is_pro", false)
         val verified = obj.optBoolean("verified", false) || obj.optBoolean("is_verified", false)
-        val creator = obj.optBoolean("is_creator", false) ||
-            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(u, dn)
+        // Строго серверный флаг текущего пользователя (без локальных эвристик).
+        val creator = obj.optBoolean("is_creator", false)
         val verifyCode = Json.get(obj, "verify_code")
         val recovery = Json.get(obj, "recovery_code")
         if (uk.isNotEmpty()) session.userKey = uk

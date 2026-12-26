@@ -159,7 +159,7 @@ fun MyProfileScreen(
     var archiveDialogOpen by remember { mutableStateOf(false) }
 
     val displayName = session.displayName.ifEmpty { session.username }
-    val isCreator = session.isCreator || DeviceUtils.isCreator(session.username, session.displayName)
+    val isCreator = session.isCreator
     val inviteLink = "https://neurorodion.github.io/altsvyaz/?ref=${session.username}"
     val qrPayload = "altsvyaz://profile?username=${session.username}"
 
@@ -231,10 +231,9 @@ fun MyProfileScreen(
                     selectedInterests = loaded
                 }
                 val v = p.optBoolean("is_verified", false) || p.optBoolean("verified", false)
-                if (v) {
-                    verified = true
-                    session.isVerified = true
-                }
+                verified = v
+                session.isVerified = v
+                if (p.has("is_creator")) session.isCreator = p.optBoolean("is_creator", false)
             }
         } catch (_: Exception) { }
         if (moodStatus.isEmpty() && session.statusText.isNotBlank()) {
@@ -335,20 +334,6 @@ fun MyProfileScreen(
                                 )
                             },
                     )
-                    // Зелёная точка онлайн с белой обводкой.
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(24.dp)
-                            .background(Paper, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(17.dp)
-                                .background(OnlineGreen, CircleShape),
-                        )
-                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

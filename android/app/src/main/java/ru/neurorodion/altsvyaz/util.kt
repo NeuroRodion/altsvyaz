@@ -10,17 +10,17 @@ import android.os.BatteryManager
 import android.os.PowerManager
 
 object DeviceUtils {
-    /** Точный список @username создателя (без ложных совпадений вроде rods_2026). */
-    private val CREATOR_USERNAMES = setOf(
-        "rod_2026", "rodska_2026", "rodion_dev", "rod_2027", "rod_2025", "rids_2026",
-    )
+    /** Главный аккаунт создателя «АльтСвязь» — строго @rids_2026. */
+    private val CREATOR_USERNAMES = setOf("rids_2026")
 
-    /** Создатель приложения «АльтСвязь»: строго по @username или точному имени. */
+    /**
+     * Создатель приложения «АльтСвязь»: строго по точному @username.
+     * Отображаемое имя «Родион/Родя/Rod» и префиксы rod / rids НЕ дают
+     * статус создателя (обычный @rods не должен получать галочку).
+     */
     fun isCreator(username: String, displayName: String = ""): Boolean {
-        val u = username.trim().lowercase()
-        if (u in CREATOR_USERNAMES) return true
-        val d = displayName.trim().lowercase()
-        return d == "родион" || d == "родя" || d == "rodion" || d == "rod"
+        val u = username.trim().lowercase().removePrefix("@")
+        return u in CREATOR_USERNAMES
     }
 
     fun batteryPct(context: Context): Int {

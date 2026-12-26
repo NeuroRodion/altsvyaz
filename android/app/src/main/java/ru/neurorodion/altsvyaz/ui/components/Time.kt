@@ -33,7 +33,8 @@ private fun genderWas(gender: String?): String = when (gender?.trim()?.lowercase
 fun formatPresenceStatus(isOnline: Boolean, lastSeenTs: Long, gender: String = ""): String {
     if (isOnline) return "в сети"
     val was = genderWas(gender)
-    if (lastSeenTs <= 0L) return "$was давно"
+    // Нет числовой метки времени, но пользователь офлайн — не пугаем «давно».
+    if (lastSeenTs <= 0L) return "$was недавно"
     val now = System.currentTimeMillis() / 1000L
     val diff = (now - lastSeenTs).coerceAtLeast(0L)
     return when {
@@ -50,6 +51,17 @@ fun formatPresenceStatus(isOnline: Boolean, lastSeenTs: Long, gender: String = "
         }
         else -> "$was давно"
     }
+}
+
+/**
+ * Человеческий @username для отображения: технический ключ PA-XXXX не
+ * показываем как имя пользователя (возвращаем пустую строку).
+ */
+fun humanUsername(raw: String?): String {
+    val u = (raw ?: "").trim().removePrefix("@").trim()
+    if (u.isEmpty()) return ""
+    if (Regex("^PA-[A-Za-z0-9]{4}$").matches(u)) return ""
+    return u
 }
 
 /** Совместимость: старые вызовы сведены к единому formatPresenceStatus. */

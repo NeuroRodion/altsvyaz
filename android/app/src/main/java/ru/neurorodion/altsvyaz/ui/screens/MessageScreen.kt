@@ -1157,12 +1157,16 @@ fun MessageScreen(
             peerTyping -> "печатает..."
             else -> formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
         }
+        // Человеческий @username с сервера; технический PA-XXXX не показываем.
+        val humanPeer = ru.neurorodion.altsvyaz.ui.components.humanUsername(peerUsername)
+        val isRealCreator = !isChannel && !isUserChannel && DeviceUtils.isCreator(humanPeer)
         val data = ProfileData(
             title = target.title,
             subtitle = when {
                 isChannel -> "Канал"
                 isUserChannel -> "Канал"
-                else -> "@$code"
+                humanPeer.isNotBlank() -> "@$humanPeer"
+                else -> ""
             },
             isChannel = isChannel || isUserChannel,
             official = isChannel,
@@ -1170,10 +1174,10 @@ fun MessageScreen(
             bitmap = if (!isChannel && !isUserChannel) decodeBase64Image(peerAvatarUrl) else null,
             status = statusText,
             description = if (isChannel) "Официальный канал обновлений" else "",
-            creator = !isChannel && !isUserChannel && !isSelf && DeviceUtils.isCreator(code, target.title),
+            creator = !isSelf && isRealCreator,
             // У «Избранного» синей галочки нет: она остаётся у «Поддержки»,
             // канала «АльтСвязь · Новости» и верифицированных людей.
-            verified = !isSelf && (isChannel || peerVerified || DeviceUtils.isCreator(code, target.title)),
+            verified = !isSelf && (isChannel || peerVerified || isRealCreator),
             owner = isChannel && isOwner,
             chatId = target.code,
             membersCount = roomTotal,
@@ -1185,7 +1189,7 @@ fun MessageScreen(
             e2eeSymbols = if (!isChannel && !isUserChannel && peerPublicKey.isNotBlank()) {
                 CryptoE2EE.verificationSymbols(context, session.userKey, peerPublicKey)
             } else emptyList(),
-            username = if (isChannel || isUserChannel) "" else code,
+            username = if (isChannel || isUserChannel) "" else humanPeer,
             isOnline = !isChannel && !isUserChannel && peerOnline,
             lastSeenAt = if (isChannel || isUserChannel) 0L else peerLastSeen,
         )

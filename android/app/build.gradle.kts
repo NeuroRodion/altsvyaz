@@ -12,8 +12,8 @@ android {
         applicationId = "ru.neurorodion.altsvyaz"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "2.0.8"
+        versionCode = 11
+        versionName = "2.0.9"
     }
 
     flavorDimensions += "edition"
@@ -73,6 +73,10 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        // Корректная распаковка нативных .so библиотек WebRTC на всех устройствах.
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 }

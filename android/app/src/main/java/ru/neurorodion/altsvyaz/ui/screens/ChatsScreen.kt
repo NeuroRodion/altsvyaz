@@ -150,7 +150,7 @@ fun ChatsScreen(
     var viewerStories by remember { mutableStateOf<List<Story>>(emptyList()) }
     var viewerIndex by remember { mutableStateOf(0) }
 
-    val isCreatorUser = DeviceUtils.isCreator(session.username, session.displayName) || session.isCreator
+    val isCreatorUser = session.isCreator
     // Создатель: счётчик новых обращений в поддержку
     var supportUnread by remember { mutableStateOf(0) }
     // Официальный канал «АльтСвязь · Новости» появляется в списке чатов
@@ -495,7 +495,7 @@ fun ChatsScreen(
                                             else -> formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
                                         }
                                     }
-                                    val isCreatorPerson = DeviceUtils.isCreator(p.username, name)
+                                    val isCreatorPerson = DeviceUtils.isCreator(p.username)
                                     ChatRow(
                                         title = name,
                                         subtitle = if (p.username.isNotBlank()) "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "") else status,
@@ -990,7 +990,7 @@ private fun SearchOverlay(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false),
                                             )
-                                            if (p.verified || DeviceUtils.isCreator(p.username, name)) {
+                                            if (p.verified || DeviceUtils.isCreator(p.username)) {
                                                 Icon(
                                                     Icons.Rounded.Verified,
                                                     contentDescription = "Подтверждён",

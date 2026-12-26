@@ -30,11 +30,13 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 /**
- * Нативный P2P WebRTC-звонок АльтСвязь 2.0.7 (io.getstream:stream-webrtc-android).
+ * Нативный P2P WebRTC-звонок АльтСвязь 2.0.9 (io.getstream:stream-webrtc-android).
  *
  *  • Прямое P2P-соединение голоса и видео через бесплатные STUN-серверы Google.
  *  • Сигнализация (offer / answer / ICE) идёт через наш сервер (REST + WebSocket).
- *  • Никакого WebView и сторонних сайтов: только нативный SurfaceViewRenderer.
+ *  • Вся аппаратная инициализация (EglBase, PeerConnectionFactory, AudioSource,
+ *    VideoCapturer, SurfaceViewRenderer) обёрнута в try/catch(Throwable):
+ *    любая ошибка устройства не роняет приложение, а показывает статус звонка.
  */
 class WebRtcManager(
     context: Context,
@@ -52,18 +54,23 @@ class WebRtcManager(
     private val onFailed: () -> Unit = {},
 ) {
     private val appContext: Context = context.applicationContext
-    private val eglBase: EglBase = EglBase.create()
-    val eglContext: EglBase.Context get() = eglBase.eglBaseContext
+    private var eglBase: EglBase? = null
+    val eglContext: EglBase.Context? get() = try { eglBase?.eglBaseContext } catch (_: Throwable) { null }
+
+    /** Текст ошибки инициализации (null — инициализация успешна). */
+    @Volatile
+    var initError: String? = null
+        private set
 
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val prevAudioMode: Int = try {
         audioManager?.mode ?: AudioManager.MODE_NORMAL
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         AudioManager.MODE_NORMAL
     }
     private val prevSpeakerOn: Boolean = try {
         audioManager?.isSpeakerphoneOn ?: false
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         false
     }
 
@@ -95,19 +102,33 @@ class WebRtcManager(
     private var speakerOn = false
 
     init {
-        setupAudioRouting()
-        initFactory()
-        createPeerConnection()
-        startLocalAudio()
-        if (!audioOnly) startLocalVideo()
-        if (isCaller) createOffer()
+        try {
+            eglBase = EglBase.create()
+            setupAudioRouting()
+            initFactory()
+            createPeerConnection()
+            startLocalAudio()
+            if (!audioOnly) startLocalVideo()
+            if (isCaller) createOffer()
+            if (peerConnection == null) {
+                initError = "Не удалось создать соединение"
+                onFailed()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "WebRtcManager init failed", t)
+            initError = t.message?.takeIf { it.isNotBlank() }
+                ?: t.javaClass.simpleName
+                ?: "Ошибка аудио/видео оборудования"
+            onFailed()
+            try { releaseInternal() } catch (_: Throwable) { }
+        }
     }
 
     private fun setupAudioRouting() {
         try {
             audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager?.isSpeakerphoneOn = false
-        } catch (_: Exception) { }
+        } catch (_: Throwable) { }
     }
 
     private fun initFactory() {
@@ -119,8 +140,9 @@ class WebRtcManager(
                 factoryInitialized = true
             }
         }
-        val encoder = DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true)
-        val decoder = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
+        val egl = eglBase ?: throw IllegalStateException("EglBase не создан")
+        val encoder = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoder = DefaultVideoDecoderFactory(egl.eglBaseContext)
         factory = PeerConnectionFactory.builder()
             .setVideoEncoderFactory(encoder)
             .setVideoDecoderFactory(decoder)
@@ -198,8 +220,8 @@ class WebRtcManager(
             audioTrack = track
             track.setEnabled(true)
             pc.addTrack(track, listOf("altsvyaz_stream"))
-        } catch (e: Exception) {
-            Log.e(TAG, "startLocalAudio failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "startLocalAudio failed", t)
         }
     }
 
@@ -217,7 +239,8 @@ class WebRtcManager(
             currentCamera = device
             val source = f.createVideoSource(false)
             videoSource = source
-            val helper = SurfaceTextureHelper.create("AltSvyazCapture", eglBase.eglBaseContext)
+            val eglContext = eglBase?.eglBaseContext ?: return
+            val helper = SurfaceTextureHelper.create("AltSvyazCapture", eglContext)
             surfaceHelper = helper
             val cap = enumerator.createCapturer(device, null) ?: return
             capturer = cap
@@ -228,15 +251,16 @@ class WebRtcManager(
             track.setEnabled(true)
             pc.addTrack(track, listOf("altsvyaz_stream"))
             localRenderer?.let { track.addSink(it) }
-        } catch (e: Exception) {
-            Log.e(TAG, "startLocalVideo failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "startLocalVideo failed", t)
         }
     }
 
     /** Подключает нативный SurfaceViewRenderer локального превью (маленькое окно). */
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
         try {
-            renderer.init(eglBase.eglBaseContext, null)
+            val ctx = eglBase?.eglBaseContext ?: return
+            renderer.init(ctx, null)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
             renderer.setEnableHardwareScaler(true)
             val front = cameraEnumerator?.let { en ->
@@ -245,22 +269,23 @@ class WebRtcManager(
             renderer.setMirror(front)
             localRenderer = renderer
             videoTrack?.addSink(renderer)
-        } catch (e: Exception) {
-            Log.e(TAG, "attachLocalRenderer failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "attachLocalRenderer failed", t)
         }
     }
 
     /** Подключает полноэкранный SurfaceViewRenderer видео собеседника. */
     fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
         try {
-            renderer.init(eglBase.eglBaseContext, null)
+            val ctx = eglBase?.eglBaseContext ?: return
+            renderer.init(ctx, null)
             renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
             renderer.setEnableHardwareScaler(true)
             renderer.setMirror(false)
             remoteRenderer = renderer
             attachRemoteVideo()
-        } catch (e: Exception) {
-            Log.e(TAG, "attachRemoteRenderer failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "attachRemoteRenderer failed", t)
         }
     }
 
@@ -271,8 +296,8 @@ class WebRtcManager(
         try {
             track.addSink(renderer)
             remoteSinkAttached = true
-        } catch (e: Exception) {
-            Log.e(TAG, "attachRemoteVideo failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "attachRemoteVideo failed", t)
         }
     }
 
@@ -283,67 +308,79 @@ class WebRtcManager(
 
     private fun createOffer() {
         val pc = peerConnection ?: return
-        pc.createOffer(object : SimpleSdpObserver() {
-            override fun onCreateSuccess(desc: SessionDescription?) {
-                if (desc == null) return
-                pc.setLocalDescription(object : SimpleSdpObserver() {
-                    override fun onSetSuccess() {
-                        onSignal("offer", desc.description ?: "", "", "", 0)
-                    }
-                }, desc)
-            }
-        }, offerConstraints())
+        try {
+            pc.createOffer(object : SimpleSdpObserver() {
+                override fun onCreateSuccess(desc: SessionDescription?) {
+                    if (desc == null) return
+                    pc.setLocalDescription(object : SimpleSdpObserver() {
+                        override fun onSetSuccess() {
+                            onSignal("offer", desc.description ?: "", "", "", 0)
+                        }
+                    }, desc)
+                }
+            }, offerConstraints())
+        } catch (t: Throwable) {
+            Log.e(TAG, "createOffer failed", t)
+        }
     }
 
     /** Входящий offer от вызывающего: setRemoteDescription → createAnswer → setLocalDescription. */
     fun handleOffer(sdp: String) {
-        if (sdp.isBlank()) return
+        if (sdp.isBlank() || released) return
         val pc = peerConnection ?: return
-        val offer = SessionDescription(SessionDescription.Type.OFFER, sdp)
-        pc.setRemoteDescription(object : SimpleSdpObserver() {
-            override fun onSetSuccess() {
-                remoteDescriptionSet = true
-                drainPendingIce()
-                pc.createAnswer(object : SimpleSdpObserver() {
-                    override fun onCreateSuccess(desc: SessionDescription?) {
-                        if (desc == null) return
-                        pc.setLocalDescription(object : SimpleSdpObserver() {
-                            override fun onSetSuccess() {
-                                onSignal("answer", desc.description ?: "", "", "", 0)
-                            }
-                        }, desc)
-                    }
-                }, offerConstraints())
-            }
-        }, offer)
+        try {
+            val offer = SessionDescription(SessionDescription.Type.OFFER, sdp)
+            pc.setRemoteDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() {
+                    remoteDescriptionSet = true
+                    drainPendingIce()
+                    pc.createAnswer(object : SimpleSdpObserver() {
+                        override fun onCreateSuccess(desc: SessionDescription?) {
+                            if (desc == null) return
+                            pc.setLocalDescription(object : SimpleSdpObserver() {
+                                override fun onSetSuccess() {
+                                    onSignal("answer", desc.description ?: "", "", "", 0)
+                                }
+                            }, desc)
+                        }
+                    }, offerConstraints())
+                }
+            }, offer)
+        } catch (t: Throwable) {
+            Log.e(TAG, "handleOffer failed", t)
+        }
     }
 
     /** Входящий answer от вызываемого. */
     fun handleAnswer(sdp: String) {
-        if (sdp.isBlank()) return
+        if (sdp.isBlank() || released) return
         val pc = peerConnection ?: return
-        val answer = SessionDescription(SessionDescription.Type.ANSWER, sdp)
-        pc.setRemoteDescription(object : SimpleSdpObserver() {
-            override fun onSetSuccess() {
-                remoteDescriptionSet = true
-                drainPendingIce()
-            }
-        }, answer)
+        try {
+            val answer = SessionDescription(SessionDescription.Type.ANSWER, sdp)
+            pc.setRemoteDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() {
+                    remoteDescriptionSet = true
+                    drainPendingIce()
+                }
+            }, answer)
+        } catch (t: Throwable) {
+            Log.e(TAG, "handleAnswer failed", t)
+        }
     }
 
     /** Входящий ICE-кандидат собеседника. */
     fun handleIce(candidateSdp: String, sdpMid: String, sdpMLineIndex: Int) {
-        if (candidateSdp.isBlank()) return
-        val candidate = IceCandidate(sdpMid, sdpMLineIndex, candidateSdp)
-        val pc = peerConnection ?: return
-        if (!remoteDescriptionSet) {
-            pendingRemoteIce.add(candidate)
-            return
-        }
+        if (candidateSdp.isBlank() || released) return
         try {
+            val candidate = IceCandidate(sdpMid, sdpMLineIndex, candidateSdp)
+            val pc = peerConnection ?: return
+            if (!remoteDescriptionSet) {
+                pendingRemoteIce.add(candidate)
+                return
+            }
             pc.addIceCandidate(candidate)
-        } catch (e: Exception) {
-            Log.e(TAG, "addIceCandidate failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "handleIce failed", t)
         }
     }
 
@@ -354,21 +391,21 @@ class WebRtcManager(
         queued.forEach { c ->
             try {
                 pc.addIceCandidate(c)
-            } catch (e: Exception) {
-                Log.e(TAG, "addIceCandidate(queued) failed", e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "addIceCandidate(queued) failed", t)
             }
         }
     }
 
     fun setMicEnabled(enabled: Boolean) {
         micEnabled = enabled
-        try { audioTrack?.setEnabled(enabled) } catch (_: Exception) { }
+        try { audioTrack?.setEnabled(enabled) } catch (_: Throwable) { }
     }
 
     fun isMicEnabled(): Boolean = micEnabled
 
     fun setVideoEnabled(enabled: Boolean) {
-        try { videoTrack?.setEnabled(enabled) } catch (_: Exception) { }
+        try { videoTrack?.setEnabled(enabled) } catch (_: Throwable) { }
     }
 
     fun setSpeakerOn(on: Boolean) {
@@ -376,61 +413,65 @@ class WebRtcManager(
         try {
             audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager?.isSpeakerphoneOn = on
-        } catch (_: Exception) { }
+        } catch (_: Throwable) { }
     }
 
     fun isSpeakerOn(): Boolean = speakerOn
 
     /** Переключение передней/задней камеры без пересоздания видеотрека. */
     fun switchCamera() {
-        if (audioOnly) return
+        if (audioOnly || released) return
         val enumerator = cameraEnumerator ?: return
-        val devices = enumerator.deviceNames
-        if (devices.size < 2) return
-        val next = devices.firstOrNull { it != currentCamera } ?: return
         try {
-            capturer?.stopCapture()
-        } catch (_: Exception) { }
-        try {
-            capturer?.dispose()
-        } catch (_: Exception) { }
-        val helper = surfaceHelper ?: return
-        val source = videoSource ?: return
-        try {
+            val devices = enumerator.deviceNames
+            if (devices.size < 2) return
+            val next = devices.firstOrNull { it != currentCamera } ?: return
+            try { capturer?.stopCapture() } catch (_: Throwable) { }
+            try { capturer?.dispose() } catch (_: Throwable) { }
+            val helper = surfaceHelper ?: return
+            val source = videoSource ?: return
             val cap = enumerator.createCapturer(next, null) ?: return
             capturer = cap
             currentCamera = next
             cap.initialize(helper, appContext, source.capturerObserver)
             cap.startCapture(1280, 720, 30)
             localRenderer?.setMirror(enumerator.isFrontFacing(next))
-        } catch (e: Exception) {
-            Log.e(TAG, "switchCamera failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "switchCamera failed", t)
         }
     }
 
     fun release() {
         if (released) return
         released = true
-        try { capturer?.stopCapture() } catch (_: Exception) { }
-        try { capturer?.dispose() } catch (_: Exception) { }
-        try { videoTrack?.removeSink(localRenderer) } catch (_: Exception) { }
-        try { videoTrack?.removeSink(remoteRenderer) } catch (_: Exception) { }
-        try { remoteVideoTrack?.removeSink(remoteRenderer) } catch (_: Exception) { }
-        try { videoSource?.dispose() } catch (_: Exception) { }
-        try { audioTrack?.dispose() } catch (_: Exception) { }
-        try { audioSource?.dispose() } catch (_: Exception) { }
-        try { videoTrack?.dispose() } catch (_: Exception) { }
-        try { surfaceHelper?.dispose() } catch (_: Exception) { }
-        try { peerConnection?.close() } catch (_: Exception) { }
-        try { peerConnection?.dispose() } catch (_: Exception) { }
-        try { localRenderer?.release() } catch (_: Exception) { }
-        try { remoteRenderer?.release() } catch (_: Exception) { }
-        try { factory?.dispose() } catch (_: Exception) { }
-        try { eglBase.release() } catch (_: Exception) { }
+        releaseInternal()
+    }
+
+    private fun releaseInternal() {
+        try { capturer?.stopCapture() } catch (_: Throwable) { }
+        try { capturer?.dispose() } catch (_: Throwable) { }
+        try { videoTrack?.removeSink(localRenderer) } catch (_: Throwable) { }
+        try { videoTrack?.removeSink(remoteRenderer) } catch (_: Throwable) { }
+        try { remoteVideoTrack?.removeSink(remoteRenderer) } catch (_: Throwable) { }
+        try { videoSource?.dispose() } catch (_: Throwable) { }
+        try { audioTrack?.dispose() } catch (_: Throwable) { }
+        try { audioSource?.dispose() } catch (_: Throwable) { }
+        try { videoTrack?.dispose() } catch (_: Throwable) { }
+        try { surfaceHelper?.dispose() } catch (_: Throwable) { }
+        try { peerConnection?.close() } catch (_: Throwable) { }
+        try { peerConnection?.dispose() } catch (_: Throwable) { }
+        try { localRenderer?.release() } catch (_: Throwable) { }
+        try { remoteRenderer?.release() } catch (_: Throwable) { }
+        localRenderer = null
+        remoteRenderer = null
+        try { factory?.dispose() } catch (_: Throwable) { }
+        factory = null
+        try { eglBase?.release() } catch (_: Throwable) { }
+        eglBase = null
         try {
             audioManager?.mode = prevAudioMode
             audioManager?.isSpeakerphoneOn = prevSpeakerOn
-        } catch (_: Exception) { }
+        } catch (_: Throwable) { }
     }
 
     private open class SimpleSdpObserver : SdpObserver {

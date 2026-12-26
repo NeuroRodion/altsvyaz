@@ -727,6 +727,13 @@ class NetworkRepository(private val session: Session) {
         if (o.has("notify_new_logins")) session.notifyNewLogins = o.optBoolean("notify_new_logins", true)
         if (o.has("recovery_code")) session.recoveryCode = Json.get(o, "recovery_code")
         if (o.has("is_pro")) session.profileIsPro = o.optBoolean("is_pro", false)
+        // Флаги верификации и создателя — строго из ответа сервера для текущего аккаунта.
+        if (o.has("is_verified") || o.has("verified")) {
+            session.isVerified = o.optBoolean("is_verified", false) || o.optBoolean("verified", false)
+        }
+        if (o.has("is_creator")) {
+            session.isCreator = o.optBoolean("is_creator", false)
+        }
         val uk = Json.get(o, "user_key")
         if (uk.isNotEmpty()) session.userKey = uk
         session.syncCurrentAccount()

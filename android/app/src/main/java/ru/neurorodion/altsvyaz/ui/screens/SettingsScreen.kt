@@ -294,7 +294,7 @@ fun SettingsScreen(
         }
     }
 
-    val isCreator = remember(username, displayName) { DeviceUtils.isCreator(username, displayName) || session.isCreator }
+    val isCreator = remember(username, displayName, session.isCreator) { session.isCreator }
 
     // Подтверждение кода с авторизованного телефона (вызывается сканером/галереей/вручную).
     fun confirmLinkCode(raw: String) {
@@ -407,20 +407,6 @@ fun SettingsScreen(
                                 ) {
                                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                                 }
-                            }
-                            // Зелёная точка онлайн с белой обводкой.
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .size(18.dp)
-                                    .background(Color.White, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .background(OnlineGreen, CircleShape),
-                                )
                             }
                         }
                         Spacer(Modifier.width(12.dp))
@@ -807,7 +793,7 @@ fun SettingsScreen(
                                 color = Color(0xFFDC2626),
                             )
                             Text(
-                                "Профиль, переписки и подписки будут удалены без возможности восстановления",
+                                "Аккаунт, чаты и личные данные будут безвозвратно удалены",
                                 style = AltType.Caption,
                                 color = InkSecondary,
                             )
@@ -994,7 +980,7 @@ fun SettingsScreen(
                                         maxLines = 2,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    val accCreator = acc.isCreator || DeviceUtils.isCreator(acc.username, acc.displayName)
+                                    val accCreator = acc.isCreator && DeviceUtils.isCreator(acc.username)
                                     if (acc.isVerified || accCreator) {
                                         Spacer(Modifier.size(4.dp))
                                         VerifiedBadge(size = 16.dp, tint = RoyalBlue)
@@ -1961,7 +1947,7 @@ private fun AddAccountDialog(
                                             avatarB64 = if (serverAvatar.isNotEmpty())
                                                 serverAvatar.substringAfter(",").trim() else "",
                                             isVerified = Json.bool(obj, "is_verified") || Json.bool(obj, "verified"),
-                                            isCreator = DeviceUtils.isCreator(uName, dn),
+                                            isCreator = Json.bool(obj, "is_creator"),
                                             isPro = Json.bool(obj, "is_pro"),
                                             recoveryCode = Json.get(obj, "recovery_code"),
                                         )

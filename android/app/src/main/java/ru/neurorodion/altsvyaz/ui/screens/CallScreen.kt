@@ -1,6 +1,12 @@
 package ru.neurorodion.altsvyaz.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,10 +50,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -63,13 +70,14 @@ import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 private val CallBg = Color(0xFF0F172A)
 
 /**
- * АльтСвязь 2.0.7 — 100% собственный нативный P2P WebRTC-звонок (без Jitsi и WebView).
+ * АльтСвязь 2.0.9 — собственный нативный P2P WebRTC-звонок (без Jitsi и WebView).
  *
- *  • Аудиозвонок: чистый тёмный экран #0F172A, аватарка, имя, честный статус
- *    «Вызов...» до ответа собеседника, затем живой таймер 00:01, кнопки
- *    «Микрофон», «Громкая связь», «Завершить».
- *  • Видеозвонок: полноэкранный нативный SurfaceViewRenderer с видео собеседника,
- *    маленькое превью своей камеры в правом верхнем углу и переключение камеры.
+ *  • Сначала запрашиваются системные разрешения RECORD_AUDIO (+ CAMERA для видео)
+ *    через ActivityResultContracts.RequestMultiplePermissions(); WebRTC запускается
+ *    ТОЛЬКО после их получения.
+ *  • Вся аппаратная инициализация WebRTC (PeerConnectionFactory, EglBase, AudioSource,
+ *    VideoCapturer, SurfaceViewRenderer) обёрнута в try/catch(Throwable): любая ошибка
+ *    устройства не роняет приложение, а показывает аккуратный статус на экране звонка.
  *  • Сигнализация offer / answer / ICE идёт через наш сервер (REST + WebSocket).
  */
 @Composable
@@ -87,6 +95,33 @@ fun CallScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val requiredPermissions = remember(audioOnly) {
+        if (audioOnly) arrayOf(Manifest.permission.RECORD_AUDIO)
+        else arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+    }
+    fun hasAllPermissions(): Boolean = requiredPermissions.all {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+    }
+    var permissionsGranted by remember { mutableStateOf(hasAllPermissions()) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val granted = requiredPermissions.all { perm ->
+            result[perm] == true ||
+                ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+        }
+        permissionsGranted = granted
+        permissionDenied = !granted
+    }
+    LaunchedEffect(Unit) {
+        if (!permissionsGranted) {
+            try { permissionLauncher.launch(requiredPermissions) } catch (_: Throwable) {
+                permissionDenied = true
+            }
+        }
+    }
+
     var micOn by remember { mutableStateOf(true) }
     var speakerOn by remember { mutableStateOf(false) }
     var cameraOn by remember { mutableStateOf(!audioOnly) }
@@ -94,48 +129,64 @@ fun CallScreen(
     var connected by remember { mutableStateOf(false) }
     var remoteVideo by remember { mutableStateOf(false) }
 
-    val seenSignalIds = remember(roomId) { mutableSetOf<Long>() }
-    var lastSignalId by remember(roomId) { mutableStateOf(0L) }
+    var manager by remember(roomId) { mutableStateOf<WebRtcManager?>(null) }
+    var callError by remember(roomId) { mutableStateOf<String?>(null) }
 
-    val manager = remember(roomId) {
-        WebRtcManager(
-            context = context,
-            audioOnly = audioOnly,
-            isCaller = isCaller,
-            onSignal = { type, sdp, candidate, sdpMid, sdpMLineIndex ->
-                scope.launch {
-                    try {
-                        if (type == "ice") {
-                            repository.callSignal(
-                                peer = peerKey,
-                                room = roomId,
-                                type = "ice",
-                                candidate = candidate,
-                                sdpMid = sdpMid,
-                                sdpMLineIndex = sdpMLineIndex,
-                            )
-                        } else {
-                            repository.callSignal(
-                                peer = peerKey,
-                                room = roomId,
-                                type = type,
-                                sdp = sdp,
-                            )
-                        }
-                    } catch (_: Exception) { }
-                }
-            },
-            onRemoteVideoAvailable = { available -> remoteVideo = available },
-            onConnected = { connected = true },
-            onFailed = { },
-        )
-    }
-
-    DisposableEffect(roomId) {
-        onDispose {
-            try { manager.release() } catch (_: Exception) { }
+    // Запускаем WebRTC строго после получения разрешений и в try/catch(Throwable).
+    LaunchedEffect(roomId, permissionsGranted) {
+        if (!permissionsGranted || manager != null) return@LaunchedEffect
+        try {
+            val created = WebRtcManager(
+                context = context,
+                audioOnly = audioOnly,
+                isCaller = isCaller,
+                onSignal = { type, sdp, candidate, sdpMid, sdpMLineIndex ->
+                    scope.launch {
+                        try {
+                            if (type == "ice") {
+                                repository.callSignal(
+                                    peer = peerKey,
+                                    room = roomId,
+                                    type = "ice",
+                                    candidate = candidate,
+                                    sdpMid = sdpMid,
+                                    sdpMLineIndex = sdpMLineIndex,
+                                )
+                            } else {
+                                repository.callSignal(
+                                    peer = peerKey,
+                                    room = roomId,
+                                    type = type,
+                                    sdp = sdp,
+                                )
+                            }
+                        } catch (_: Throwable) { }
+                    }
+                },
+                onRemoteVideoAvailable = { available -> remoteVideo = available },
+                onConnected = { connected = true },
+                onFailed = { },
+            )
+            val initErr = created.initError
+            if (initErr != null) {
+                callError = "Не удалось запустить звонок: $initErr"
+                try { created.release() } catch (_: Throwable) { }
+            } else {
+                manager = created
+            }
+        } catch (t: Throwable) {
+            callError = "Не удалось запустить звонок: ${t.message ?: "ошибка устройства"}"
         }
     }
+
+    DisposableEffect(roomId, manager) {
+        onDispose {
+            try { manager?.release() } catch (_: Throwable) { }
+        }
+    }
+
+    val seenSignalIds = remember(roomId) { mutableSetOf<Long>() }
+    var lastSignalId by remember(roomId) { mutableStateOf(0L) }
 
     // Живой таймер разговора стартует строго после ответа собеседника (или при принятии).
     LaunchedEffect(answered, roomId) {
@@ -151,7 +202,8 @@ fun CallScreen(
     }
 
     // Приём WebRTC-сигналов: мгновенно по WebSocket + резервный опрос очереди сервера.
-    LaunchedEffect(roomId, answered) {
+    LaunchedEffect(roomId, answered, manager) {
+        val mgr = manager ?: return@LaunchedEffect
         fun process(type: String, json: JSONObject) {
             val sigRoom = json.optString("room", "")
             if (sigRoom.isNotEmpty() && sigRoom != roomId) return
@@ -160,23 +212,25 @@ fun CallScreen(
                 if (!seenSignalIds.add(id)) return
                 if (id > lastSignalId) lastSignalId = id
             }
-            when (type) {
-                "webrtc_offer" -> if (!isCaller) manager.handleOffer(json.optString("sdp", ""))
-                "webrtc_answer" -> if (isCaller) manager.handleAnswer(json.optString("sdp", ""))
-                "webrtc_ice" -> {
-                    val candRaw = json.opt("candidate")
-                    val candSdp = when (candRaw) {
-                        is JSONObject -> candRaw.optString("candidate", "")
-                        is String -> candRaw
-                        else -> candRaw?.toString() ?: ""
+            try {
+                when (type) {
+                    "webrtc_offer" -> if (!isCaller) mgr.handleOffer(json.optString("sdp", ""))
+                    "webrtc_answer" -> if (isCaller) mgr.handleAnswer(json.optString("sdp", ""))
+                    "webrtc_ice" -> {
+                        val candRaw = json.opt("candidate")
+                        val candSdp = when (candRaw) {
+                            is JSONObject -> candRaw.optString("candidate", "")
+                            is String -> candRaw
+                            else -> candRaw?.toString() ?: ""
+                        }
+                        mgr.handleIce(
+                            candSdp,
+                            json.optString("sdpMid", ""),
+                            json.optInt("sdpMLineIndex", 0),
+                        )
                     }
-                    manager.handleIce(
-                        candSdp,
-                        json.optString("sdpMid", ""),
-                        json.optInt("sdpMLineIndex", 0),
-                    )
                 }
-            }
+            } catch (_: Throwable) { }
         }
 
         val collector = launch {
@@ -184,7 +238,7 @@ fun CallScreen(
                 CallSignalBus.signals.collect { sig ->
                     process(sig.type, sig.json)
                 }
-            } catch (_: Exception) { }
+            } catch (_: Throwable) { }
         }
 
         while (true) {
@@ -196,7 +250,7 @@ fun CallScreen(
                         process(sig.optString("type", ""), sig)
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (_: Throwable) { }
             delay(1200)
         }
         collector.cancel()
@@ -206,22 +260,41 @@ fun CallScreen(
 
     val bmp = remember(avatarUrl) { decodeBase64Image(avatarUrl) }
 
+    val statusText = when {
+        !permissionsGranted ->
+            if (permissionDenied) {
+                if (audioOnly) "Нужно разрешение на микрофон" else "Нужно разрешение на микрофон и камеру"
+            } else "Запрос разрешений…"
+        callError != null -> "Звонок недоступен"
+        manager == null -> "Подготовка…"
+        !answered -> "Вызов..."
+        else -> formatCallDuration(seconds)
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = CallBg) {
         Box(modifier = Modifier.fillMaxSize()) {
             // ===== ВИДЕОЗВОНОК: полноэкранное нативное видео собеседника =====
             if (!audioOnly) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        SurfaceViewRenderer(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
-                            manager.attachRemoteRenderer(this)
-                        }
-                    },
-                )
+                val mgr = manager
+                if (mgr != null) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            try {
+                                SurfaceViewRenderer(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
+                                    mgr.attachRemoteRenderer(this)
+                                }
+                            } catch (t: Throwable) {
+                                callError = "Не удалось запустить видео: ${t.message ?: "ошибка устройства"}"
+                                View(ctx)
+                            }
+                        },
+                    )
+                }
 
                 // Пока видео собеседника ещё не пришло — показываем аватарку и имя.
                 if (!remoteVideo) {
@@ -269,7 +342,7 @@ fun CallScreen(
                 )
 
                 // Маленькое превью своей камеры в правом верхнем углу.
-                if (cameraOn) {
+                if (cameraOn && mgr != null) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -282,12 +355,16 @@ fun CallScreen(
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
-                                SurfaceViewRenderer(ctx).apply {
-                                    layoutParams = ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                    )
-                                    manager.attachLocalRenderer(this)
+                                try {
+                                    SurfaceViewRenderer(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                        mgr.attachLocalRenderer(this)
+                                    }
+                                } catch (t: Throwable) {
+                                    View(ctx)
                                 }
                             },
                         )
@@ -341,7 +418,7 @@ fun CallScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (answered) {
+                    if (answered && manager != null && callError == null) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
@@ -350,10 +427,20 @@ fun CallScreen(
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
-                        if (!answered) "Вызов..." else formatCallDuration(seconds),
-                        color = Color.White,
+                        statusText,
+                        color = if (callError != null || permissionDenied) Color(0xFFFDBA74) else Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (callError != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Проверьте доступ к микрофону/камере и попробуйте ещё раз",
+                        color = Color(0xFFB8C4D9),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -378,7 +465,7 @@ fun CallScreen(
                         active = micOn,
                         onClick = {
                             micOn = !micOn
-                            manager.setMicEnabled(micOn)
+                            try { manager?.setMicEnabled(micOn) } catch (_: Throwable) { }
                         },
                     )
                     CallControlButton(
@@ -387,7 +474,7 @@ fun CallScreen(
                         active = speakerOn,
                         onClick = {
                             speakerOn = !speakerOn
-                            manager.setSpeakerOn(speakerOn)
+                            try { manager?.setSpeakerOn(speakerOn) } catch (_: Throwable) { }
                         },
                     )
                     if (!audioOnly) {
@@ -395,7 +482,9 @@ fun CallScreen(
                             icon = Icons.Rounded.Cameraswitch,
                             label = "Камера",
                             active = true,
-                            onClick = { manager.switchCamera() },
+                            onClick = {
+                                try { manager?.switchCamera() } catch (_: Throwable) { }
+                            },
                         )
                     }
                 }

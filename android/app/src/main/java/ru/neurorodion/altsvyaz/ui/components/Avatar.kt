@@ -61,7 +61,8 @@ fun AvatarCircle(
                 textAlign = TextAlign.Center,
             )
         }
-        if (showOnline) {
+        // Зелёный кружок — только у фото, не поверх букв инициалов.
+        if (showOnline && bitmap != null) {
             Box(
                 modifier = Modifier
                     .size(13.dp)

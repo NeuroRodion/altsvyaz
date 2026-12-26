@@ -224,10 +224,20 @@ class Session(context: Context) {
         get() = getBooleanSafe(KEY_IS_PRO, false)
         set(v) = sp.edit().putBoolean(KEY_IS_PRO, v).apply()
 
-    /** Синяя галочка (автоматическая проверка личности). */
+    /**
+     * Синяя галочка (только серверный флаг текущего пользователя).
+     * Флаг жёстко привязан к @username: при входе в другой аккаунт на этом
+     * же телефоне локальный кэш от предыдущего аккаунта не подставляется.
+     */
     var isVerified: Boolean
-        get() = getBooleanSafe(KEY_VERIFIED, false)
-        set(v) { sp.edit().putBoolean(KEY_VERIFIED, v).commit() }
+        get() = getStringSafe(KEY_FLAGS_OWNER, "").equals(username.trim().lowercase(), ignoreCase = true) &&
+            getBooleanSafe(KEY_VERIFIED, false)
+        set(v) {
+            sp.edit()
+                .putBoolean(KEY_VERIFIED, v)
+                .putString(KEY_FLAGS_OWNER, username.trim().lowercase())
+                .commit()
+        }
 
     /** Персональный проверочный код вида ALTSVYAZ-XXXX. */
     var verifyCode: String
@@ -381,16 +391,20 @@ class Session(context: Context) {
         get() = getBooleanSafe(KEY_CHANNEL_AUTHOR, false)
         set(v) = sp.edit().putBoolean(KEY_CHANNEL_AUTHOR, v).apply()
 
-    /** Создатель приложения: @username начинается с rod/rids или имя Родион/Родя. */
+    /**
+     * Создатель приложения: строго серверный флаг текущего аккаунта.
+     * Никаких локальных эвристик по префиксу (@rods) или имени (Родион) —
+     * флаг не должен «протекать» с другого аккаунта на этом же телефоне.
+     */
     var isCreator: Boolean
-        get() {
-            if (getBooleanSafe(KEY_IS_CREATOR, false)) return true
-            val u = username.trim().lowercase()
-            if (u.startsWith("rod") || u.startsWith("rids")) return true
-            val d = displayName.trim().lowercase().replace("ё", "е")
-            return d.contains("родион") || d.contains("родя")
+        get() = getStringSafe(KEY_FLAGS_OWNER, "").equals(username.trim().lowercase(), ignoreCase = true) &&
+            getBooleanSafe(KEY_IS_CREATOR, false)
+        set(v) {
+            sp.edit()
+                .putBoolean(KEY_IS_CREATOR, v)
+                .putString(KEY_FLAGS_OWNER, username.trim().lowercase())
+                .commit()
         }
-        set(v) { sp.edit().putBoolean(KEY_IS_CREATOR, v).commit() }
 
     // -------- Аккаунты (до 3, быстрое переключение АльтСвязь) --------
     private fun readAccounts(): MutableList<Account> {
@@ -415,10 +429,8 @@ class Session(context: Context) {
                         avatarB64 = o.optString("avatar_b64", ""),
                         avatarUrl = o.optString("avatar_url", ""),
                         isVerified = o.optBoolean("is_verified", false),
-                        isCreator = o.optBoolean("is_creator", false) ||
-                            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(
-                                o.optString("username", ""), o.optString("display_name", "")
-                            ),
+                        isCreator = o.optBoolean("is_creator", false) &&
+                            ru.neurorodion.altsvyaz.DeviceUtils.isCreator(o.optString("username", "")),
                         isPro = o.optBoolean("is_pro", false),
                         recoveryCode = o.optString("recovery_code", ""),
                     )
@@ -650,7 +662,8 @@ class Session(context: Context) {
         val u = usernameValue.trim()
         if (u.isEmpty() || token.isEmpty()) return false
         val dn = displayNameValue.trim().ifEmpty { u }
-        val creatorFlag = creator || ru.neurorodion.altsvyaz.DeviceUtils.isCreator(u, dn)
+        // Строго доверяем серверному флагу текущего пользователя (без локальных эвристик).
+        val creatorFlag = creator && ru.neurorodion.altsvyaz.DeviceUtils.isCreator(u)
         val ok = sp.edit()
             .putString(KEY_SESSION_TOKEN, token)
             .putString(KEY_USER_KEY, userId)
@@ -659,6 +672,7 @@ class Session(context: Context) {
             .putString(KEY_AVATAR_URL, avatarUrlValue)
             .putBoolean(KEY_VERIFIED, verified)
             .putBoolean(KEY_IS_CREATOR, creatorFlag)
+            .putString(KEY_FLAGS_OWNER, u.trim().lowercase())
             .putBoolean(KEY_ONBOARDED, true)
             .putBoolean(KEY_LOGGED_OUT, false)
             .commit()
@@ -698,6 +712,7 @@ class Session(context: Context) {
             .putString(KEY_AVATAR_URL, avatarUrl)
             .putBoolean(KEY_VERIFIED, isVerified)
             .putBoolean(KEY_IS_CREATOR, isCreator)
+            .putString(KEY_FLAGS_OWNER, username.trim().lowercase())
             .putBoolean(KEY_ONBOARDED, true)
             .putBoolean(KEY_LOGGED_OUT, false)
             .commit()
@@ -728,6 +743,7 @@ class Session(context: Context) {
             .putString(KEY_AVATAR_URL, acc.avatarUrl)
             .putBoolean(KEY_VERIFIED, acc.isVerified)
             .putBoolean(KEY_IS_CREATOR, acc.isCreator)
+            .putString(KEY_FLAGS_OWNER, acc.username.trim().lowercase())
             .putBoolean(KEY_ONBOARDED, true)
             .putBoolean(KEY_LOGGED_OUT, false)
             .putInt(KEY_ACTIVE_ACCOUNT, realIdx)
@@ -749,6 +765,7 @@ class Session(context: Context) {
             .remove(KEY_IS_PRO)
             .remove(KEY_VERIFIED)
             .remove(KEY_IS_CREATOR)
+            .remove(KEY_FLAGS_OWNER)
             .remove(KEY_VERIFY_CODE)
             .remove(KEY_NEEDS_AUTO_VERIFY)
             .remove(KEY_AVATAR_PATH)
@@ -785,6 +802,7 @@ class Session(context: Context) {
         private const val KEY_SHOW_BATTERY = "show_battery"
         private const val KEY_IS_PRO = "profile_is_pro"
         private const val KEY_VERIFIED = "profile_is_verified"
+        private const val KEY_FLAGS_OWNER = "profile_flags_owner"
         private const val KEY_VERIFY_CODE = "profile_verify_code"
         private const val KEY_NEEDS_AUTO_VERIFY = "profile_needs_auto_verify"
         private const val KEY_SAVED_ACCOUNTS_LIST = "saved_accounts_list"
