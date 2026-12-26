@@ -504,6 +504,31 @@ class NetworkRepository(private val session: Session) {
             resp to Json.bool(resp, "ok")
         }
 
+    /**
+     * Удаление сообщения (POST /api/messages/delete).
+     * scope = "all" — удалить у всех (своё сообщение / пост владельца канала),
+     * scope = "self" — скрыть только у себя.
+     * room: "dm" | "channel" | "userchannel:<id>" | "public", peer — код собеседника для лички.
+     */
+    suspend fun deleteMessage(
+        messageId: Long,
+        scope: String = "all",
+        room: String = "",
+        peer: String = "",
+    ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+        o.put("message_id", messageId)
+        o.put("scope", scope)
+        if (room.isNotBlank()) o.put("room", room)
+        if (peer.isNotBlank()) o.put("peer", peer)
+        val raw = ApiClient.request(
+            "POST", "/api/messages/delete", o.toString(), session.userKey, session.deviceFp,
+            bearerAuth = true,
+        )
+        val resp = Json.obj(raw)
+        resp to Json.bool(resp, "ok")
+    }
+
     suspend fun channelPosts(): Pair<List<ChannelPostItem>, Boolean> = withContext(Dispatchers.IO) {
         val raw = ApiClient.request("GET", "/api/channel/posts", null, session.userKey, session.deviceFp)
         val o = Json.obj(raw)

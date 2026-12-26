@@ -70,23 +70,29 @@ import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -143,7 +149,7 @@ import ru.neurorodion.altsvyaz.ui.theme.SearchBg
 import java.io.File
 import java.util.Locale
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MessageScreen(
     session: Session,
@@ -193,6 +199,16 @@ fun MessageScreen(
         )
 
     var messages by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
+    // Меню долгого нажатия на сообщение: действия «Ответить» / «Скопировать текст» / «Удалить».
+    var actionMsg by remember { mutableStateOf<UiMessage?>(null) }
+    // Шаг выбора удаления: «Удалить для всех» / «Удалить только у себя».
+    var deleteChoiceFor by remember { mutableStateOf<UiMessage?>(null) }
+    // Ответ на сообщение: цитата над строкой ввода.
+    var replyTarget by remember { mutableStateOf<UiMessage?>(null) }
+    // Владелец пользовательского канала (право «Удалить для всех» на его посты).
+    var userChannelOwnerKey by remember { mutableStateOf("") }
+    val actionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboardManager = LocalClipboardManager.current
     var peerOnline by remember { mutableStateOf(false) }
     var peerOnlineLabel by remember { mutableStateOf("") }
     var peerGender by remember { mutableStateOf("") }
@@ -357,6 +373,7 @@ fun MessageScreen(
                 }
                 isUserChannel -> {
                     val ch = repository.channels().firstOrNull { it.id == userChannelId }
+                    userChannelOwnerKey = ch?.ownerKey ?: ""
                     messages = ch?.posts?.map { UiMessage(it.id, it.text, false, ch.title, "") } ?: emptyList()
                     loading = false
                 }
@@ -904,13 +921,28 @@ fun MessageScreen(
         }
     }
 
-    // WebSocket: мгновенная доставка новых сообщений (<100 мс) и статуса «печатает...».
-    LaunchedEffect(code, isChannel, isUserChannel) {
-        if (isChannel || isUserChannel || code.isBlank()) return@LaunchedEffect
+    // Имя текущей комнаты для серверных событий удаления (message_deleted).
+    val realtimeRoom = when {
+        isChannel -> "channel"
+        isUserChannel -> "userchannel:${userChannelId ?: 0L}"
+        else -> "dm"
+    }
+    // WebSocket: мгновенная доставка новых сообщений (<100 мс), статуса «печатает...»
+    // и удаления сообщений (message_deleted) — баббл исчезает у обоих участников сразу.
+    LaunchedEffect(target.code, isChannel, isUserChannel) {
         try {
             RealtimeClient.events.collect { ev ->
                 when (ev.type) {
+                    "message_deleted" -> {
+                        val mid = ev.json.optLong("message_id", ev.json.optLong("id", 0L))
+                        val evRoom = ev.json.optString("room", "")
+                        if (mid > 0L && (evRoom.isBlank() || evRoom == realtimeRoom)) {
+                            messages = messages.filterNot { it.id == mid }
+                            if (replyTarget?.id == mid) replyTarget = null
+                        }
+                    }
                     "new_message", "message" -> {
+                        if (isChannel || isUserChannel || code.isBlank()) return@collect
                         val m = ev.json.optJSONObject("message") ?: return@collect
                         val peerField = ev.json.optString("peer", "")
                         val senderKey = m.optString("user_key", "")
@@ -941,6 +973,7 @@ fun MessageScreen(
                         }
                     }
                     "typing" -> {
+                        if (isChannel || isUserChannel) return@collect
                         val from = ev.json.optString("from", "")
                         if (from == code || (peerUserKey.isNotBlank() && from == peerUserKey)) {
                             peerTyping = true
@@ -1052,6 +1085,67 @@ fun MessageScreen(
                 }
             } catch (_: Exception) { }
         }
+    }
+
+    // ---------- Действия с сообщением (долгое нажатие): ответ, копирование, удаление ----------
+    val currentRoom: String = when {
+        isChannel -> "channel"
+        isUserChannel -> "userchannel:${userChannelId ?: 0L}"
+        else -> "dm"
+    }
+
+    fun canDeleteForAll(msg: UiMessage): Boolean = when {
+        // Официальный канал: пост вправе удалить владелец / автор канала.
+        isChannel -> canPostOfficial || isOwner
+        // Пользовательский канал: только его владелец.
+        isUserChannel -> userChannelOwnerKey.isNotBlank() && userChannelOwnerKey == session.userKey
+        // Личка / «Избранное»: только собственное сообщение.
+        else -> msg.mine
+    }
+
+    fun copyMessageText(text: String) {
+        try {
+            clipboardManager.setText(AnnotatedString(text))
+            Toast.makeText(context, "Текст скопирован", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) { }
+    }
+
+    fun removeMessageLocally(msg: UiMessage) {
+        messages = messages.filterNot { it.id == msg.id }
+        if (replyTarget?.id == msg.id) replyTarget = null
+    }
+
+    fun deleteMessageFor(msg: UiMessage, deleteScope: String) {
+        actionMsg = null
+        deleteChoiceFor = null
+        // Мгновенно убираем баббл из списка — без ожидания ответа сервера.
+        removeMessageLocally(msg)
+        // Стартовые посты канала и оптимистичные отправления (id <= 0) — только локально.
+        if (msg.id <= 0L) return
+        scope.launch {
+            try {
+                val (resp, ok) = repository.deleteMessage(
+                    messageId = msg.id,
+                    scope = deleteScope,
+                    room = currentRoom,
+                    peer = if (isChannel || isUserChannel) "" else code,
+                )
+                if (!ok) {
+                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось удалить сообщение"
+                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Текст с цитатой, если пользователь выбрал «Ответить». */
+    fun withReply(text: String): String {
+        val r = replyTarget ?: return text
+        val quote = r.text.trim().replace('\n', ' ').take(120)
+        val author = r.nick.ifBlank { if (r.mine) "Вы" else "Собеседник" }
+        return "↪ Ответ $author: «$quote»\n$text"
     }
 
     BackHandler(enabled = true) { onClose() }
@@ -1660,6 +1754,54 @@ fun MessageScreen(
                             }
                         }
                     }
+                    // Превью ответа на выбранное сообщение (цитата над строкой ввода).
+                    val replyMsg = replyTarget
+                    if (replyMsg != null) {
+                        Surface(
+                            color = RoyalBlue.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(32.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(RoyalBlue),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Ответ ${replyMsg.nick.ifBlank { if (replyMsg.mine) "себе" else "собеседнику" }}",
+                                        style = AltType.Meta,
+                                        color = RoyalBlue,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        replyMsg.text.replace('\n', ' ').ifBlank { "Вложение" },
+                                        style = AltType.Caption,
+                                        color = InkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { replyTarget = null }, modifier = Modifier.size(28.dp)) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Отменить ответ",
+                                        tint = InkTertiary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     // Плавающая капсула ввода сообщения 48.dp
                     val canAttach = !isUserChannel && (!isOfficialChannel || canPostOfficial)
                     val hasText = input.isNotBlank() || pendingImageB64.isNotEmpty()
@@ -1766,7 +1908,8 @@ fun MessageScreen(
                                                 val text = input
                                                 val photo = pendingImageB64
                                                 pendingImageB64 = ""
-                                                sendMessage(text, photo)
+                                                sendMessage(withReply(text), photo)
+                                                replyTarget = null
                                                 input = ""
                                             },
                                         contentAlignment = Alignment.Center,
@@ -1922,6 +2065,7 @@ fun MessageScreen(
                                     nowSec = nowSec,
                                     onReact = { emoji -> reactTo(msg, emoji) },
                                     onJoinCall = { audio, room -> joinCallInvite(audio, room) },
+                                    onLongPress = { actionMsg = msg },
                                 )
                             }
                         }
@@ -2040,6 +2184,167 @@ fun MessageScreen(
             }
         }
     }
+    // Меню действий по долгому нажатию на сообщение: «Ответить» / «Скопировать текст» / «Удалить».
+    val sheetMsg = actionMsg
+    if (sheetMsg != null) {
+        val closeActionSheet: () -> Unit = {
+            scope.launch {
+                try { actionSheetState.hide() } catch (_: Exception) { }
+                actionMsg = null
+                deleteChoiceFor = null
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = {
+                actionMsg = null
+                deleteChoiceFor = null
+            },
+            sheetState = actionSheetState,
+            containerColor = Paper,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            val deletingMsg = deleteChoiceFor
+            if (deletingMsg == null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                ) {
+                    Text(
+                        if (sheetMsg.mine) "Ваше сообщение" else "Сообщение",
+                        style = AltType.Meta,
+                        color = InkTertiary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        sheetMsg.text.trim().replace('\n', ' ')
+                            .ifBlank { if (sheetMsg.attachmentType != "text") "Вложение" else "Сообщение" },
+                        style = AltType.Body,
+                        color = InkSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.7f))
+                    MessageActionItem(
+                        icon = Icons.Rounded.Reply,
+                        label = "Ответить",
+                        tint = InkMain,
+                    ) {
+                        replyTarget = sheetMsg
+                        closeActionSheet()
+                    }
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.7f))
+                    MessageActionItem(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Скопировать текст",
+                        tint = InkMain,
+                    ) {
+                        copyMessageText(sheetMsg.text)
+                        closeActionSheet()
+                    }
+                    HorizontalDivider(color = Hairline.copy(alpha = 0.7f))
+                    MessageActionItem(
+                        icon = Icons.Rounded.Delete,
+                        label = "Удалить",
+                        tint = Color(0xFFDC2626),
+                    ) {
+                        deleteChoiceFor = sheetMsg
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                ) {
+                    Text(
+                        "Удалить сообщение?",
+                        style = AltType.Body.copy(fontWeight = FontWeight.Bold),
+                        color = InkMain,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        deletingMsg.text.trim().replace('\n', ' ')
+                            .ifBlank { if (deletingMsg.attachmentType != "text") "Вложение" else "Сообщение" },
+                        style = AltType.Caption,
+                        color = InkTertiary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    if (canDeleteForAll(deletingMsg)) {
+                        // «Удалить для всех»: своё сообщение в личке или пост владельца канала.
+                        Surface(
+                            color = Color(0xFFDC2626),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { deleteMessageFor(deletingMsg, "all") },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Удалить для всех",
+                                    color = Color.White,
+                                    style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    // «Удалить только у себя»: скрывает сообщение лишь для текущего пользователя.
+                    Surface(
+                        color = SearchBg,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { deleteMessageFor(deletingMsg, "self") },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = InkMain,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Удалить только у себя",
+                                color = InkMain,
+                                style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = { deleteChoiceFor = null },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Отмена", color = InkSecondary, style = AltType.Body)
+                    }
+                }
+            }
+        }
+    }
+
     // Полноэкранный просмотр аватарки из шапки диалога (тёмный фон #090D16, zoom 1f..4f).
     AvatarViewerDialog(
         visible = avatarViewerOpen,
@@ -2050,6 +2355,34 @@ fun MessageScreen(
         isChannel = isChannel,
         onDismiss = { avatarViewerOpen = false },
     )
+}
+
+/** Строка меню действий с сообщением в Material 3-шторке (долгое нажатие на баббл). */
+@Composable
+private fun MessageActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = InkMain,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            style = AltType.Body,
+            color = tint,
+            fontWeight = FontWeight.Medium,
+        )
+    }
 }
 
 // Рисует водяной знак с непрозрачностью alpha (иконки чата/звезды/облака/замка)
@@ -2165,12 +2498,12 @@ private fun Bubble(
     nowSec: Double,
     onReact: (String) -> Unit,
     onJoinCall: (audioOnly: Boolean, room: String) -> Unit = { _, _ -> },
+    onLongPress: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val mine = msg.mine
     var showCopy by remember(msg.id) { mutableStateOf(false) }
-    var showReactionPicker by remember(msg.id) { mutableStateOf(false) }
     val shape = if (mine) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
     } else {
@@ -2212,39 +2545,6 @@ private fun Bubble(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
     ) {
-        // Панель выбора реакции (долгое нажатие): ❤️ 🔥 👍 😂
-        if (showReactionPicker) {
-            Surface(
-                color = Paper,
-                shape = RoundedCornerShape(999.dp),
-                shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, RoyalBlue.copy(alpha = 0.18f)),
-                modifier = Modifier.padding(bottom = 4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReactionCycle.forEach { emoji ->
-                        val active = msg.reaction == emoji
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(if (active) RoyalBlue.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable {
-                                    onReact(emoji)
-                                    showReactionPicker = false
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(emoji, fontSize = 18.sp)
-                        }
-                    }
-                }
-            }
-        }
         Box(
             modifier = Modifier
                 .widthIn(max = 290.dp)
@@ -2281,12 +2581,7 @@ private fun Bubble(
                         }
                     },
                     onDoubleClick = { onReact(nextReaction(msg.reaction)) },
-                    onLongClick = {
-                        if (callInvite == null) {
-                            showCopy = true
-                            showReactionPicker = !showReactionPicker
-                        }
-                    },
+                    onLongClick = { onLongPress() },
                 ),
         ) {
             Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
