@@ -532,6 +532,62 @@ class NetworkRepository(private val session: Session) {
         out
     }
 
+    /**
+     * Публичный каталог каналов для кнопки «🔍 Поиск каналов»:
+     * официальный канал с реальным счётчиком подписчиков + публичные каналы.
+     * Если сервер ещё не поддерживает /api/channels/catalog, используется
+     * безопасный fallback на /api/channel/status + /api/channels?q=.
+     */
+    suspend fun channelCatalog(q: String = ""): ChannelCatalog = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(q, "UTF-8")
+        val endpoint = if (q.isBlank()) "/api/channels/catalog" else "/api/channels/catalog?q=$encoded"
+        val raw = ApiClient.request("GET", endpoint, null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        if (!Json.bool(o, "ok")) {
+            val (st, _) = channelStatus()
+            val official = OfficialChannelInfo(
+                title = Json.get(st?.optJSONObject("channel"), "title").ifEmpty { "АльтСвязь · Новости" },
+                subtitle = Json.get(st?.optJSONObject("channel"), "subtitle").ifEmpty { "Официальный канал обновлений" },
+                verified = true,
+                subscribed = st?.optBoolean("subscribed", false) ?: false,
+                subscribers = st?.optInt("subscribers", 0) ?: 0,
+                isCreator = false,
+            )
+            return@withContext ChannelCatalog(official, channels(q))
+        }
+        val off = o.optJSONObject("official")
+        val official = OfficialChannelInfo(
+            title = Json.get(off, "title").ifEmpty { "АльтСвязь · Новости" },
+            subtitle = Json.get(off, "subtitle").ifEmpty { "Официальный канал обновлений" },
+            verified = off?.optBoolean("verified", true) ?: true,
+            subscribed = off?.optBoolean("subscribed", false) ?: false,
+            subscribers = off?.optInt("subscribers", 0) ?: 0,
+            isCreator = off?.optBoolean("is_creator", false) ?: false,
+        )
+        val arr = o.optJSONArray("channels")
+        val out = mutableListOf<Channel>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            val postsArr = c.optJSONArray("posts")
+            val posts = mutableListOf<ChannelPost>()
+            if (postsArr != null) for (j in 0 until postsArr.length()) {
+                val p = postsArr.optJSONObject(j) ?: continue
+                posts.add(ChannelPost(p.optLong("id", 0), Json.get(p, "text"), p.optLong("created_at", 0)))
+            }
+            out.add(
+                Channel(
+                    id = c.optLong("id", 0),
+                    title = Json.get(c, "title"),
+                    description = Json.get(c, "description"),
+                    ownerKey = Json.get(c, "owner_key"),
+                    createdAt = c.optLong("created_at", 0),
+                    posts = posts,
+                )
+            )
+        }
+        ChannelCatalog(official, out)
+    }
+
     suspend fun createChannel(title: String, description: String): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         val body = Json.body("title", title, "description", description)
         val raw = ApiClient.request("POST", "/api/channels", body, session.userKey, session.deviceFp)

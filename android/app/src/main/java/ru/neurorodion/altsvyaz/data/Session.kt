@@ -351,9 +351,10 @@ class Session(context: Context) {
 
     // -------- Аккаунты (до 3, быстрое переключение АльтСвязь) --------
     private fun readAccounts(): MutableList<Account> {
-        // saved_profiles — список сохранённых на устройстве аккаунтов (не стирается при выходе).
-        // Для совместимости читаем и старый ключ accounts_v2.
-        val raw = sp.getString(KEY_SAVED_PROFILES, "")?.takeIf { it.isNotBlank() }
+        // saved_accounts_list — основной список сохранённых на устройстве аккаунтов.
+        // Для совместимости читаем также прежний ключ saved_profiles и старый accounts_v2.
+        val raw = sp.getString(KEY_SAVED_ACCOUNTS_LIST, "")?.takeIf { it.isNotBlank() }
+            ?: sp.getString(KEY_SAVED_PROFILES, "")?.takeIf { it.isNotBlank() }
             ?: sp.getString(KEY_ACCOUNTS_LEGACY, "") ?: ""
         if (raw.isBlank()) return mutableListOf()
         return try {
@@ -404,7 +405,12 @@ class Session(context: Context) {
                     .put("recovery_code", a.recoveryCode)
             )
         }
-        sp.edit().putString(KEY_SAVED_PROFILES, arr.toString()).commit()
+        // Сразу фиксируем список на диске (commit) в основном ключе saved_accounts_list
+        // и дублируем в saved_profiles для совместимости со старыми версиями.
+        sp.edit()
+            .putString(KEY_SAVED_ACCOUNTS_LIST, arr.toString())
+            .putString(KEY_SAVED_PROFILES, arr.toString())
+            .commit()
     }
 
     /** Сохранённые на устройстве аккаунты для экрана «Быстрый вход». */
@@ -729,6 +735,7 @@ class Session(context: Context) {
         private const val KEY_VERIFIED = "profile_is_verified"
         private const val KEY_VERIFY_CODE = "profile_verify_code"
         private const val KEY_NEEDS_AUTO_VERIFY = "profile_needs_auto_verify"
+        private const val KEY_SAVED_ACCOUNTS_LIST = "saved_accounts_list"
         private const val KEY_SAVED_PROFILES = "saved_profiles"
         private const val KEY_ACCOUNTS_LEGACY = "accounts_v2"
         private const val KEY_ACTIVE_ACCOUNT = "active_account"

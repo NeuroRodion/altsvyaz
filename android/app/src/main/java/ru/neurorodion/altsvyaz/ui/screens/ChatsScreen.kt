@@ -172,6 +172,7 @@ fun ChatsScreen(
     var selectedKeys by remember { mutableStateOf(setOf<String>()) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var channelCatalogOpen by remember { mutableStateOf(false) }
     var createSheetOpen by remember { mutableStateOf(false) }
     var channelPromptOpen by remember { mutableStateOf(false) }
     var channelTitle by remember { mutableStateOf("") }
@@ -235,15 +236,18 @@ fun ChatsScreen(
         return isExactTag(p, query)
     }
 
+    // «АльтСвязь · Новости»: создатель видит канал всегда (в списке чатов и во вкладке
+    // «Каналы»), обычные пользователи — только после самостоятельной подписки.
+    val showOfficialChannel = isCreatorUser || officialSubscribed
     val rows = mutableListOf<RowItem>()
     when (selectedFilter) {
         0 -> {
-            // По умолчанию в списке чатов только «Поддержка» и «Избранное» —
-            // для всех пользователей, включая создателя. Канал «АльтСвязь · Новости»
-            // не добавляется автоматически (его можно найти через поиск и подписаться).
+            // «Поддержка» и «Избранное» — для всех. Официальный канал добавляется
+            // создателю сразу, а остальным — только после подписки.
             rows.add(RowItem.SupportInbox)
             // Закреплённый чат «Избранное» — личный E2EE-чат с самим собой.
             rows.add(RowItem.Favorites)
+            if (showOfficialChannel) rows.add(RowItem.OfficialChannel)
             // В списке чатов — только реальные переписки; новые люди находятся через поиск.
             activePeople
                 .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
@@ -259,8 +263,10 @@ fun ChatsScreen(
                 .forEach { rows.add(RowItem.PersonItem(it)) }
         }
         2 -> {
-            // Официальный канал не показывается в списке по умолчанию — только через поиск.
-            // Только свои каналы; остальные каналы — через поиск.
+            // Вкладка «Каналы»: создатель видит официальный канал всегда,
+            // подписчики — после подписки. Остальные каналы находятся через
+            // отдельную кнопку «🔍 Поиск каналов».
+            if (showOfficialChannel) rows.add(RowItem.OfficialChannel)
             channels.forEach { rows.add(RowItem.UserChannel(it)) }
         }
     }
@@ -320,6 +326,25 @@ fun ChatsScreen(
                             icon = Icons.Rounded.Edit,
                             contentDescription = "Создать",
                             onClick = { createSheetOpen = true },
+                        )
+                    }
+                }
+                // Отдельная заметная кнопка каталога каналов во вкладке «Каналы».
+                if (!deleteMode && selectedFilter == 2) {
+                    Button(
+                        onClick = { channelCatalogOpen = true },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp)
+                            .height(44.dp),
+                    ) {
+                        Text(
+                            "🔍 Поиск каналов",
+                            style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
                         )
                     }
                 }
@@ -593,6 +618,39 @@ fun ChatsScreen(
                 searchOpen = false
                 onOpenChat(code, title)
             },
+            onOpenChannelCatalog = {
+                searchOpen = false
+                channelCatalogOpen = true
+            },
+        )
+    }
+
+    // Каталог публичных каналов («🔍 Поиск каналов»): тот же плавный выезд справа.
+    AnimatedVisibility(
+        visible = channelCatalogOpen,
+        enter = slideInHorizontally(
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
+        ) { it } + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            animationSpec = tween(240, easing = FastOutSlowInEasing),
+        ) { it } + fadeOut(tween(160)),
+    ) {
+        ChannelSearchScreen(
+            session = session,
+            repository = repository,
+            onDismiss = { channelCatalogOpen = false },
+            onOpenOfficial = { title ->
+                channelCatalogOpen = false
+                onOpenChat("channel", title)
+            },
+            onOpenUserChannel = { ch ->
+                channelCatalogOpen = false
+                onOpenChat("userchannel:${ch.id}", ch.title)
+            },
+            onSubscriptionChanged = { subscribed ->
+                officialSubscribed = subscribed
+                applyCache()
+            },
         )
     }
     }
@@ -647,6 +705,7 @@ private fun SearchOverlay(
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onOpenChat: (code: String, title: String) -> Unit,
+    onOpenChannelCatalog: () -> Unit = {},
 ) {
     val q = query.trim().lowercase().removePrefix("@")
     // Поиск людей — только от 4 символов.
@@ -721,6 +780,23 @@ private fun SearchOverlay(
                     ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+                // Заметная кнопка каталога публичных каналов прямо в окне поиска.
+                Button(
+                    onClick = onOpenChannelCatalog,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                        .height(44.dp),
+                ) {
+                    Text(
+                        "🔍 Поиск каналов",
+                        style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                    )
+                }
                 val hasAnything = !tooShort && (officialChannel != null || channelResults.isNotEmpty() || filtered.isNotEmpty())
                 if (q.isBlank() || tooShort || (filtered.isEmpty() && !hasAnything) || (searching && !hasAnything)) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {

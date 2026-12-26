@@ -31,6 +31,22 @@ data class ChannelPost(
     val createdAt: Long,
 )
 
+/** Официальный канал «АльтСвязь · Новости» в каталоге «Поиск каналов». */
+data class OfficialChannelInfo(
+    val title: String = "АльтСвязь · Новости",
+    val subtitle: String = "Официальный канал обновлений",
+    val verified: Boolean = true,
+    val subscribed: Boolean = false,
+    val subscribers: Int = 0,
+    val isCreator: Boolean = false,
+)
+
+/** Публичный каталог каналов (GET /api/channels/catalog). */
+data class ChannelCatalog(
+    val official: OfficialChannelInfo = OfficialChannelInfo(),
+    val channels: List<Channel> = emptyList(),
+)
+
 data class Message(
     val id: Long,
     val text: String,
