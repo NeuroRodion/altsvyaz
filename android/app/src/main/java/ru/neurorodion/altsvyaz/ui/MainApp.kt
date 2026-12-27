@@ -382,6 +382,22 @@ fun MainApp() {
         }
     }
 
+    // Живой индикатор «печатает...» в общем списке чатов: ключ (user_key / username)
+    // → момент окончания набора (now + 4000 мс). Заполняется мгновенно по WebSocket.
+    var typingPeers by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    // Убираем истёкшие метки «печатает...» раз в секунду, чтобы список перерисовался.
+    LaunchedEffect(onboarded) {
+        if (!onboarded) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            if (typingPeers.isNotEmpty()) {
+                val nowMs = System.currentTimeMillis()
+                val alive = typingPeers.filterValues { it > nowMs }
+                if (alive.size != typingPeers.size) typingPeers = alive
+            }
+        }
+    }
+
     // Статусы собеседников в чатах и переписке обновляются каждые 3 секунды:
     // счётчик-тик передаётся дочерним экранам, чтобы они перезапрашивали presence.
     var presenceTick by remember { mutableStateOf(0L) }
@@ -423,19 +439,44 @@ fun MainApp() {
         try {
             RealtimeClient.events.collect { ev ->
                 when (ev.type) {
+                    "typing" -> {
+                        val fromKey = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val myUsername = session.username.trim().lowercase().removePrefix("@")
+                        val nowMs = System.currentTimeMillis()
+                        val until = nowMs + 4000L
+                        val updated = typingPeers.toMutableMap()
+                        if (fromKey.isNotEmpty() && fromKey != session.userKey) updated[fromKey] = until
+                        if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
+                            updated[fromUsername] = until
+                            updated["@$fromUsername"] = until
+                        }
+                        if (updated.keys != typingPeers.keys || fromKey.isNotEmpty() || fromUsername.isNotEmpty()) {
+                            typingPeers = updated
+                        }
+                    }
                     "call_invite" -> {
-                        val room = ev.json.optString("room", "")
+                        val room = ev.json.optString("room_id", "").ifBlank { ev.json.optString("room", "") }
                         if (room.isNotEmpty() && activeCall == null && incomingCall?.room != room) {
+                            val callType = ev.json.optString("call_type", "")
+                            val fromUsername = ev.json.optString("from_username", "").trim().removePrefix("@")
+                            val fromKey = ev.json.optString(
+                                "from_key",
+                                ev.json.optString("from", fromUsername),
+                            ).ifBlank { fromUsername }
                             incomingCall = IncomingCallInfo(
-                                fromKey = ev.json.optString("from_key", ev.json.optString("from", "")),
-                                fromName = ev.json.optString("from_name", "").ifBlank { "Входящий звонок" },
+                                fromKey = fromKey,
+                                fromName = ev.json.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
                                 room = room,
-                                audioOnly = ev.json.optBoolean("audio_only", true),
+                                audioOnly = ev.json.optBoolean(
+                                    "audio_only",
+                                    callType != "video",
+                                ),
                             )
                         }
                     }
                     "call_answer" -> {
-                        val room = ev.json.optString("room", "")
+                        val room = ev.json.optString("room_id", "").ifBlank { ev.json.optString("room", "") }
                         val act = activeCall
                         if (act != null && act.isCaller && (room.isEmpty() || room == act.room)) {
                             callAnswered = true
@@ -487,27 +528,32 @@ fun MainApp() {
         } catch (_: Exception) { }
     }
 
-    // Резервный опрос входящих звонков (если WebSocket ещё переподключается).
-    LaunchedEffect(appResumed, onboarded, session.userKey) {
+    // Надёжный резервный опрос входящих звонков (если WebSocket ещё переподключается):
+    // GET /api/calls/pending каждые 1.5 секунды. Как только найден входящий вызов —
+    // сразу показываем экран «Входящий звонок — Принять / Отклонить» с рингтоном и вибрацией.
+    LaunchedEffect(onboarded, session.userKey, session.username) {
         if (!onboarded || session.username.isEmpty()) return@LaunchedEffect
-        while (appResumed) {
+        while (true) {
             try {
                 if (incomingCall == null && activeCall == null) {
                     val call = repository.callPending()
                     if (call != null) {
-                        val room = call.optString("room", "")
-                        if (room.isNotEmpty()) {
+                        val room = call.optString("room_id", "").ifBlank { call.optString("room", "") }
+                        if (room.isNotEmpty() && incomingCall?.room != room) {
+                            val callType = call.optString("call_type", "")
+                            val fromUsername = call.optString("from_username", "").trim().removePrefix("@")
+                            val fromKey = call.optString("from_key", "").ifBlank { fromUsername }
                             incomingCall = IncomingCallInfo(
-                                fromKey = call.optString("from_key", ""),
-                                fromName = call.optString("from_name", "").ifBlank { "Входящий звонок" },
+                                fromKey = fromKey,
+                                fromName = call.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
                                 room = room,
-                                audioOnly = call.optBoolean("audio_only", true),
+                                audioOnly = call.optBoolean("audio_only", callType != "video"),
                             )
                         }
                     }
                 }
             } catch (_: Exception) { }
-            delay(3000)
+            delay(1500)
         }
     }
 
@@ -621,6 +667,7 @@ fun MainApp() {
                                             chatOpen = ChatTarget(code = targetCode, title = title)
                                         },
                                         onOpenSupport = { supportOpen = true },
+                                        typingPeers = typingPeers,
                                     )
                                     datingTab -> DatingScreen(
                                         session = session,

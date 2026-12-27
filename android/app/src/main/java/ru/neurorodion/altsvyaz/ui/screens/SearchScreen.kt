@@ -177,7 +177,7 @@ fun ChannelSearchScreen(
         recentLoading = false
     }
 
-    // Поиск от 2 символов (без учёта регистра и @).
+    // Поиск от 2 символов (без учёта регистра и @), дебаунс 250 мс, без клиентской фильтрации.
     LaunchedEffect(query) {
         val q = query.trim().removePrefix("@").trim()
         loadError = ""
@@ -188,7 +188,7 @@ fun ChannelSearchScreen(
             return@LaunchedEffect
         }
         searching = true
-        delay(180)
+        delay(250)
         try {
             val res = repository.searchAll(q)
             people = res.people
@@ -235,14 +235,9 @@ fun ChannelSearchScreen(
     val showShowcase = q.isEmpty()
     val tooShort = !showShowcase && q.length < SearchMinLen
     val off = official
-    val filteredChannels = if (q.isEmpty()) channels else channels.filter {
-        it.title.lowercase().contains(q.lowercase()) || it.description.lowercase().contains(q.lowercase())
-    }
-    val filteredPeople = if (q.isEmpty()) emptyList() else people.filter { u ->
-        u.nick.lowercase().contains(q.lowercase()) ||
-            u.username.lowercase().contains(q.lowercase()) ||
-            u.code.lowercase().contains(q.lowercase())
-    }
+    // Результаты сервера показываем как есть — без дополнительной клиентской фильтрации.
+    val filteredChannels = if (q.isEmpty()) emptyList() else channels
+    val filteredPeople = if (q.isEmpty()) emptyList() else people
 
     Surface(color = Background, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {

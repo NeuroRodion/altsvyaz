@@ -701,14 +701,28 @@ fun MessageScreen(
                 "AltSvyaz_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
             }
             if (!isSelf) {
-                // Сигнал входящего звонка собеседнику (WebSocket + резервный опрос /api/calls/pending).
+                // Обязательный сигнал входящего звонка собеседнику: POST /api/calls/invite
+                // с peer_username, peer_key, room_id и call_type = "audio" | "video".
+                val callPeerKey = peerUserKey.ifBlank { code }
+                val callPeerUsername = peerUsername.trim().removePrefix("@")
+                val callType = if (audioOnly) "audio" else "video"
                 scope.launch {
-                    try { repository.callInvite(code, room, audioOnly) } catch (_: Exception) { }
+                    try {
+                        repository.callInvite(
+                            peer = code,
+                            room = room,
+                            audioOnly = audioOnly,
+                            peerUsername = callPeerUsername,
+                            peerKey = callPeerKey,
+                            roomId = room,
+                            callType = callType,
+                        )
+                    } catch (_: Exception) { }
                 }
                 // Компактный баббл звонка в переписке: «📞 Аудиозвонок · время».
                 sendMessage(callInviteText(audioOnly, room))
                 // Открываем нативный экран звонка поверх приложения.
-                onStartCall(room, code, chatTitle, peerAvatarUrl, audioOnly)
+                onStartCall(room, callPeerKey, chatTitle, peerAvatarUrl, audioOnly)
             }
         } else {
             pendingJoinRoom = ""

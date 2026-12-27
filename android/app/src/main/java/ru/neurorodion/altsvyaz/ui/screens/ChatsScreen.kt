@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.DeviceUtils
 import ru.neurorodion.altsvyaz.data.Channel
+import ru.neurorodion.altsvyaz.data.LocalStore
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Person
 import ru.neurorodion.altsvyaz.data.Session
@@ -141,6 +142,7 @@ fun ChatsScreen(
     repository: NetworkRepository,
     onOpenChat: (code: String, title: String) -> Unit,
     onOpenSupport: () -> Unit = {},
+    typingPeers: Map<String, Long> = emptyMap(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -189,13 +191,25 @@ fun ChatsScreen(
         ChatsMemoryCache.channels = channels
         ChatsMemoryCache.channelSubscribed = officialSubscribed
         ChatsMemoryCache.loaded = true
+        try { LocalStore.saveChats(context, session.userKey, activePeople) } catch (_: Exception) { }
     }
 
     suspend fun refresh() {
-        try {
-            activePeople = repository.activePeople()
+        // Список диалогов: GET /api/chats. Ошибка сети или пустой ответ НИКОГДА
+        // не затирают существующие диалоги — всегда объединяем (merge) локально
+        // кэшированные диалоги с серверными.
+        val cached = try { LocalStore.loadChats(context, session.userKey) } catch (_: Exception) { emptyList() }
+        val base = if (cached.isNotEmpty()) cached else activePeople
+        val remote = try { repository.chats() } catch (_: Exception) { emptyList() }
+        val merged = try {
+            LocalStore.mergeChats(base, remote)
                 .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
-        } catch (_: Exception) { }
+        } catch (_: Exception) {
+            base
+        }
+        if (merged.isNotEmpty() || (remote.isEmpty() && base.isEmpty() && activePeople.isEmpty())) {
+            activePeople = merged
+        }
         // Людей не показываем общим списком — только через поиск по запросу.
         catalog = emptyList()
         try {
@@ -225,6 +239,15 @@ fun ChatsScreen(
                 }
             }
         } catch (_: Exception) { }
+    }
+
+    // Тик для индикатора «печатает...» (WS-метка живёт 4 секунды).
+    var typingNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            typingNow = System.currentTimeMillis()
+        }
     }
 
     // Живой тик присутствия: пересчитываем «был(а) X мин назад» от текущего времени
@@ -484,27 +507,41 @@ fun ChatsScreen(
                                 is RowItem.PersonItem -> {
                                     val p = item.person
                                     val name = p.nick.ifEmpty { p.code }
+                                    // «печатает...» приходит мгновенно по WebSocket (typingPeers, TTL 4 с)
+                                    // и не затирается фоновым обновлением списка чатов.
+                                    val nowMs = typingNow
+                                    val peerTypingNow = p.isTyping || run {
+                                        val keys = listOf(
+                                            p.userKey,
+                                            p.username.lowercase(),
+                                            p.code.lowercase(),
+                                            "@" + p.username.lowercase(),
+                                        )
+                                        keys.any { k -> k.isNotBlank() && (typingPeers[k] ?: 0L) > nowMs }
+                                    }
                                     // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим
                                     // Medium, офлайн — короткая серая подпись без слова «в сети»
                                     // («была 5 мин назад», «был 2 ч назад», «была вчера в HH:mm»).
                                     // Статус считается ТОЛЬКО единым formatPresenceStatus
                                     // от текущего времени устройства по last_seen_ts.
-                                    val status = remember(p.isTyping, p.isOnline, p.lastSeenAt, p.gender, presenceTick) {
-                                        when {
-                                            p.isTyping -> "печатает…"
-                                            else -> formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
-                                        }
+                                    val status = when {
+                                        peerTypingNow -> "печатает..."
+                                        else -> formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
                                     }
                                     val isCreatorPerson = DeviceUtils.isCreator(p.username)
                                     ChatRow(
                                         title = name,
-                                        subtitle = if (p.username.isNotBlank()) "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "") else status,
+                                        subtitle = when {
+                                            peerTypingNow -> "печатает..."
+                                            p.username.isNotBlank() -> "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "")
+                                            else -> status
+                                        },
                                         subtitleColor = when {
-                                            p.isTyping -> RoyalBlue
+                                            peerTypingNow -> Color(0xFF1A6DFF)
                                             p.isOnline -> Color(0xFF1A6DFF)
                                             else -> Color(0xFF64748B)
                                         },
-                                        subtitleWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
+                                        subtitleWeight = if (peerTypingNow || p.isOnline) FontWeight.Medium else FontWeight.Normal,
                                         avatarSeed = name.ifEmpty { p.code },
                                         avatarUrl = p.avatarUrl,
                                         isChannel = false,
@@ -747,8 +784,8 @@ private fun SearchOverlay(
     onOpenChannelCatalog: () -> Unit = {},
 ) {
     val q = query.trim().lowercase().removePrefix("@")
-    // Поиск людей — только от 4 символов.
-    val tooShort = q.length in 1..3
+    // Поиск людей и каналов — от 2 символов, дебаунс 250 мс, без клиентской фильтрации.
+    val tooShort = q.length == 1
     // Поиск людей и каналов только по введённому запросу — не показываем всех подряд.
     var liveResults by remember { mutableStateOf<List<Person>>(emptyList()) }
     var channelResults by remember { mutableStateOf<List<Channel>>(emptyList()) }
@@ -765,7 +802,7 @@ private fun SearchOverlay(
         }
     }
     LaunchedEffect(q) {
-        if (q.isBlank() || q.length < 4) {
+        if (q.isBlank() || q.length < 2) {
             liveResults = emptyList()
             channelResults = emptyList()
             officialChannel = null
@@ -773,7 +810,7 @@ private fun SearchOverlay(
             return@LaunchedEffect
         }
         searching = true
-        delay(180)
+        delay(250)
         try {
             val (people, channel) = repository.searchDirectory(q)
             liveResults = people
@@ -786,12 +823,6 @@ private fun SearchOverlay(
         searching = false
     }
     val filtered = liveResults
-        .filter { p ->
-            val auto = p.nick.trim().startsWith("Пользователь-") && p.username.isBlank()
-            if (!auto) return@filter true
-            if (p.hasConversation) return@filter true
-            p.code.lowercase() == q || p.username.lowercase() == q || p.nick.lowercase() == q
-        }
     val officialTitle = officialChannel?.optString("title")?.takeIf { it.isNotBlank() }
         ?: "АльтСвязь · Новости"
     val officialSubscribed = officialChannel?.optBoolean("subscribed", false) == true
@@ -857,7 +888,7 @@ private fun SearchOverlay(
                             Text(
                                 when {
                                     q.isBlank() -> "Введите имя, @username или название канала"
-                                    tooShort -> "Введите минимум 4 символа для поиска"
+                                    tooShort -> "Введите минимум 2 символа для поиска"
                                     searching -> "Ищем…"
                                     else -> "Никого не найдено"
                                 },

@@ -377,6 +377,41 @@ class NetworkRepository(private val session: Session) {
         out
     }
 
+    /** Список диалогов с сервера: GET /api/chats (только реальные переписки). */
+    suspend fun chats(): List<Person> = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/chats", null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        val arr = o.optJSONArray("conversations") ?: o.optJSONArray("chats")
+        val out = mutableListOf<Person>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val type = p.optString("type", "user")
+            val uk = Json.get(p, "user_key").ifBlank { if (type == "user") p.optString("id", "") else "" }
+            if (type != "user" || uk.isBlank()) continue
+            out.add(
+                Person(
+                    userKey = uk,
+                    nick = p.optString("nick", "").ifEmpty {
+                        p.optString("title", "").ifEmpty { p.optString("username", "") }
+                    },
+                    code = Json.get(p, "code"),
+                    username = Json.get(p, "username"),
+                    isOnline = p.optBoolean("is_online", false),
+                    onlineLabel = Json.get(p, "online_label"),
+                    lastSeenAt = lastSeenSec(p),
+                    gender = Json.get(p, "gender"),
+                    isTyping = p.optBoolean("is_typing", false),
+                    batteryPct = p.optInt("battery_pct", -1),
+                    avatarUrl = Json.get(p, "avatar_url"),
+                    hasConversation = true,
+                    verified = p.optBoolean("verified", false) || p.optBoolean("is_verified", false),
+                    publicKey = Json.get(p, "public_key"),
+                )
+            )
+        }
+        out
+    }
+
     suspend fun searchPeople(q: String = ""): List<Person> = searchDirectory(q).first
 
     /**
@@ -1329,13 +1364,32 @@ class NetworkRepository(private val session: Session) {
             .toString()
     }
 
-    /** Сигнал входящего звонка собеседнику (POST /api/calls/invite). */
-    suspend fun callInvite(peer: String, room: String, audioOnly: Boolean): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
-        if (peer.isBlank() || room.isBlank()) return@withContext (null to false)
+    /**
+     * Сигнал входящего звонка собеседнику (POST /api/calls/invite).
+     * Передаёт peer_username, peer_key, room_id и call_type = "audio" | "video"
+     * (плюс старые поля peer/room/audio_only для совместимости).
+     */
+    suspend fun callInvite(
+        peer: String,
+        room: String,
+        audioOnly: Boolean,
+        peerUsername: String = "",
+        peerKey: String = "",
+        roomId: String = "",
+        callType: String = "",
+    ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
+        val key = peerKey.ifBlank { peer }.trim()
+        val rid = roomId.ifBlank { room }.trim()
+        if (key.isBlank() || rid.isBlank()) return@withContext (null to false)
+        val ct = callType.ifBlank { if (audioOnly) "audio" else "video" }
         val o = JSONObject()
-        o.put("peer", peer)
-        o.put("room", room)
+        o.put("peer", peer.ifBlank { key })
+        o.put("peer_key", key)
+        o.put("peer_username", peerUsername.trim().removePrefix("@"))
+        o.put("room", rid)
+        o.put("room_id", rid)
         o.put("audio_only", audioOnly)
+        o.put("call_type", ct)
         val raw = ApiClient.request("POST", "/api/calls/invite", o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         resp to Json.bool(resp, "ok")

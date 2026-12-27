@@ -173,6 +173,26 @@ fun CallScreen(
         }
     }
 
+    // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
+    // каждые 2 секунды (обновляет TTL 35 с на сервере и WS-событие у получателя,
+    // если первый запрос потерялся при плохой сети). Останавливается при ответе/сбросе.
+    LaunchedEffect(roomId, isCaller, answered, peerKey) {
+        if (!isCaller || answered) return@LaunchedEffect
+        while (!answered && remoteEnded == null && callError == null) {
+            try {
+                repository.callInvite(
+                    peer = peerKey,
+                    room = roomId,
+                    audioOnly = audioOnly,
+                    peerKey = peerKey,
+                    roomId = roomId,
+                    callType = if (audioOnly) "audio" else "video",
+                )
+            } catch (_: Throwable) { }
+            delay(2000)
+        }
+    }
+
     // Гудки ожидания у звонящего (аудио и видео), пока идёт «Вызов...».
     // Отменяются мгновенно при ответе, ошибке, отклонении или сбросе.
     LaunchedEffect(roomId, isCaller, answered, callError, remoteEnded) {
