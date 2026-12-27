@@ -34,9 +34,12 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -84,10 +89,21 @@ import ru.neurorodion.altsvyaz.ui.components.AvatarViewerDialog
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
+import ru.neurorodion.altsvyaz.ui.components.E2eeCard
+import ru.neurorodion.altsvyaz.ui.components.E2eeFingerprintGrid
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
 import ru.neurorodion.altsvyaz.ui.components.humanUsername
 import ru.neurorodion.altsvyaz.ui.components.pressSpring
+import ru.neurorodion.altsvyaz.ui.theme.AltType
+import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.BrandGradient
+import ru.neurorodion.altsvyaz.ui.theme.CardBorder
+import ru.neurorodion.altsvyaz.ui.theme.InkMain
+import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
+import ru.neurorodion.altsvyaz.ui.theme.OnlineGreen
+import ru.neurorodion.altsvyaz.ui.theme.Paper
+import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.DeviceUtils
 
 data class ProfileData(
@@ -117,12 +133,13 @@ data class ProfileData(
     val owner: Boolean = false,
 )
 
-private val ProfileBg = Color(0xFFF4F6FA)
-private val ProfileCard = Color(0xFFFFFFFF)
-private val ProfileDivider = Color(0xFFE9EDF3)
-private val StatusBlue = Color(0xFF1A6DFF)
-private val StatusGrey = Color(0xFF64748B)
-private val InkBlack = Color(0xFF0F172A)
+// Динамические токены темы (светлая #F6F8FB / тёмная #090D16).
+private val ProfileBg: Color get() = Background
+private val ProfileCard: Color get() = Paper
+private val ProfileDivider: Color get() = CardBorder
+private val StatusBlue: Color get() = RoyalBlue
+private val StatusGrey: Color get() = InkSecondary
+private val InkBlack: Color get() = InkMain
 
 private const val TabMedia = 0
 private const val TabVoice = 1
@@ -173,6 +190,22 @@ fun ChatProfileScreen(
     val muteId = profile.chatId.ifBlank { profile.subtitle.removePrefix("@") }
     var muted by remember(muteId) { mutableStateOf(session?.isChatMuted(muteId) ?: false) }
     var e2eeSheetOpen by remember { mutableStateOf(false) }
+    var moreSheetOpen by remember { mutableStateOf(false) }
+    fun shareProfileLink() {
+        val uname = humanUsername(profile.username).ifBlank { humanUsername(profile.subtitle) }.trim().removePrefix("@")
+        val link = if (uname.isNotBlank()) "https://neurorodion.github.io/altsvyaz/?ref=$uname" else "https://neurorodion.github.io/altsvyaz/"
+        val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, profile.title)
+            putExtra(android.content.Intent.EXTRA_TEXT, "«${profile.title}» в АльтСвязь: $link")
+        }
+        try {
+            context.startActivity(android.content.Intent.createChooser(share, "Поделиться профилем"))
+        } catch (_: Exception) {
+            clipboard.setText(AnnotatedString(link))
+            Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+        }
+    }
     var mediaMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
     var voiceMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
     var linkMsgs by remember(profile.chatId, profile.username) { mutableStateOf<List<Message>>(emptyList()) }
@@ -382,7 +415,8 @@ fun ChatProfileScreen(
                 }
             }
 
-            // Центр: круглая аватарка 96.dp, крупное имя + синяя галочка, @username, статус.
+            // Центр: круглая аватарка 96.dp с мягкой тенью, крупное имя 22.sp + галочка,
+            // @username и живой статус (● в сети / был(а) недавно) — в стиле Telegram iOS.
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -390,8 +424,17 @@ fun ChatProfileScreen(
                 // Тап по аватарке — полноэкранный просмотр (zoom 1f..4f, фон #090D16).
                 Box(
                     modifier = Modifier
+                        .size(104.dp)
+                        .shadow(
+                            elevation = 12.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = Color(0x332563EB),
+                            spotColor = Color(0x332563EB),
+                        )
                         .clip(CircleShape)
                         .pressSpring { avatarViewerOpen = true },
+                    contentAlignment = Alignment.Center,
                 ) {
                     if (profile.official) {
                         BrandAvatar(kind = BrandKind.CHANNEL, size = 96, modifier = Modifier.size(96.dp))
@@ -407,48 +450,59 @@ fun ChatProfileScreen(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
                     Text(
                         profile.title,
-                        fontSize = 24.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = InkBlack,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
-                        lineHeight = 28.sp,
+                        lineHeight = 27.sp,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     // Синяя галочка — только у «Поддержки», «АльтСвязь · Новости»,
                     // главного создателя и верифицированных сервером людей. У «Избранного» её нет.
                     if (!isSelfProfile && (profile.verified || profile.creator || profile.official || profile.isChannel)) {
                         Spacer(Modifier.width(6.dp))
-                        VerifiedBadge(size = 22.dp, tint = StatusBlue)
+                        VerifiedBadge(size = 21.dp, tint = StatusBlue)
                     }
                 }
                 if (usernameLine.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         usernameLine,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         color = StatusGrey,
                         fontWeight = FontWeight.Normal,
                     )
                 }
                 if (statusLine.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
                     if (isPersonal && !isSelfProfile && presenceOnline && statusLine == "в сети") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(OnlineGreen.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
                             Box(
                                 Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF22C55E)),
+                                    .background(OnlineGreen),
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 "в сети",
-                                fontSize = 14.sp,
-                                color = StatusBlue,
-                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = Color(0xFF16A34A),
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     } else {
@@ -490,33 +544,26 @@ fun ChatProfileScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // Карточки-кнопки быстрых действий.
-            //  • «Избранное» — только «Написать» и «Звук»;
-            //  • профиль канала — только «Звук» и «Поделиться ссылкой»;
-            //  • обычный личный чат — «Написать», «Аудио», «Видео», «Звук».
+            // Ряд из 4 скруглённых карточек быстрых действий: Позвонить · Написать · Звук · Ещё.
             val isChannelProfile = profile.isChannel || profile.official
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!isChannelProfile) {
-                    ActionCard(
-                        icon = Icons.Rounded.ChatBubble,
-                        label = "Написать",
-                        enabled = isPersonal && profile.chatId.isNotBlank(),
-                        onClick = { if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (!isChannelProfile && !isSelfProfile) {
-                    ActionCard(
-                        icon = Icons.Rounded.Call,
-                        label = "Звонок",
-                        enabled = canCall,
-                        onClick = { if (canCall) onStartCall(true) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ActionCard(
+                    icon = Icons.Rounded.Call,
+                    label = "Позвонить",
+                    enabled = canCall && !isChannelProfile && !isSelfProfile,
+                    onClick = { if (canCall) onStartCall(true) },
+                    modifier = Modifier.weight(1f),
+                )
+                ActionCard(
+                    icon = Icons.Rounded.ChatBubble,
+                    label = "Написать",
+                    enabled = profile.chatId.isNotBlank(),
+                    onClick = { if (profile.chatId.isNotBlank()) onOpenChat(profile.chatId, profile.title) },
+                    modifier = Modifier.weight(1f),
+                )
                 ActionCard(
                     icon = if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                     label = "Звук",
@@ -530,78 +577,113 @@ fun ChatProfileScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                if (isChannelProfile) {
-                    ActionCard(
-                        icon = Icons.Rounded.Link,
-                        label = "Поделиться ссылкой",
-                        enabled = true,
-                        onClick = {
-                            val link = "https://neurorodion.github.io/altsvyaz/"
-                            val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_SUBJECT, profile.title)
-                                putExtra(
-                                    android.content.Intent.EXTRA_TEXT,
-                                    "«${profile.title}» — официальный канал АльтСвязь: $link",
-                                )
-                            }
-                            try {
-                                context.startActivity(
-                                    android.content.Intent.createChooser(share, "Поделиться ссылкой")
-                                )
-                            } catch (_: Exception) {
-                                clipboard.setText(AnnotatedString(link))
-                                Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ActionCard(
+                    icon = Icons.Rounded.MoreHoriz,
+                    label = "Ещё",
+                    enabled = true,
+                    onClick = { moreSheetOpen = true },
+                    modifier = Modifier.weight(1f),
+                )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Единый белый списочный блок (RoundedCornerShape(16.dp)) с тонкими разделителями 0.5.dp.
+            // Сгруппированные карточки информации (RoundedCornerShape(18.dp), обводка 0.6.dp):
+            // @username (копирование в 1 тап), «О себе» / описание, E2EE и медиа.
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ProfileCard),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (isPersonal) {
-                    ProfileListRow(
-                        title = "О себе",
-                        value = bio.ifBlank { "Пока ничего не рассказано" },
-                        showChevron = false,
-                    )
-                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
-                    ProfileListRow(
-                        title = "Живой статус",
-                        value = mood.ifBlank { "Статус пока не указан" },
-                        showChevron = false,
-                    )
-                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
-                    ProfileListRow(
-                        title = "Интересы",
-                        value = if (interests.isNotEmpty()) interests.joinToString(" · ") else "Интересы пока не выбраны",
-                        showChevron = false,
-                    )
-                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
-                } else if (profile.description.isNotBlank()) {
-                    ProfileListRow(
-                        title = "О канале",
-                        value = profile.description,
-                        showChevron = false,
-                    )
-                    HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp, modifier = Modifier.padding(start = 16.dp))
+                if (usernameLine.isNotBlank() && !profile.official) {
+                    InfoGroupCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val raw = displayUsername.ifBlank {
+                                        usernameLine.removePrefix("@").substringBefore(" ·")
+                                    }.trim().removePrefix("@")
+                                    if (raw.isNotBlank()) {
+                                        clipboard.setText(AnnotatedString("@$raw"))
+                                        Toast.makeText(context, "Имя пользователя скопировано", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(StatusBlue.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, tint = StatusBlue, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Имя пользователя", style = AltType.Caption, color = StatusGrey)
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    if (usernameLine.startsWith("@")) usernameLine else "@$usernameLine",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkBlack,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = "Скопировать @username",
+                                tint = StatusBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
-                ProfileListRow(
-                    title = "Шифрование и безопасность",
-                    value = if (profile.e2ee) "Сквозное шифрование E2EE" else "Защита АльтСвязь",
-                    showChevron = true,
-                    onClick = { e2eeSheetOpen = true },
-                )
+
+                if (isPersonal || profile.description.isNotBlank()) {
+                    InfoGroupCard {
+                        if (isPersonal) {
+                            ProfileListRow(
+                                title = "О себе",
+                                value = bio.ifBlank { "Пока ничего не рассказано" },
+                                showChevron = false,
+                            )
+                            HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
+                            ProfileListRow(
+                                title = "Живой статус",
+                                value = mood.ifBlank { "Статус пока не указан" },
+                                showChevron = false,
+                            )
+                            HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp, modifier = Modifier.padding(start = 16.dp))
+                            ProfileListRow(
+                                title = "Интересы",
+                                value = if (interests.isNotEmpty()) interests.joinToString(" · ") else "Интересы пока не выбраны",
+                                showChevron = false,
+                            )
+                        } else if (profile.description.isNotBlank()) {
+                            ProfileListRow(
+                                title = "О канале",
+                                value = profile.description,
+                                showChevron = false,
+                            )
+                        }
+                    }
+                }
+
+                // Чистая карточка «Шифрование E2EE · Включено» с визуальным отпечатком 4×4.
+                if (!isSelfProfile) {
+                    val fpForCard = if (profile.e2ee) profile.e2eeFingerprint else ""
+                    E2eeCard(
+                        fingerprint = fpForCard,
+                        symbols = profile.e2eeSymbols,
+                        enabled = profile.e2ee,
+                        statusText = if (profile.e2ee) "Включено" else "Ожидание ключа",
+                        onClick = { e2eeSheetOpen = true },
+                    )
+                }
             }
 
             // Вкладка «Подписчики» официального канала — только для владельца канала.
@@ -747,7 +829,7 @@ fun ChatProfileScreen(
         }
     }
 
-    // Плавная шторка снизу «Шифрование и безопасность» с отпечатком ключа.
+    // Плавная шторка снизу «Шифрование и безопасность»: E2EE, отпечаток 4×4 и параметры.
     if (e2eeSheetOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val fpRaw = profile.e2eeFingerprint.uppercase().replace(" ", "").replace("-", "")
@@ -755,21 +837,31 @@ fun ChatProfileScreen(
         ModalBottomSheet(
             onDismissRequest = { e2eeSheetOpen = false },
             sheetState = sheetState,
-            containerColor = Color.White,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            containerColor = ProfileCard,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(36.dp).background(Color(0xFFEBF3FF), CircleShape),
+                        modifier = Modifier.size(36.dp).background(StatusBlue.copy(alpha = 0.12f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Rounded.Shield, contentDescription = null, tint = StatusBlue, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text("Шифрование и безопасность", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = InkBlack)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Шифрование E2EE", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = InkBlack)
+                        Text(
+                            if (profile.e2ee) "Включено · ECDH P-256 + AES-256-GCM" else "Ожидание ключа собеседника",
+                            fontSize = 12.sp,
+                            color = if (profile.e2ee) Color(0xFF16A34A) else Color(0xFFB45309),
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
+                E2eeFingerprintGrid(fingerprint = fpRaw, symbols = profile.e2eeSymbols)
+                Spacer(Modifier.height(14.dp))
                 Text("ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ", fontSize = 11.sp, color = StatusGrey, letterSpacing = 0.8.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -796,13 +888,13 @@ fun ChatProfileScreen(
                     Text("Символы проверки: " + profile.e2eeSymbols.joinToString("  "), fontSize = 13.sp, color = StatusGrey)
                 }
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp)
                 SecureParamRow("Протокол", "ECDH P-256 + AES-256-GCM")
-                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp)
                 SecureParamRow("Резервная копия", "PBKDF2-SHA256")
-                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp)
                 SecureParamRow("Антифрод-фильтр", if (session?.antiScamEnabled != false) "Включён" else "Выключен")
-                HorizontalDivider(color = ProfileDivider, thickness = 0.5.dp)
+                HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp)
                 SecureParamRow("Код-пароль на вход", if (session?.pinEnabled == true) "Включён" else "Выключен")
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -814,9 +906,89 @@ fun ChatProfileScreen(
             }
         }
     }
+
+    // Шторка «Ещё»: поделиться профилем, скопировать @username, открыть диалог.
+    if (moreSheetOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { moreSheetOpen = false },
+            sheetState = sheetState,
+            containerColor = ProfileCard,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+                Text(
+                    "Действия",
+                    style = AltType.SectionTitle,
+                    color = InkBlack,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                )
+                MoreSheetRow(
+                    icon = Icons.Rounded.Share,
+                    title = "Поделиться профилем",
+                    onClick = {
+                        moreSheetOpen = false
+                        shareProfileLink()
+                    },
+                )
+                val uname = displayUsername.ifBlank { profile.username }.trim().removePrefix("@")
+                if (uname.isNotBlank()) {
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp, modifier = Modifier.padding(start = 52.dp))
+                    MoreSheetRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        title = "Скопировать @$uname",
+                        onClick = {
+                            moreSheetOpen = false
+                            clipboard.setText(AnnotatedString("@$uname"))
+                            Toast.makeText(context, "Имя пользователя скопировано", Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                }
+                if (profile.chatId.isNotBlank()) {
+                    HorizontalDivider(color = ProfileDivider, thickness = 0.6.dp, modifier = Modifier.padding(start = 52.dp))
+                    MoreSheetRow(
+                        icon = Icons.Rounded.ChatBubble,
+                        title = "Открыть диалог",
+                        onClick = {
+                            moreSheetOpen = false
+                            onOpenChat(profile.chatId, profile.title)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
-/** Белая карточка-кнопка быстрого действия (Написать / Аудио / Видео / Звук). */
+@Composable
+private fun MoreSheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(StatusBlue.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = StatusBlue, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(title, style = AltType.Body.copy(fontWeight = FontWeight.Medium), color = InkBlack, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Белая карточка-кнопка быстрого действия (Позвонить / Написать / Звук / Ещё). */
 @Composable
 private fun ActionCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -826,29 +998,57 @@ private fun ActionCard(
     modifier: Modifier = Modifier,
     muted: Boolean = false,
 ) {
+    val tint = when {
+        !enabled -> Color(0xFFCBD5E1)
+        muted -> StatusGrey
+        else -> StatusBlue
+    }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(ProfileCard)
+            .border(0.6.dp, CardBorder, RoundedCornerShape(16.dp))
             .pressSpring(enabled = enabled) { onClick() }
-            .padding(vertical = 12.dp),
+            .padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (!enabled) Color(0xFFCBD5E1) else if (muted) StatusGrey else StatusBlue,
-            modifier = Modifier.size(22.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tint.copy(alpha = if (enabled) 0.12f else 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = if (!enabled) Color(0xFFCBD5E1) else InkBlack,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Сгруппированная карточка информации профиля (скругление 18.dp, тонкая обводка 0.6.dp). */
+@Composable
+private fun InfoGroupCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(ProfileCard)
+            .border(0.6.dp, CardBorder, RoundedCornerShape(18.dp)),
+    ) {
+        content()
     }
 }
 

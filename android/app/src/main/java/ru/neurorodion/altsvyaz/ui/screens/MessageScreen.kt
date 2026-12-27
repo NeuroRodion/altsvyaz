@@ -104,6 +104,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -130,6 +131,9 @@ import ru.neurorodion.altsvyaz.net.RealtimeClient
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
+import ru.neurorodion.altsvyaz.ui.components.TypingBubble
+import ru.neurorodion.altsvyaz.ui.components.TypingDotsIndicator
+import ru.neurorodion.altsvyaz.ui.components.E2eeFingerprintGrid
 import ru.neurorodion.altsvyaz.ui.components.decodeBase64Image
 import ru.neurorodion.altsvyaz.ui.components.formatLastSeen
 import ru.neurorodion.altsvyaz.ui.components.formatPresenceStatus
@@ -139,6 +143,8 @@ import ru.neurorodion.altsvyaz.DeviceUtils
 import ru.neurorodion.altsvyaz.util.MessageSoundPlayer
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.BrandGradient
+import ru.neurorodion.altsvyaz.ui.theme.CardBorder
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
@@ -1424,14 +1430,41 @@ fun MessageScreen(
         val fpRaw = fp.uppercase().replace(" ", "").replace("-", "")
         val fpGroups = if (fpRaw.isBlank()) "—" else fpRaw.chunked(4).take(4).joinToString(" ")
         androidx.compose.ui.window.Dialog(onDismissRequest = { e2eeCardOpen = false }) {
-            Surface(color = Paper, shape = RoundedCornerShape(16.dp), shadowElevation = 6.dp) {
+            Surface(
+                color = Paper,
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = 8.dp,
+                border = BorderStroke(0.6.dp, CardBorder),
+            ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        "Шифрование и безопасность",
-                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                        color = InkMain,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(RoyalBlue.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Шифрование E2EE",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                color = InkMain,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                if (fp.isBlank()) "Ожидание ключа собеседника" else "Включено · ECDH P-256 + AES-256-GCM",
+                                style = AltType.Caption,
+                                color = if (fp.isBlank()) Color(0xFFB45309) else Color(0xFF16A34A),
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    E2eeFingerprintGrid(fingerprint = fp, symbols = symbols)
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "ОТПЕЧАТОК КЛЮЧЕЙ ПАРЫ",
@@ -1542,11 +1575,11 @@ fun MessageScreen(
                             .padding(end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Чистая шапка: круглая аватарка (тап — полноэкранный просмотр).
+                        // Чистая шапка: круглая аватарка; тап по шапке открывает профиль собеседника.
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable { avatarViewerOpen = true },
+                                .clickable { openProfile() },
                         ) {
                             if (isChannel) {
                                 BrandAvatar(kind = BrandKind.CHANNEL, size = 40, modifier = Modifier.size(40.dp))
@@ -1615,6 +1648,7 @@ fun MessageScreen(
                                     peerLastSeen = peerLastSeen,
                                     peerGender = peerGender,
                                     presenceTick = presenceTick,
+                                    showLock = true,
                                 )
                             }
                         }
@@ -2015,9 +2049,10 @@ fun MessageScreen(
                     val hasText = input.isNotBlank() || pendingImageB64.isNotEmpty()
                     Surface(
                         color = Paper,
-                        shape = RoundedCornerShape(24.dp),
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        shadowElevation = 3.dp,
+                        border = BorderStroke(0.6.dp, CardBorder),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
@@ -2120,12 +2155,12 @@ fun MessageScreen(
                                 label = "send-button",
                             ) { mode ->
                                 if (mode == "send") {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(RoyalBlue)
-                                            .clickable {
+                                     Box(
+                                         modifier = Modifier
+                                             .size(38.dp)
+                                             .clip(CircleShape)
+                                             .background(Brush.linearGradient(BrandGradient))
+                                             .clickable {
                                                 val text = input
                                                 val photo = pendingImageB64
                                                 pendingImageB64 = ""
@@ -2213,6 +2248,18 @@ fun MessageScreen(
                         listState.animateScrollToItem(messages.size - 1)
                     }
                 }
+                // Появился баббл «печатает...» — плавно подматываем ленту к низу
+                // (snapshotFlow не читает состояние в композиции и не пересоздаёт список).
+                LaunchedEffect(listState) {
+                    snapshotFlow { peerTypingState.value }.collect { isTyping ->
+                        if (isTyping) {
+                            try {
+                                val target = listState.layoutInfo.totalItemsCount - 1
+                                if (target >= 0) listState.animateScrollToItem(target)
+                            } catch (_: Exception) { }
+                        }
+                    }
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -2289,6 +2336,13 @@ fun MessageScreen(
                                     onJoinCall = { audio, room -> joinCallInvite(audio, room) },
                                     onLongPress = { actionMsg = msg },
                                 )
+                            }
+                        }
+                        // Компактный белый баббл с тремя прыгающими точками внизу ленты:
+                        // плавно выезжает при вводе и мгновенно исчезает при сообщении / typing_stop.
+                        if (!isChannel && !isUserChannel) {
+                            item(key = "typing-bubble") {
+                                TypingBubbleItem(typingState = peerTypingState)
                             }
                         }
                         // «Щит от мошенников»: яркое предупреждение о подозрительном сообщении
@@ -2727,9 +2781,9 @@ private fun Bubble(
     val mine = msg.mine
     var showCopy by remember(msg.id) { mutableStateOf(false) }
     val shape = if (mine) {
-        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 4.dp, bottomStart = 20.dp)
     } else {
-        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 4.dp)
     }
     val timeText = messageTimeLabel(msg.created)
     val callInvite = remember(msg.text) { parseCallInvite(msg.text) }
@@ -2789,9 +2843,10 @@ private fun Bubble(
                             )
                     } else {
                         Modifier
-                            .shadow(1.dp, shape, clip = false)
+                            .shadow(2.dp, shape, clip = false, ambientColor = Color(0x220F172A), spotColor = Color(0x220F172A))
                             .clip(shape)
                             .background(Paper, shape)
+                            .border(0.6.dp, CardBorder, shape)
                     },
                 )
                 .combinedClickable(
@@ -3640,6 +3695,19 @@ private fun VideoNoteBubble(msg: UiMessage, mine: Boolean) {
  * Строка статуса собеседника в шапке чата. Собственное состояние «печатает...»
  * читается и таймер живёт только здесь — смена индикатора не пересоздаёт список сообщений.
  */
+/**
+ * Элемент ленты сообщений: компактный белый баббл «печатает...» с тремя
+ * прыгающими точками. Читает состояние изолированно внутри себя — переключение
+ * индикатора не пересобирает весь экран и список сообщений.
+ */
+@Composable
+private fun TypingBubbleItem(typingState: MutableState<Boolean>) {
+    val visible = typingState.value
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        TypingBubble(visible = visible)
+    }
+}
+
 @Composable
 private fun ChatPeerStatusLine(
     typing: MutableState<Boolean>,
@@ -3648,6 +3716,7 @@ private fun ChatPeerStatusLine(
     peerLastSeen: Long,
     peerGender: String,
     presenceTick: Long,
+    showLock: Boolean = false,
 ) {
     val isTyping = typing.value
     val tick = typingTick.value
@@ -3660,8 +3729,20 @@ private fun ChatPeerStatusLine(
     val status = remember(isTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
         if (isTyping) "печатает..." else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
     }
-    if (peerOnline && !isTyping && status == "в сети") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (isTyping) {
+            // «печатает...» с плавными тремя синими точками под именем собеседника.
+            TypingDotsIndicator(dotSize = 4.dp, bounce = 3.dp)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "печатает...",
+                style = AltType.Caption,
+                color = Color(0xFF2563EB),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (peerOnline && status == "в сети") {
             Box(
                 Modifier
                     .size(7.dp)
@@ -3672,20 +3753,38 @@ private fun ChatPeerStatusLine(
             Text(
                 "в сети",
                 style = AltType.Caption,
-                color = Color(0xFF1A6DFF),
+                color = Color(0xFF2563EB),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        } else {
+            Text(
+                status,
+                style = AltType.Caption,
+                color = if (peerOnline) Color(0xFF2563EB) else Color(0xFF64748B),
+                fontWeight = if (peerOnline) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-    } else {
-        Text(
-            status,
-            style = AltType.Caption,
-            color = if (peerOnline || isTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
-            fontWeight = if (peerOnline || isTyping) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // Аккуратный мини-замочек E2EE рядом со статусом (личные диалоги).
+        if (showLock) {
+            Spacer(Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF2563EB).copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Lock,
+                    contentDescription = "Сквозное шифрование E2EE",
+                    tint = Color(0xFF2563EB),
+                    modifier = Modifier.size(9.dp),
+                )
+            }
+        }
     }
 }

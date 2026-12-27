@@ -59,8 +59,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -88,11 +91,15 @@ import ru.neurorodion.altsvyaz.net.Json
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
 import ru.neurorodion.altsvyaz.ui.components.BrandKind
+import ru.neurorodion.altsvyaz.ui.components.E2eeCard
+import ru.neurorodion.altsvyaz.ui.components.E2eeFingerprintGrid
 import ru.neurorodion.altsvyaz.ui.components.QrCameraScanner
 import ru.neurorodion.altsvyaz.ui.components.VerifiedBadge
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.BrandGradient
+import ru.neurorodion.altsvyaz.ui.theme.CardBorder
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
 import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
@@ -170,6 +177,16 @@ fun MyProfileScreen(
     } catch (_: Exception) { null }
 
     var avatarBitmap by remember { mutableStateOf(loadLocalAvatar()) }
+    // Отпечаток ключа устройства для карточки «Шифрование E2EE» (визуальная сетка 4×4).
+    val deviceFingerprint = remember(session.userKey) {
+        try {
+            CryptoE2EE.ensureKeys(context, session.userKey)
+            CryptoE2EE.deviceFingerprint(context, session.userKey)
+        } catch (_: Exception) { "" }
+    }
+    val e2eeReady = remember(session.userKey, deviceFingerprint) {
+        try { CryptoE2EE.isProtectionActive(context, session.userKey) } catch (_: Exception) { deviceFingerprint.isNotBlank() }
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -314,7 +331,8 @@ fun MyProfileScreen(
                 }
             }
 
-            // ===== Чистая шапка профиля =====
+            // ===== Шапка профиля в стиле Telegram iOS: аватар 96.dp с мягкой тенью,
+            // имя 22.sp жирным, галочка верификации, @username и живой статус «● в сети».
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -322,10 +340,18 @@ fun MyProfileScreen(
                 Box(contentAlignment = Alignment.Center) {
                     AvatarCircle(
                         seed = displayName,
-                        size = 92,
+                        size = 96,
                         bitmap = avatarBitmap,
                         modifier = Modifier
-                            .size(92.dp)
+                            .size(104.dp)
+                            .shadow(
+                                elevation = 12.dp,
+                                shape = CircleShape,
+                                clip = false,
+                                ambientColor = Color(0x332563EB),
+                                spotColor = Color(0x332563EB),
+                            )
+                            .clip(CircleShape)
                             .clickable {
                                 avatarPicker.launch(
                                     PickVisualMediaRequest.Builder()
@@ -335,62 +361,80 @@ fun MyProfileScreen(
                             },
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                ) {
                     Text(
                         displayName,
-                        style = MaterialTheme.typography.titleLarge,
+                        fontSize = 22.sp,
                         color = InkMain,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (verified || isCreator) {
                         Spacer(Modifier.width(6.dp))
-                        VerifiedBadge(size = 20.dp, tint = RoyalBlue)
+                        VerifiedBadge(size = 21.dp, tint = RoyalBlue)
                     }
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            clipboard.setText(AnnotatedString("@${session.username}"))
+                            android.widget.Toast.makeText(context, "Имя пользователя скопировано", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        "@${session.username}",
+                        style = AltType.Caption.copy(fontWeight = FontWeight.Medium),
+                        color = RoyalBlue,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = "Скопировать @username",
+                        tint = RoyalBlue,
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clickable {
-                            clipboard.setText(AnnotatedString("@${session.username}"))
-                            android.widget.Toast.makeText(context, "Имя пользователя скопировано", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(OnlineGreen.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(OnlineGreen, CircleShape),
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        "@${session.username} • ID: ${session.userKey.take(8).uppercase()}",
-                        style = AltType.Caption,
-                        color = InkSecondary,
+                        "в сети",
+                        style = AltType.Caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF16A34A),
                         maxLines = 1,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(OnlineGreen, CircleShape),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "в сети",
-                            style = AltType.Caption,
-                            color = OnlineGreen,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
                 }
             }
 
-            // ===== Блок 1: О себе · Живой статус · Интересы · Шифрование =====
+            // ===== Блок 1: О себе · Живой статус · Интересы =====
             ProfileBlock(modifier = Modifier.padding(horizontal = 16.dp)) {
                 ProfileRow(
                     title = "О себе",
                     subtitle = bioText.ifEmpty { "Добавить" },
+                    icon = Icons.Rounded.Edit,
+                    tint = RoyalBlue,
                     onClick = {
                         bioDraft = bioText
                         bioDialogOpen = true
@@ -400,38 +444,54 @@ fun MyProfileScreen(
                 ProfileRow(
                     title = "Живой статус",
                     subtitle = moodStatus.ifEmpty { "Не выбран" },
+                    icon = Icons.Rounded.ContentCopy,
+                    tint = Color(0xFFF59E0B),
                     onClick = { moodDialogOpen = true },
                 )
                 ProfileDivider()
                 ProfileRow(
                     title = "Интересы",
                     subtitle = if (selectedInterests.isEmpty()) "Не выбраны" else selectedInterests.joinToString(", "),
+                    icon = Icons.Rounded.ChevronRight,
+                    tint = Color(0xFF7C3AED),
                     onClick = {
                         interestsDraft = selectedInterests
                         interestsSheetOpen = true
                     },
                 )
-                ProfileDivider()
-                ProfileRow(
-                    title = "Шифрование и безопасность",
-                    subtitle = "E2EE · отпечаток ключа устройства",
-                    onClick = { securityDialogOpen = true },
-                )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+
+            // ===== Карточка «Шифрование E2EE · Включено» с отпечатком 4×4 =====
+            E2eeCard(
+                fingerprint = deviceFingerprint,
+                symbols = emptyList(),
+                enabled = e2eeReady,
+                title = "Шифрование E2EE",
+                statusText = if (e2eeReady) "Включено" else "Ожидание ключа",
+                footer = "Личные сообщения шифруются на устройстве (ECDH P-256 + AES-256-GCM) и расшифровываются только у собеседника.",
+                onClick = { securityDialogOpen = true },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            Spacer(Modifier.height(12.dp))
 
             // ===== Блок 2: QR-код профиля · Архив чатов =====
             ProfileBlock(modifier = Modifier.padding(horizontal = 16.dp)) {
                 ProfileRow(
                     title = "QR-код профиля",
                     subtitle = "@${session.username}",
+                    icon = Icons.Rounded.Edit,
+                    tint = Color(0xFF0891B2),
                     onClick = { qrDialogOpen = true },
                 )
                 ProfileDivider()
                 ProfileRow(
                     title = "Архив чатов",
                     subtitle = "Архивированные диалоги",
+                    icon = Icons.Rounded.ChevronRight,
+                    tint = Color(0xFF64748B),
                     onClick = { archiveDialogOpen = true },
                 )
             }
@@ -821,7 +881,7 @@ fun MyProfileScreen(
     }
 }
 
-/** Строгий белый блок профиля (скругление 16.dp, без цветных рамок). */
+/** Сгруппированная карточка профиля (скругление 18.dp, тонкая обводка 0.6.dp). */
 @Composable
 private fun ProfileBlock(
     modifier: Modifier = Modifier,
@@ -829,7 +889,8 @@ private fun ProfileBlock(
 ) {
     Surface(
         color = Paper,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, CardBorder),
         shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -837,26 +898,38 @@ private fun ProfileBlock(
     }
 }
 
-/** Строка-пункт профиля с тонкой стрелкой. */
+/** Строка-пункт профиля с цветной иконкой в мягкой квадратной подложке (как в iOS Settings). */
 @Composable
 private fun ProfileRow(
     title: String,
     subtitle: String = "",
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.ChevronRight,
+    tint: Color = RoyalBlue,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = InkMain,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
             )
             if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -883,8 +956,8 @@ private fun ProfileRow(
 private fun ProfileDivider() {
     HorizontalDivider(
         color = Hairline,
-        thickness = 0.5.dp,
-        modifier = Modifier.padding(start = 16.dp),
+        thickness = 0.6.dp,
+        modifier = Modifier.padding(start = 60.dp),
     )
 }
 

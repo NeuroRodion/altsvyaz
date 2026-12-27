@@ -43,7 +43,7 @@ object PrefsManager {
 
     /** 4 акцента цвета своих сообщений. */
     val bubbleAccents: List<BubbleAccent> = listOf(
-        BubbleAccent("blue", "Синий", "#1A6DFF"),
+        BubbleAccent("blue", "Синий", "#2563EB"),
         BubbleAccent("emerald", "Изумрудный", "#0D9488"),
         BubbleAccent("indigo", "Индиго", "#4F46E5"),
         BubbleAccent("graphite", "Графит", "#1E293B"),
@@ -128,7 +128,7 @@ object PrefsManager {
         "emerald" -> 0xFF0D9488
         "indigo" -> 0xFF4F46E5
         "graphite" -> 0xFF1E293B
-        else -> 0xFF1A6DFF
+        else -> 0xFF2563EB
     }
 
     fun currentTheme(): BgTheme = bgThemes.getOrElse(bgTheme) { bgThemes[0] }

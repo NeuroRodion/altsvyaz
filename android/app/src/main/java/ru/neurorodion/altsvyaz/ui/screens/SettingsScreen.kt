@@ -134,6 +134,7 @@ import ru.neurorodion.altsvyaz.ui.components.scaleTo256
 import ru.neurorodion.altsvyaz.ui.theme.AllAltPalettes
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.CardBorder
 import ru.neurorodion.altsvyaz.ui.theme.Error
 import ru.neurorodion.altsvyaz.ui.theme.AltThemeState
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
@@ -575,6 +576,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.AccountCircle,
                         title = "Мой профиль",
+                        iconTint = RoyalBlue,
                         onClick = onOpenMyProfile,
                     )
                     // Резервный код восстановления пароля ALT-XXXX-XXXX
@@ -583,7 +585,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionIcon(Icons.Rounded.Key)
+                        SectionIcon(Icons.Rounded.Key, Color(0xFFF59E0B))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -632,6 +634,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Favorite,
                         title = "Избранное",
+                        iconTint = Color(0xFFEF4444),
                         subtitle = "Заметки и файлы",
                         onClick = { onOpenChat(session.userKey, "Избранное") },
                     )
@@ -639,12 +642,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.VolumeUp,
                         title = "Уведомления и звуки",
+                        iconTint = Color(0xFF7C3AED),
                         onClick = { notifOpen = true },
                     )
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Palette,
                         title = "Оформление",
+                        iconTint = Color(0xFFF59E0B),
                         subtitle = if (AltThemeState.dark) "Тёмная" else "Светлая",
                         onClick = { appearanceOpen = true },
                     )
@@ -652,6 +657,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Folder,
                         title = "Данные и память",
+                        iconTint = Color(0xFF0891B2),
                         onClick = { dataOpen = true },
                     )
                 }
@@ -664,6 +670,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Lock,
                         title = "Безопасность и защита",
+                        iconTint = Color(0xFF2563EB),
                         subtitle = "E2EE, отпечаток ключа, антифрод",
                         onClick = { securityDialogOpen = true },
                     )
@@ -671,12 +678,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Shield,
                         title = "Конфиденциальность",
+                        iconTint = Color(0xFF7C3AED),
                         onClick = onOpenPrivacy,
                     )
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Lock,
                         title = "Кто может писать мне",
+                        iconTint = Color(0xFFF59E0B),
                         subtitle = when (dmPrivacy) {
                             "contacts" -> "Только собеседники"
                             "nobody" -> "Никто"
@@ -691,7 +700,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionIcon(Icons.Rounded.Shield)
+                        SectionIcon(Icons.Rounded.Shield, Color(0xFF7C3AED))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -724,7 +733,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionIcon(Icons.Rounded.Verified)
+                        SectionIcon(Icons.Rounded.Verified, Color(0xFF16A34A))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -758,6 +767,7 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Devices,
                         title = "Устройства",
+                        iconTint = Color(0xFF0891B2),
                         onClick = {
                             devicesOpen = true
                             devicesMsg = ""
@@ -858,7 +868,7 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SectionIcon(Icons.Rounded.Delete)
+                        SectionIcon(Icons.Rounded.Delete, Color(0xFFEF4444))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -883,12 +893,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Rounded.SupportAgent,
                         title = "Помощь и поддержка",
+                        iconTint = Color(0xFF16A34A),
                         onClick = onOpenSupport,
                     )
                     SettingsDivider()
                     SettingsRow(
                         icon = Icons.Rounded.Info,
                         title = "Политика конфиденциальности",
+                        iconTint = Color(0xFF64748B),
                         onClick = { policyOpen = true },
                     )
                 }
@@ -1895,14 +1907,17 @@ private fun SettingsSectionLabel(text: String) {
 }
 
 @Composable
-private fun SectionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun SectionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color = RoyalBlue,
+) {
     Box(
         modifier = Modifier
             .size(32.dp)
-            .background(RoyalBlue.copy(alpha = 0.10f), RoundedCornerShape(8.dp)),
+            .background(tint.copy(alpha = 0.13f), RoundedCornerShape(9.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = RoyalBlue, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1910,7 +1925,9 @@ private fun SectionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
 private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         color = Paper,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.6.dp, CardBorder),
+        shadowElevation = 0.dp,
         modifier = modifier,
         tonalElevation = 0.dp,
     ) {
@@ -1924,7 +1941,7 @@ private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -
 private fun SettingsDivider() {
     HorizontalDivider(
         color = Hairline,
-        thickness = 0.5.dp,
+        thickness = 0.6.dp,
         modifier = Modifier.padding(start = 60.dp),
     )
 }
@@ -1935,6 +1952,7 @@ private fun SettingsRow(
     title: String,
     subtitle: String = "",
     subtitleAccent: Boolean = false,
+    iconTint: Color = RoyalBlue,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1944,7 +1962,7 @@ private fun SettingsRow(
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SectionIcon(icon)
+        SectionIcon(icon, iconTint)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

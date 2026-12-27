@@ -79,9 +79,9 @@ data class AltPalette(
 val RoyalBluePalette = AltPalette(
     key = "royal",
     title = "Фирменный синий",
-    subtitle = "#1A6DFF → #0D55D8",
-    gradientStart = Color(0xFF1A6DFF),
-    gradientEnd = Color(0xFF0D55D8),
+    subtitle = "#2563EB → #1D4ED8",
+    gradientStart = BrandBlueStart,
+    gradientEnd = BrandBlueEnd,
     accent = LightAccent,
     accentDark = LightAccentEnd,
     headerText = Color.White,
@@ -90,11 +90,11 @@ val RoyalBluePalette = AltPalette(
 val EmeraldPalette = AltPalette(
     key = "emerald",
     title = "Фирменный синий",
-    subtitle = "#1A6DFF → #0D55D8",
-    gradientStart = Color(0xFF1A6DFF),
-    gradientEnd = Color(0xFF0D55D8),
-    accent = Color(0xFF1A6DFF),
-    accentDark = Color(0xFF0D55D8),
+    subtitle = "#2563EB → #1D4ED8",
+    gradientStart = BrandBlueStart,
+    gradientEnd = BrandBlueEnd,
+    accent = BrandBlueStart,
+    accentDark = BrandBlueEnd,
     headerText = Color.White,
 )
 

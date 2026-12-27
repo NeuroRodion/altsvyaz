@@ -109,8 +109,10 @@ import ru.neurorodion.altsvyaz.ui.components.formatShortStatus
 import ru.neurorodion.altsvyaz.ui.components.isRecentlyOnline
 import ru.neurorodion.altsvyaz.ui.components.loadImageFromUri
 import ru.neurorodion.altsvyaz.ui.components.pressSpring
+import ru.neurorodion.altsvyaz.ui.components.TypingStatusRow
 import ru.neurorodion.altsvyaz.ui.theme.AltType
 import ru.neurorodion.altsvyaz.ui.theme.Background
+import ru.neurorodion.altsvyaz.ui.theme.CardBorder
 import ru.neurorodion.altsvyaz.ui.theme.Error
 import ru.neurorodion.altsvyaz.ui.theme.Hairline
 import ru.neurorodion.altsvyaz.ui.theme.InkMain
@@ -557,8 +559,9 @@ fun ChatsScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Paper),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Paper)
+                            .border(0.6.dp, CardBorder, RoundedCornerShape(18.dp)),
                         contentPadding = PaddingValues(bottom = 4.dp),
                     ) {
                         itemsIndexed(rowsFiltered) { index, item ->
@@ -636,6 +639,7 @@ fun ChatsScreen(
                                             else -> Color(0xFF64748B)
                                         },
                                         subtitleWeight = if (peerTypingNow || p.isOnline) FontWeight.Medium else FontWeight.Normal,
+                                        typing = peerTypingNow,
                                         avatarSeed = name.ifEmpty { p.code },
                                         avatarUrl = p.avatarUrl,
                                         isChannel = false,
@@ -1563,6 +1567,7 @@ private fun ChatRow(
     subtitle: String,
     subtitleColor: Color = InkSecondary,
     subtitleWeight: FontWeight = FontWeight.Normal,
+    typing: Boolean = false,
     avatarSeed: String,
     avatarUrl: String = "",
     isChannel: Boolean,
@@ -1640,7 +1645,15 @@ private fun ChatRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            if (onlineDot && subtitle.contains("в сети")) {
+            if (typing) {
+                // Собеседник печатает: анимированные три синие точки + «печатает...»
+                // вместо текста последнего сообщения (как в Telegram / iOS).
+                TypingStatusRow(
+                    dotSize = 5.dp,
+                    bounce = 3.dp,
+                    textColor = Color(0xFF2563EB),
+                )
+            } else if (onlineDot && subtitle.contains("в сети")) {
                 // Точка 7.dp #22C55E прямо перед «в сети»; сам статус — #1A6DFF.
                 val prefix = subtitle.substringBefore("в сети").trimEnd(' ', '·')
                 Row(
