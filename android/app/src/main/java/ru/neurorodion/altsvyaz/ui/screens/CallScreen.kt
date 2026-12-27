@@ -176,9 +176,12 @@ fun CallScreen(
     // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
     // каждые 2 секунды (обновляет TTL 35 с на сервере и WS-событие у получателя,
     // если первый запрос потерялся при плохой сети). Останавливается при ответе/сбросе.
-    LaunchedEffect(roomId, isCaller, answered, peerKey) {
-        if (!isCaller || answered) return@LaunchedEffect
-        while (!answered && remoteEnded == null && callError == null) {
+    // Медиа-соединение (connected) тоже считается ответом — даже если WS-событие
+    // call_answer потерялось, звонок не зависает на «Вызов...».
+    val callActive = answered || connected
+    LaunchedEffect(roomId, isCaller, callActive, peerKey) {
+        if (!isCaller || callActive) return@LaunchedEffect
+        while (!answered && !connected && remoteEnded == null && callError == null) {
             try {
                 repository.callInvite(
                     peer = peerKey,
@@ -195,8 +198,8 @@ fun CallScreen(
 
     // Гудки ожидания у звонящего (аудио и видео), пока идёт «Вызов...».
     // Отменяются мгновенно при ответе, ошибке, отклонении или сбросе.
-    LaunchedEffect(roomId, isCaller, answered, callError, remoteEnded) {
-        if (!isCaller || answered || callError != null || remoteEnded != null) return@LaunchedEffect
+    LaunchedEffect(roomId, isCaller, callActive, callError, remoteEnded) {
+        if (!isCaller || callActive || callError != null || remoteEnded != null) return@LaunchedEffect
         var tone: ToneGenerator? = null
         try {
             tone = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 85)
@@ -279,8 +282,8 @@ fun CallScreen(
     }
 
     // Живой таймер разговора стартует строго после ответа собеседника (или при принятии).
-    LaunchedEffect(answered, roomId) {
-        if (!answered) {
+    LaunchedEffect(callActive, roomId) {
+        if (!callActive) {
             seconds = 0
             return@LaunchedEffect
         }
@@ -399,7 +402,7 @@ fun CallScreen(
             } else "Запрос разрешений…"
         callError != null -> "Звонок недоступен"
         webView == null -> "Подготовка…"
-        !answered -> "Вызов..."
+        !callActive -> "Вызов..."
         else -> formatCallDuration(seconds)
     }
 

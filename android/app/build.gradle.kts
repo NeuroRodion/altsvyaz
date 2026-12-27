@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,8 +12,8 @@ android {
         applicationId = "ru.neurorodion.altsvyaz"
         minSdk = 24
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.1.3"
+        versionCode = 16
+        versionName = "2.1.4"
     }
 
     flavorDimensions += "edition"
@@ -22,10 +22,12 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".site"
             buildConfigField("boolean", "HAS_PRO_TAB", "true")
+            buildConfigField("boolean", "IS_RUSTORE", "false")
         }
         create("rustore") {
             dimension = "edition"
             buildConfigField("boolean", "HAS_PRO_TAB", "false")
+            buildConfigField("boolean", "IS_RUSTORE", "true")
         }
     }
 

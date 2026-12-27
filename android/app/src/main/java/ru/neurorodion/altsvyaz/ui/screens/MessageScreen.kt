@@ -366,11 +366,11 @@ fun MessageScreen(
         }
     }
 
-    // Расшифровка текста личного сообщения (обычный текст — безопасный fallback).
-    fun decryptForDisplay(raw: String, pk: String): String {
-        if (!CryptoE2EE.isE2ee(raw)) return raw
-        return CryptoE2EE.decrypt(context, session.userKey, pk, raw) ?: "🔒 Зашифрованное сообщение"
-    }
+    // Расшифровка текста личного сообщения: сырой шифротекст никогда не показываем.
+    fun decryptForDisplay(raw: String, pk: String): String =
+        ru.neurorodion.altsvyaz.data.CryptoManager.decryptForDisplay(
+            context, session.userKey, pk, raw,
+        )
 
     suspend fun loadUnpaused() {
         try {
@@ -559,22 +559,52 @@ fun MessageScreen(
                         loadUnpaused()
                     }
                     else -> {
-                        // E2EE 100% личных сообщений: шифруем на телефоне до отправки на сервер.
+                        // E2EE 100% личных сообщений (бесплатно для всех): текст шифруется
+                        // на телефоне ключом собеседника ДО отправки — сервер хранит только шифротекст.
                         var pk = peerPublicKey
                         if (pk.isBlank()) {
                             // Первая попытка: публикуем свой ключ и подтягиваем свежий peer_public_key.
                             try { repository.publishOwnKey(context) } catch (_: Exception) { }
                             try {
                                 val (_, peer2) = repository.dmMessages(code)
-                                pk = (peer2?.get("public_key") as? String) ?: ""
+                                pk = (peer2?.get("public_key") as? String)?.trim() ?: ""
                                 if (pk.isNotBlank()) peerPublicKey = pk
                             } catch (_: Exception) { }
+                            if (pk.isBlank()) {
+                                // Резерв: публичный ключ отдаёт и карточка пользователя.
+                                try {
+                                    val prof = repository.userProfile(
+                                        userKey = peerUserKey,
+                                        username = peerUsername,
+                                    )
+                                    pk = prof?.optString("public_key", "")?.trim() ?: ""
+                                    if (pk.isNotBlank()) peerPublicKey = pk
+                                } catch (_: Exception) { }
+                            }
                         }
-                        // Если у собеседника ещё нет E2EE-ключа, отправляем обычный текст:
-                        // сервер хранит его зашифрованным (AES-256-GCM) и отдаёт собеседнику.
-                        val wireText = if (trimmed.isNotBlank() && !CryptoE2EE.isE2ee(trimmed) && pk.isNotBlank()) {
-                            CryptoE2EE.encrypt(context, session.userKey, pk, trimmed) ?: trimmed
-                        } else trimmed
+                        val wireText: String = when {
+                            trimmed.isBlank() -> ""
+                            ru.neurorodion.altsvyaz.data.CryptoManager.isEncrypted(trimmed) -> trimmed
+                            else -> {
+                                val enc = if (pk.isNotBlank()) {
+                                    ru.neurorodion.altsvyaz.data.CryptoManager.encrypt(
+                                        context, session.userKey, pk, trimmed,
+                                    )
+                                } else null
+                                if (enc == null) {
+                                    // Не отправляем личный текст открытым: ждём, пока собеседник
+                                    // опубликует ключ (он публикуется автоматически при открытии чата).
+                                    dropOptimistic(optimisticId)
+                                    Toast.makeText(
+                                        context,
+                                        "Собеседник ещё не подключил шифрование. Попросите его открыть чат.",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                    return@launch
+                                }
+                                enc
+                            }
+                        }
                         // Сгорающее сообщение: таймер применяется только к текстовым личным сообщениям.
                         val msgTtl = if (!isChannel && !isUserChannel && trimmed.isNotBlank()) ttlSec else 0
                         val (resp, ok) = repository.sendDm(code, wireText, attachmentB64, attachType, durationMs, msgTtl)

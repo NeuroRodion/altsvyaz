@@ -339,6 +339,16 @@ class Session(context: Context) {
         get() = getBooleanSafe(KEY_PHOTO_VISIBLE, true)
         set(v) = sp.edit().putBoolean(KEY_PHOTO_VISIBLE, v).apply()
 
+    /** АльтСвязь PRO: скрыть фото профиля от посторонних (не из контактов/переписки). */
+    var hidePhotoFromStrangers: Boolean
+        get() = getBooleanSafe(KEY_HIDE_PHOTO_FROM_STRANGERS, false)
+        set(v) = sp.edit().putBoolean(KEY_HIDE_PHOTO_FROM_STRANGERS, v).apply()
+
+    /** АльтСвязь PRO: запретить входящие звонки от незнакомцев. */
+    var denyStrangersCalls: Boolean
+        get() = getBooleanSafe(KEY_DENY_STRANGERS_CALLS, false)
+        set(v) = sp.edit().putBoolean(KEY_DENY_STRANGERS_CALLS, v).apply()
+
     /** Основной цвет мессенджера: royal | emerald | violet | coral. */
     var themeMode: String
         get() = getStringSafe(KEY_THEME, "royal") ?: "royal"
@@ -778,6 +788,8 @@ class Session(context: Context) {
             // Список сохранённых аккаунтов (saved_profiles) и возрастная отметка НЕ стираются:
             // после выхода на экране входа доступна карточка «Быстрый вход».
             .putBoolean(KEY_INVISIBLE, false)
+            .putBoolean(KEY_HIDE_PHOTO_FROM_STRANGERS, false)
+            .putBoolean(KEY_DENY_STRANGERS_CALLS, false)
             .commit()
     }
 
@@ -819,6 +831,8 @@ class Session(context: Context) {
         private const val KEY_SOUNDS = "sounds_on"
         private const val KEY_PUSH = "push_service_enabled"
         private const val KEY_PHOTO_VISIBLE = "profile_photo_visible"
+        private const val KEY_HIDE_PHOTO_FROM_STRANGERS = "hide_photo_from_strangers"
+        private const val KEY_DENY_STRANGERS_CALLS = "deny_strangers_calls"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_DARK = "dark_theme"
         private const val KEY_FONT_SCALE = "font_scale"

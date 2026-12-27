@@ -46,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
@@ -155,6 +157,7 @@ fun SettingsScreen(
     onOpenMyProfile: () -> Unit = {},
     onOpenEditProfile: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    onOpenPro: () -> Unit = {},
     onOpenSupport: () -> Unit = {},
     onOpenChat: (code: String, title: String) -> Unit = { _, _ -> },
     onAccountSwitched: () -> Unit = {},
@@ -195,6 +198,76 @@ fun SettingsScreen(
     var dmPrivacyOpen by remember { mutableStateOf(false) }
     var dmPrivacy by remember { mutableStateOf(session.dmPrivacy) }
     var notifyNewLogins by remember { mutableStateOf(session.notifyNewLogins) }
+    // АльтСвязь PRO: расширенная приватность (невидимка, скрытие фото, звонки от знакомых).
+    var isPro by remember { mutableStateOf(session.profileIsPro) }
+    var invisible by remember { mutableStateOf(session.isInvisible) }
+    var hidePhotoFromStrangers by remember { mutableStateOf(session.hidePhotoFromStrangers) }
+    var denyStrangersCalls by remember { mutableStateOf(session.denyStrangersCalls) }
+    // Информационная шторка для сборки RuStore (без сторонних кнопок оплаты).
+    var proSheetTitle by remember { mutableStateOf("") }
+    val proUnlocked = isPro || session.isCreator
+
+    LaunchedEffect(Unit) {
+        if (!session.isCreator) {
+            try { repository.proStatus() } catch (_: Exception) { }
+        }
+        isPro = session.profileIsPro
+        invisible = session.isInvisible
+        hidePhotoFromStrangers = session.hidePhotoFromStrangers
+        denyStrangersCalls = session.denyStrangersCalls
+    }
+
+    fun onProPrivacyRequested(featureTitle: String) {
+        if (proUnlocked) return
+        if (BuildConfig.IS_RUSTORE) {
+            proSheetTitle = featureTitle
+        } else {
+            onOpenPro()
+        }
+    }
+
+    fun saveProPrivacy(
+        invisibleValue: Boolean,
+        hidePhotoValue: Boolean,
+        denyCallsValue: Boolean,
+    ) {
+        val prevInvisible = session.isInvisible
+        val prevHide = session.hidePhotoFromStrangers
+        val prevDeny = session.denyStrangersCalls
+        invisible = invisibleValue
+        hidePhotoFromStrangers = hidePhotoValue
+        denyStrangersCalls = denyCallsValue
+        session.isInvisible = invisibleValue
+        session.hidePhotoFromStrangers = hidePhotoValue
+        session.denyStrangersCalls = denyCallsValue
+        scope.launch {
+            try {
+                val (resp, ok) = repository.updatePrivacy(
+                    invisible = invisibleValue,
+                    hidePhotoFromStrangers = hidePhotoValue,
+                    denyStrangersCalls = denyCallsValue,
+                )
+                if (!ok) {
+                    invisible = prevInvisible
+                    hidePhotoFromStrangers = prevHide
+                    denyStrangersCalls = prevDeny
+                    session.isInvisible = prevInvisible
+                    session.hidePhotoFromStrangers = prevHide
+                    session.denyStrangersCalls = prevDeny
+                    val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось сохранить настройку"
+                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                }
+            } catch (_: Exception) {
+                invisible = prevInvisible
+                hidePhotoFromStrangers = prevHide
+                denyStrangersCalls = prevDeny
+                session.isInvisible = prevInvisible
+                session.hidePhotoFromStrangers = prevHide
+                session.denyStrangersCalls = prevDeny
+                Toast.makeText(context, "Нет связи с сервером", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var devicesOpen by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<ru.neurorodion.altsvyaz.data.DeviceInfo>>(emptyList()) }
     var devicesBusy by remember { mutableStateOf(false) }
@@ -599,6 +672,55 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Shield,
                         title = "Конфиденциальность",
                         onClick = onOpenPrivacy,
+                    )
+                    SettingsDivider()
+                    // ----- АльтСвязь PRO: расширенная приватность -----
+                    ProPrivacyToggleRow(
+                        icon = Icons.Rounded.VisibilityOff,
+                        title = "Скрыть статус «в сети» и время захода (Режим невидимки)",
+                        subtitle = "Другие видят вас офлайн и не видят время последнего визита",
+                        checked = invisible && proUnlocked,
+                        proBadge = !proUnlocked,
+                        accent = palette.accent,
+                        onToggle = {
+                            if (!proUnlocked) {
+                                onProPrivacyRequested("Режим невидимки")
+                            } else {
+                                saveProPrivacy(!invisible, hidePhotoFromStrangers, denyStrangersCalls)
+                            }
+                        },
+                    )
+                    SettingsDivider()
+                    ProPrivacyToggleRow(
+                        icon = Icons.Rounded.CameraAlt,
+                        title = "Скрыть фотографию профиля от посторонних",
+                        subtitle = "Фото профиля видят только собеседники и контакты",
+                        checked = hidePhotoFromStrangers && proUnlocked,
+                        proBadge = !proUnlocked,
+                        accent = palette.accent,
+                        onToggle = {
+                            if (!proUnlocked) {
+                                onProPrivacyRequested("Скрытие фото профиля")
+                            } else {
+                                saveProPrivacy(invisible, !hidePhotoFromStrangers, denyStrangersCalls)
+                            }
+                        },
+                    )
+                    SettingsDivider()
+                    ProPrivacyToggleRow(
+                        icon = Icons.Rounded.PhoneDisabled,
+                        title = "Запретить звонки от незнакомцев",
+                        subtitle = "Звонки смогут совершать только собеседники из ваших чатов",
+                        checked = denyStrangersCalls && proUnlocked,
+                        proBadge = !proUnlocked,
+                        accent = palette.accent,
+                        onToggle = {
+                            if (!proUnlocked) {
+                                onProPrivacyRequested("Запрет звонков от незнакомцев")
+                            } else {
+                                saveProPrivacy(invisible, hidePhotoFromStrangers, !denyStrangersCalls)
+                            }
+                        },
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -1212,6 +1334,64 @@ fun SettingsScreen(
                     TextButton(onClick = { dmPrivacyOpen = false }, modifier = Modifier.fillMaxWidth()) {
                         Text("Закрыть", color = palette.accent, fontWeight = FontWeight.SemiBold)
                     }
+                }
+            }
+        }
+    }
+
+    // RuStore: аккуратная информационная шторка вместо сторонних кнопок оплаты.
+    if (proSheetTitle.isNotEmpty() && BuildConfig.IS_RUSTORE) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { proSheetTitle = "" },
+            sheetState = sheetState,
+            containerColor = Paper,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .background(palette.accent.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = palette.accent, modifier = Modifier.size(26.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "АльтСвязь PRO",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = InkMain,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    proSheetTitle,
+                    style = AltType.Caption,
+                    color = palette.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Доступно с подпиской АльтСвязь PRO (активируется в профиле на сайте)",
+                    style = AltType.Body,
+                    color = InkSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = { proSheetTitle = "" },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text("Понятно", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1862,6 +2042,66 @@ private fun ToggleRow(
                 checkedTrackColor = paletteAccent(),
                 uncheckedThumbColor = InkSecondary,
                 uncheckedTrackColor = InkSecondary.copy(0.20f),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ProPrivacyToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    proBadge: Boolean,
+    accent: Color,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionIcon(icon)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = AltType.Body,
+                    color = InkMain,
+                    maxLines = 3,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (proBadge) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(accent, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "PRO",
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp,
+                        )
+                    }
+                }
+            }
+            Text(subtitle, style = AltType.Caption, color = InkSecondary)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = accent,
             ),
         )
     }

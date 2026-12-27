@@ -110,19 +110,28 @@ class NetworkRepository(private val session: Session) {
         Json.bool(o, "ok")
     }
 
-    /** «Кто может писать мне»: all | contacts | nobody, и переключатель уведомлений о входах. */
+    /** «Кто может писать мне»: all | contacts | nobody, уведомления о входах и PRO-приватность. */
     suspend fun updatePrivacy(
         dmPrivacy: String? = null,
         notifyNewLogins: Boolean? = null,
+        invisible: Boolean? = null,
+        hidePhotoFromStrangers: Boolean? = null,
+        denyStrangersCalls: Boolean? = null,
     ): Pair<JSONObject?, Boolean> = withContext(Dispatchers.IO) {
         val o = JSONObject()
         if (dmPrivacy != null) o.put("dm_privacy", dmPrivacy)
         if (notifyNewLogins != null) o.put("notify_new_logins", notifyNewLogins)
+        if (invisible != null) o.put("invisible", invisible)
+        if (hidePhotoFromStrangers != null) o.put("hide_photo_from_strangers", hidePhotoFromStrangers)
+        if (denyStrangersCalls != null) o.put("deny_strangers_calls", denyStrangersCalls)
         val raw = ApiClient.request("POST", "/api/privacy/update", o.toString(), session.userKey, session.deviceFp)
         val resp = Json.obj(raw)
         if (Json.bool(resp, "ok")) {
             if (dmPrivacy != null) session.dmPrivacy = dmPrivacy
             if (notifyNewLogins != null) session.notifyNewLogins = notifyNewLogins
+            if (invisible != null) session.isInvisible = invisible
+            if (hidePhotoFromStrangers != null) session.hidePhotoFromStrangers = hidePhotoFromStrangers
+            if (denyStrangersCalls != null) session.denyStrangersCalls = denyStrangersCalls
         }
         resp to Json.bool(resp, "ok")
     }
@@ -762,6 +771,13 @@ class NetworkRepository(private val session: Session) {
         if (o.has("notify_new_logins")) session.notifyNewLogins = o.optBoolean("notify_new_logins", true)
         if (o.has("recovery_code")) session.recoveryCode = Json.get(o, "recovery_code")
         if (o.has("is_pro")) session.profileIsPro = o.optBoolean("is_pro", false)
+        if (o.has("invisible")) session.isInvisible = o.optBoolean("invisible", false)
+        if (o.has("hide_photo_from_strangers")) {
+            session.hidePhotoFromStrangers = o.optBoolean("hide_photo_from_strangers", false)
+        }
+        if (o.has("deny_strangers_calls")) {
+            session.denyStrangersCalls = o.optBoolean("deny_strangers_calls", false)
+        }
         // Флаги верификации и создателя — строго из ответа сервера для текущего аккаунта.
         if (o.has("is_verified") || o.has("verified")) {
             session.isVerified = o.optBoolean("is_verified", false) || o.optBoolean("verified", false)
@@ -831,11 +847,28 @@ class NetworkRepository(private val session: Session) {
         resp to Json.bool(resp, "ok")
     }
 
+    /** Полный ответ /api/pro/status: тарифы, срок подписки и статус PRO. */
+    suspend fun proInfo(): JSONObject? = withContext(Dispatchers.IO) {
+        val raw = ApiClient.request("GET", "/api/pro/status", null, session.userKey, session.deviceFp)
+        val o = Json.obj(raw)
+        if (Json.bool(o, "ok")) {
+            val active = o.optJSONObject("pro")?.optBoolean("is_pro", false) == true
+            session.profileIsPro = active
+            session.syncCurrentAccount()
+        }
+        o
+    }
+
     suspend fun proStatus(): Boolean = withContext(Dispatchers.IO) {
         val raw = ApiClient.request("GET", "/api/pro/status", null, session.userKey, session.deviceFp)
         val o = Json.obj(raw)
         val pro = o.optJSONObject("pro")
-        pro?.optBoolean("is_pro", false) == true
+        val active = pro?.optBoolean("is_pro", false) == true
+        if (Json.bool(o, "ok")) {
+            session.profileIsPro = active
+            session.syncCurrentAccount()
+        }
+        active
     }
 
     suspend fun limits(): Pair<String?, Boolean> = withContext(Dispatchers.IO) {

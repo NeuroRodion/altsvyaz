@@ -108,6 +108,7 @@ import ru.neurorodion.altsvyaz.ui.screens.EditProfileScreen
 import ru.neurorodion.altsvyaz.ui.screens.MessageScreen
 import ru.neurorodion.altsvyaz.ui.screens.MyProfileScreen
 import ru.neurorodion.altsvyaz.ui.screens.PrivacySecurityScreen
+import ru.neurorodion.altsvyaz.ui.screens.ProSubscriptionScreen
 import ru.neurorodion.altsvyaz.ui.screens.ProfileData
 import ru.neurorodion.altsvyaz.ui.screens.SettingsScreen
 import ru.neurorodion.altsvyaz.ui.screens.SupportScreen
@@ -184,6 +185,7 @@ fun MainApp() {
     var editProfileOpen by remember { mutableStateOf(false) }
     var profileRefreshKey by remember { mutableStateOf(0) }
     var privacyOpen by remember { mutableStateOf(false) }
+    var proOpen by remember { mutableStateOf(false) }
     var supportOpen by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(0) }
     // Создатель никогда не ограничивается возрастным барьером:
@@ -211,6 +213,27 @@ fun MainApp() {
         ageOk = session.isCreator || session.ageOk
     }
 
+    // Принятие входящего звонка: обязательно отправляем POST /api/calls/answer,
+    // чтобы вызывающий телефон сразу получил сигнал call_answer и оба WebView
+    // начали обмен offer/answer/ICE без ожидания таймаута.
+    fun acceptIncomingCall(inc: IncomingCallInfo) {
+        incomingCall = null
+        callAnswered = true
+        activeCall = ActiveCallInfo(
+            title = inc.fromName,
+            peerKey = inc.fromKey,
+            room = inc.room,
+            audioOnly = inc.audioOnly,
+            isCaller = false,
+            avatarUrl = "",
+        )
+        scope.launch {
+            try {
+                repository.callAnswer(inc.fromKey, inc.room, inc.audioOnly)
+            } catch (_: Exception) { }
+        }
+    }
+
     // Разрешения на микрофон/камеру при принятии входящего звонка (нативный WebRTC).
     val callPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -221,19 +244,7 @@ fun MainApp() {
             val micOk = perms[android.Manifest.permission.RECORD_AUDIO] == true
             val camOk = inc.audioOnly || perms[android.Manifest.permission.CAMERA] == true
             if (micOk && camOk) {
-                scope.launch {
-                    try { repository.callAnswer(inc.fromKey, inc.room, inc.audioOnly) } catch (_: Exception) { }
-                }
-                incomingCall = null
-                callAnswered = true
-                activeCall = ActiveCallInfo(
-                    title = inc.fromName,
-                    peerKey = inc.fromKey,
-                    room = inc.room,
-                    audioOnly = inc.audioOnly,
-                    isCaller = false,
-                    avatarUrl = "",
-                )
+                acceptIncomingCall(inc)
             } else {
                 Toast.makeText(
                     context,
@@ -707,6 +718,7 @@ fun MainApp() {
                                         onOpenMyProfile = { myProfileOpen = true },
                                         onOpenEditProfile = { editProfileOpen = true },
                                         onOpenPrivacy = { privacyOpen = true },
+                                        onOpenPro = { proOpen = true },
                                         onOpenSupport = { supportOpen = true },
                                         onOpenChat = { code, title ->
                                             chatOpen = ChatTarget(code = code, title = title)
@@ -863,6 +875,13 @@ fun MainApp() {
                     },
                 )
             }
+            NestedSlideScreen(visible = proOpen, label = "pro-transition") {
+                ProSubscriptionScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { proOpen = false },
+                )
+            }
             NestedSlideScreen(visible = supportOpen, label = "support-transition") {
                 SupportScreen(
                     session = session,
@@ -974,7 +993,6 @@ fun MainApp() {
                     confirmButton = {
                         Button(
                             onClick = {
-                                pendingAcceptCall = inc
                                 val needed = if (inc.audioOnly) {
                                     arrayOf(android.Manifest.permission.RECORD_AUDIO)
                                 } else {
@@ -983,7 +1001,17 @@ fun MainApp() {
                                         android.Manifest.permission.CAMERA,
                                     )
                                 }
-                                callPermLauncher.launch(needed)
+                                // Если разрешения уже выданы, не ждём диалог — принимаем сразу,
+                                // и callAnswer уходит на сервер немедленно.
+                                val alreadyGranted = needed.all { perm ->
+                                    context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+                                }
+                                if (alreadyGranted) {
+                                    acceptIncomingCall(inc)
+                                } else {
+                                    pendingAcceptCall = inc
+                                    callPermLauncher.launch(needed)
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue),
