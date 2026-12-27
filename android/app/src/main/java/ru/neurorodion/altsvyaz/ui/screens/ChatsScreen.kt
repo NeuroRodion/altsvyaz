@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -92,11 +93,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.DeviceUtils
 import ru.neurorodion.altsvyaz.data.Channel
+import ru.neurorodion.altsvyaz.data.CryptoManager
 import ru.neurorodion.altsvyaz.data.LocalStore
 import ru.neurorodion.altsvyaz.data.NetworkRepository
 import ru.neurorodion.altsvyaz.data.Person
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.data.Story
+import ru.neurorodion.altsvyaz.data.cleanDisplayName
+import ru.neurorodion.altsvyaz.data.safeMessageText
+import ru.neurorodion.altsvyaz.ui.components.humanUsername
 import ru.neurorodion.altsvyaz.net.Config
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
 import ru.neurorodion.altsvyaz.ui.components.BrandAvatar
@@ -173,6 +178,7 @@ fun ChatsScreen(
     }
 
     var activePeople by remember { mutableStateOf(ChatsMemoryCache.activePeople) }
+    var localPreviews by remember { mutableStateOf(emptyMap<String, String>()) }
     var catalog by remember { mutableStateOf(ChatsMemoryCache.catalog) }
     var channels by remember { mutableStateOf(ChatsMemoryCache.channels) }
     var selectedFilter by remember { mutableStateOf(0) } // 0=Все, 1=Личные, 2=Каналы
@@ -229,6 +235,7 @@ fun ChatsScreen(
             val (obj, _) = repository.supportMessages()
             supportUnread = obj?.optInt("unread_count", 0) ?: 0
         } catch (_: Exception) { }
+        localPreviews = try { LocalStore.loadPreviews(context, session.userKey) } catch (_: Exception) { emptyMap() }
         loading = false
         applyCache()
     }
@@ -565,9 +572,7 @@ fun ChatsScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Paper)
-                            .border(0.6.dp, CardBorder, RoundedCornerShape(18.dp)),
+                            .background(Paper),
                         contentPadding = PaddingValues(bottom = 4.dp),
                     ) {
                         itemsIndexed(rowsFiltered) { index, item ->
@@ -606,7 +611,11 @@ fun ChatsScreen(
                                 )
                                 is RowItem.PersonItem -> {
                                     val p = item.person
-                                    val name = p.nick.ifEmpty { p.code }
+                                    val humanNick = humanUsername(p.nick)
+                                    val name = cleanDisplayName(
+                                        humanNick.ifBlank { humanUsername(p.username) }.ifBlank { p.code },
+                                        "Пользователь",
+                                    )
                                     // «печатает...» приходит мгновенно по WebSocket (typingPeers, TTL 4 с)
                                     // и не затирается фоновым обновлением списка чатов.
                                     val nowMs = typingNow
@@ -622,26 +631,33 @@ fun ChatsScreen(
                                             until > nowMs && k.trim().trimStart('@').lowercase() in peerKeys
                                         }
                                     }
-                                    // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим
-                                    // Medium, офлайн — короткая серая подпись без слова «в сети»
-                                    // («была 5 мин назад», «был 2 ч назад», «была вчера в HH:mm»).
-                                    // Статус считается ТОЛЬКО единым formatPresenceStatus
-                                    // от текущего времени устройства по last_seen_ts.
-                                    val status = when {
-                                        peerTypingNow -> "печатает..."
-                                        else -> formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
+                                    // Превью последнего сообщения: серверное (расшифровываем E2EE)
+                                    // или локально закэшированное из открытого диалога.
+                                    val serverPreview = remember(p.lastMessage, p.publicKey, session.userKey) {
+                                        val raw = p.lastMessage
+                                        when {
+                                            raw.isBlank() -> ""
+                                            CryptoManager.isEncrypted(raw) ->
+                                                CryptoManager.decryptForDisplay(context, session.userKey, p.publicKey, raw)
+                                            else -> safeMessageText(raw)
+                                        }
                                     }
+                                    val localPreview = listOf(p.code, p.userKey, p.username, "@${p.username}")
+                                        .filter { it.isNotBlank() }
+                                        .firstNotNullOfOrNull { localPreviews[LocalStore.dialogKey(it)] }
+                                        .orEmpty()
+                                    val lastPreview = serverPreview.ifBlank { localPreview }
+                                    val status = formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
                                     val isCreatorPerson = DeviceUtils.isCreator(p.username)
                                     ChatRow(
                                         title = name,
                                         subtitle = when {
                                             peerTypingNow -> "печатает..."
-                                            p.username.isNotBlank() -> "@${p.username}" + (if (status.isNotEmpty()) " · $status" else "")
-                                            else -> status
+                                            lastPreview.isNotBlank() -> lastPreview
+                                            else -> if (p.isOnline) "в сети" else status
                                         },
                                         subtitleColor = when {
-                                            peerTypingNow -> Color(0xFF1A6DFF)
-                                            p.isOnline -> Color(0xFF1A6DFF)
+                                            peerTypingNow || p.isOnline -> Color(0xFF1A6DFF)
                                             else -> Color(0xFF64748B)
                                         },
                                         subtitleWeight = if (peerTypingNow || p.isOnline) FontWeight.Medium else FontWeight.Normal,
@@ -651,8 +667,9 @@ fun ChatsScreen(
                                         isChannel = false,
                                         showVerified = p.verified || isCreatorPerson,
                                         online = p.isOnline,
-                                        onlineDot = p.isOnline && !peerTypingNow,
+                                        onlineDot = false,
                                         time = chatTime(p.lastSeenAt),
+                                        unreadCount = p.unreadCount,
                                         selected = selectedKeys.contains(p.userKey),
                                         deleteMode = deleteMode,
                                         onClick = {
@@ -1103,7 +1120,10 @@ private fun SearchOverlay(
                                 }
                             }
                             itemsIndexed(filtered, key = { index, p -> "${p.userKey.ifBlank { p.code }}_$index" }) { index, p ->
-                                val name = p.nick.ifEmpty { p.code }
+                                val name = cleanDisplayName(
+                                    humanUsername(p.nick).ifBlank { humanUsername(p.username) }.ifBlank { p.code },
+                                    "Пользователь",
+                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1582,18 +1602,20 @@ private fun ChatRow(
     online: Boolean,
     onlineDot: Boolean = false,
     time: String = "",
+    unreadCount: Int = 0,
     selected: Boolean,
     deleteMode: Boolean,
     onClick: () -> Unit,
     onToggleSelect: () -> Unit,
 ) {
     val bitmap = remember(avatarUrl) { decodeBase64Image(avatarUrl) }
+    // Чистая строка списка чатов в стиле свежего Telegram: без рамок и обводок.
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(Paper)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (deleteMode && !isChannel) {
@@ -1626,79 +1648,73 @@ private fun ChatRow(
                 modifier = Modifier.size(54.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    style = AltType.ItemTitle,
-                    color = InkMain,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (showVerified) {
-                    VerifiedBadge(
-                        size = 16.dp,
-                        tint = RoyalBlue,
-                        modifier = Modifier.padding(start = 4.dp),
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title,
+                        style = AltType.ItemTitle,
+                        color = InkMain,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (showVerified) {
+                        VerifiedBadge(
+                            size = 16.dp,
+                            tint = RoyalBlue,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
                 if (time.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Text(time, style = AltType.Meta, color = InkTertiary, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(2.dp))
-            if (typing) {
-                // Собеседник печатает: анимированные три синие точки + «печатает...»
-                // вместо текста последнего сообщения (как в Telegram / iOS).
-                TypingStatusRow(
-                    dotSize = 5.dp,
-                    bounce = 3.dp,
-                    textColor = Color(0xFF2563EB),
-                )
-            } else if (onlineDot && subtitle.contains("в сети")) {
-                // Точка 7.dp #22C55E прямо перед «в сети»; сам статус — #1A6DFF.
-                val prefix = subtitle.substringBefore("в сети").trimEnd(' ', '·')
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (prefix.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (typing) {
+                        // Собеседник печатает: анимированные три синие точки + «печатает...».
+                        TypingStatusRow(
+                            dotSize = 5.dp,
+                            bounce = 3.dp,
+                            textColor = Color(0xFF2563EB),
+                        )
+                    } else {
                         Text(
-                            "$prefix · ",
+                            subtitle,
                             style = AltType.Caption,
-                            color = Color(0xFF64748B),
-                            fontWeight = FontWeight.Normal,
+                            color = subtitleColor,
+                            fontWeight = subtitleWeight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (unreadCount > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                            .background(RoyalBlue, CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (unreadCount > 99) "99+" else "$unreadCount",
+                            style = AltType.Meta,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
                     }
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF22C55E)),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "в сети",
-                        style = AltType.Caption,
-                        color = Color(0xFF1A6DFF),
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
                 }
-            } else {
-                Text(
-                    subtitle,
-                    style = AltType.Caption,
-                    color = subtitleColor,
-                    fontWeight = subtitleWeight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

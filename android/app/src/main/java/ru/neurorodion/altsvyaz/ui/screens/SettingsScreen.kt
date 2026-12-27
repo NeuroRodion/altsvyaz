@@ -453,34 +453,30 @@ fun SettingsScreen(
             // ---------- Карточка профиля (не кликабельная: «Мой профиль» открывается
             // только пунктом списка ниже) ----------
             item {
-                SectionCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
+                SectionCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .clickable { avatarViewerOpen = true },
                             contentAlignment = Alignment.Center,
                         ) {
                             AvatarCircle(
                                 seed = displayName.ifEmpty { username },
-                                size = 64,
+                                size = 56,
                                 bitmap = avatarBitmap,
-                                modifier = Modifier.size(64.dp),
+                                modifier = Modifier.size(56.dp),
                             )
                             if (avatarBusy) {
                                 Box(
-                                    modifier = Modifier.size(64.dp).background(Color.Black.copy(0.35f), CircleShape),
+                                    modifier = Modifier.size(56.dp).background(Color.Black.copy(0.35f), CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                                 }
                             }
                         }
@@ -528,12 +524,10 @@ fun SettingsScreen(
                                     maxLines = 1,
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text("ID: ${session.userKey.take(8).uppercase()}", style = AltType.Meta, color = InkTertiary)
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
@@ -572,7 +566,7 @@ fun SettingsScreen(
             // ---------- Аккаунт ----------
             item {
                 SettingsSectionLabel("Аккаунт")
-                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SectionCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
                         icon = Icons.Rounded.AccountCircle,
                         title = "Мой профиль",
@@ -630,7 +624,7 @@ fun SettingsScreen(
             // ---------- Основное ----------
             item {
                 SettingsSectionLabel("Основное")
-                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SectionCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
                         icon = Icons.Rounded.Favorite,
                         title = "Избранное",
@@ -666,7 +660,7 @@ fun SettingsScreen(
             // ---------- Конфиденциальность и безопасность ----------
             item {
                 SettingsSectionLabel("Конфиденциальность и безопасность")
-                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SectionCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
                         icon = Icons.Rounded.Lock,
                         title = "Безопасность и защита",
@@ -889,7 +883,7 @@ fun SettingsScreen(
             // ---------- Помощь ----------
             item {
                 SettingsSectionLabel("Помощь")
-                SectionCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SectionCard(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
                         icon = Icons.Rounded.SupportAgent,
                         title = "Помощь и поддержка",
@@ -908,11 +902,10 @@ fun SettingsScreen(
 
             // ---------- Выход ----------
             item {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
                 SectionCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
                         .clickable { logoutConfirm = true },
                 ) {
                     Row(
@@ -1902,7 +1895,7 @@ private fun SettingsSectionLabel(text: String) {
         text,
         style = AltType.SectionLabel,
         color = InkSecondary,
-        modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
     )
 }
 
@@ -1913,20 +1906,20 @@ private fun SectionIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(32.dp)
-            .background(tint.copy(alpha = 0.13f), RoundedCornerShape(9.dp)),
+            .size(30.dp)
+            .background(tint.copy(alpha = 0.13f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
     }
 }
 
+/** Плоская секция настроек в стиле Telegram: белый фон, без рамок и лишних блоков. */
 @Composable
 private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         color = Paper,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.6.dp, CardBorder),
+        shape = RoundedCornerShape(0.dp),
         shadowElevation = 0.dp,
         modifier = modifier,
         tonalElevation = 0.dp,
@@ -1941,8 +1934,8 @@ private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -
 private fun SettingsDivider() {
     HorizontalDivider(
         color = Hairline,
-        thickness = 0.6.dp,
-        modifier = Modifier.padding(start = 60.dp),
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(start = 58.dp),
     )
 }
 
@@ -1959,7 +1952,7 @@ private fun SettingsRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SectionIcon(icon, iconTint)

@@ -415,6 +415,9 @@ class NetworkRepository(private val session: Session) {
                     hasConversation = true,
                     verified = p.optBoolean("verified", false) || p.optBoolean("is_verified", false),
                     publicKey = Json.get(p, "public_key"),
+                    lastMessage = p.optJSONObject("last_message")?.let { Json.get(it, "text") }
+                        ?: p.optString("last_message", ""),
+                    unreadCount = p.optInt("unread_count", 0),
                 )
             )
         }

@@ -121,8 +121,11 @@ import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.data.AntiScamGuard
 import androidx.compose.material.icons.rounded.ContentCopy
 import ru.neurorodion.altsvyaz.data.CryptoE2EE
+import ru.neurorodion.altsvyaz.data.LocalStore
 import ru.neurorodion.altsvyaz.data.Message
 import ru.neurorodion.altsvyaz.data.NetworkRepository
+import ru.neurorodion.altsvyaz.data.cleanDisplayName
+import ru.neurorodion.altsvyaz.data.safeMessageText
 import ru.neurorodion.altsvyaz.data.PrefsManager
 import ru.neurorodion.altsvyaz.data.Session
 import ru.neurorodion.altsvyaz.ui.components.AvatarCircle
@@ -186,8 +189,36 @@ fun MessageScreen(
     // Чат с самим собой — «Избранное» (Заметки и файлы): открывается по своему userKey.
     val isSelf = !isChannel && !isUserChannel &&
         session.userKey.isNotBlank() && target.code == session.userKey
-    val chatTitle = if (isSelf) "Избранное" else target.title.ifBlank { peerTitle }
+    val chatTitle = when {
+        isSelf -> "Избранное"
+        isChannel -> target.title.ifBlank { peerTitle }.ifBlank { "АльтСвязь · Новости" }
+        isUserChannel -> cleanDisplayName(target.title.ifBlank { peerTitle }, "Канал")
+        else -> cleanDisplayName(target.title.ifBlank { peerTitle }, "Пользователь")
+    }
     val code = if (target.code.startsWith("userchannel:")) "" else target.code
+    // Единый ключ локального кэша диалога (последние 50 сообщений + превью).
+    val chatCacheKey = when {
+        isChannel -> "channel"
+        isUserChannel -> "userchannel:${userChannelId ?: 0L}"
+        else -> LocalStore.dialogKey(code.ifBlank { target.code })
+    }
+    val cachedInit = remember(chatCacheKey, session.userKey) {
+        try { LocalStore.loadMessages(context, session.userKey, chatCacheKey) } catch (_: Exception) { emptyList() }
+    }
+    fun Message.toUiMessage() = UiMessage(
+        id = id,
+        text = safeMessageText(text),
+        mine = mine,
+        nick = cleanDisplayName(senderNick, ""),
+        created = created,
+        attachmentB64 = attachmentB64,
+        attachmentType = attachmentType,
+        durationMs = durationMs,
+        ttlSec = ttlSec,
+        expiresAt = expiresAt,
+        reaction = reaction,
+        reactionBy = reactionBy,
+    )
     // Единый нормализатор идентификатора собеседника: без @, в нижнем регистре.
     fun normPeerId(raw: String?): String = (raw ?: "").trim().removePrefix("@").trim().lowercase()
 
@@ -214,7 +245,9 @@ fun MessageScreen(
             session.channelAuthorMode
         )
 
-    var messages by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
+    // Мгновенное открытие: кэшированные сообщения показываются на первом кадре (0 мс)
+    // без спиннера, свежие с сервера тихо подгружаются в фоне.
+    var messages by remember(chatCacheKey) { mutableStateOf(cachedInit.map { it.toUiMessage() }) }
     // Оптимистично добавленные исходящие сообщения (мгновенная отправка до ответа сервера).
     // Не затираются фоновым опросом /api/dm, пока сервер не подтвердил отправку.
     var pendingOptimistic by remember { mutableStateOf<List<UiMessage>>(emptyList()) }
@@ -298,7 +331,7 @@ fun MessageScreen(
         mutableStateOf(antiScamPeerId.isNotBlank() && AntiScamGuard.isBlocked(context, antiScamPeerId))
     }
     var input by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember(chatCacheKey) { mutableStateOf(cachedInit.isEmpty()) }
     var lastSoundMsgId by remember { mutableStateOf(-1L) }
     val chatIdForMute = target.code
 
@@ -512,7 +545,7 @@ fun MessageScreen(
                     messages = if (posts.size < 2) starter else posts.map {
                         UiMessage(
                             id = it.id,
-                            text = it.text,
+                            text = safeMessageText(it.text),
                             mine = false,
                             nick = "АльтСвязь · Новости",
                             created = "",
@@ -525,7 +558,7 @@ fun MessageScreen(
                 isUserChannel -> {
                     val ch = repository.channels().firstOrNull { it.id == userChannelId }
                     userChannelOwnerKey = ch?.ownerKey ?: ""
-                    messages = ch?.posts?.map { UiMessage(it.id, it.text, false, ch.title, "") } ?: emptyList()
+                    messages = ch?.posts?.map { UiMessage(it.id, safeMessageText(it.text), false, ch.title, "") } ?: emptyList()
                     loading = false
                 }
                 else -> {
@@ -550,9 +583,9 @@ fun MessageScreen(
                     messages = msgs.map {
                         UiMessage(
                             it.id,
-                            decryptIncoming(it.text, pk),
+                            safeMessageText(decryptIncoming(it.text, pk)),
                             it.mine,
-                            it.senderNick,
+                            cleanDisplayName(it.senderNick, ""),
                             it.created,
                             it.attachmentB64,
                             it.attachmentType,
@@ -1158,6 +1191,47 @@ fun MessageScreen(
         }
     }
 
+    // Кэшируем последние 50 сообщений диалога и превью для списка чатов:
+    // при следующем открытии чат показывается мгновенно (0 мс), без спиннера.
+    LaunchedEffect(messages, loading, chatCacheKey) {
+        if (loading) return@LaunchedEffect
+        try {
+            val positive = messages.filter { it.id > 0L }
+            if (positive.isNotEmpty()) {
+                LocalStore.saveMessages(
+                    context,
+                    session.userKey,
+                    chatCacheKey,
+                    positive.map {
+                        Message(
+                            id = it.id,
+                            text = safeMessageText(it.text),
+                            mine = it.mine,
+                            senderNick = it.nick,
+                            created = it.created,
+                            attachmentB64 = it.attachmentB64,
+                            attachmentType = it.attachmentType,
+                            durationMs = it.durationMs,
+                            ttlSec = it.ttlSec,
+                            expiresAt = it.expiresAt,
+                            reaction = it.reaction,
+                            reactionBy = it.reactionBy,
+                        )
+                    },
+                )
+                val last = positive.last()
+                val preview = when {
+                    last.text.isNotBlank() -> last.text
+                    last.attachmentType == "image" -> "📷 Фото"
+                    last.attachmentType == "audio" -> "🎤 Голосовое сообщение"
+                    last.attachmentType == "video_note" -> "⭕ Видеосообщение"
+                    else -> ""
+                }
+                if (preview.isNotBlank()) LocalStore.savePreview(context, session.userKey, chatCacheKey, preview)
+            }
+        } catch (_: Exception) { }
+    }
+
     // Имя текущей комнаты для серверных событий удаления (message_deleted).
     val realtimeRoom = when {
         isChannel -> "channel"
@@ -1207,9 +1281,9 @@ fun MessageScreen(
                         val mine = senderKey == myKey
                         val fresh = UiMessage(
                             id = mid,
-                            text = decryptIncoming(m.optString("text", "")),
+                            text = safeMessageText(decryptIncoming(m.optString("text", ""))),
                             mine = mine,
-                            nick = m.optString("sender_nick", ""),
+                            nick = cleanDisplayName(m.optString("sender_nick", ""), ""),
                             created = m.optString("created", ""),
                             attachmentB64 = m.optString("attachment_b64", ""),
                             attachmentType = m.optString("attachment_type", "text").ifEmpty { "text" },
@@ -1281,9 +1355,9 @@ fun MessageScreen(
                         toAdd.add(
                             UiMessage(
                                 id = m.id,
-                                text = decryptIncoming(m.text),
+                                text = safeMessageText(decryptIncoming(m.text)),
                                 mine = m.mine,
-                                nick = m.senderNick,
+                                nick = cleanDisplayName(m.senderNick, ""),
                                 created = m.created,
                                 attachmentB64 = m.attachmentB64,
                                 attachmentType = m.attachmentType,
@@ -1622,7 +1696,7 @@ fun MessageScreen(
     Scaffold(
         containerColor = Background,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(Background).statusBarsPadding()) {
+            Column(modifier = Modifier.fillMaxWidth().background(Paper).statusBarsPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1673,21 +1747,6 @@ fun MessageScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                // Синяя галочка в шапке: «АльтСвязь · Новости», «Поддержка»
-                                // и верифицированные люди. У «Избранного» галочки нет.
-                                val headerVerified = when {
-                                    isSelf -> false
-                                    isChannel -> true
-                                    isUserChannel -> false
-                                    else -> peerVerified || DeviceUtils.isCreator(code, target.title)
-                                }
-                                if (headerVerified) {
-                                    VerifiedBadge(
-                                        size = 16.dp,
-                                        tint = RoyalBlue,
-                                        modifier = Modifier.padding(start = 4.dp),
-                                    )
-                                }
                             }
                             if (isChannel || isUserChannel) {
                                 val roomSubtitle = when {
@@ -1716,7 +1775,7 @@ fun MessageScreen(
                                     peerLastSeen = peerLastSeen,
                                     peerGender = peerGender,
                                     presenceTick = presenceTick,
-                                    showLock = true,
+                                    showLock = false,
                                 )
                             }
                         }

@@ -16,6 +16,10 @@ data class Person(
     val hasConversation: Boolean = false,
     val verified: Boolean = false,
     val publicKey: String = "",
+    /** Превью последнего сообщения из /api/chats (может быть e2ee-строкой — расшифровывается в UI). */
+    val lastMessage: String = "",
+    /** Количество непрочитанных сообщений диалога. */
+    val unreadCount: Int = 0,
 )
 
 data class Channel(

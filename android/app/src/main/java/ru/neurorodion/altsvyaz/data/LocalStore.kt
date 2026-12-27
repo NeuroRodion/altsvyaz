@@ -15,10 +15,52 @@ object LocalStore {
     private const val PREFS_NAME = "altsvyaz_local_store"
     private const val KEY_CHATS_PREFIX = "chats_v2_"
     private const val KEY_DELETED_PREFIX = "deleted_peers_v1_"
+    private const val KEY_MSGS_PREFIX = "msgs_v1_"
+    private const val KEY_PREVIEWS_PREFIX = "previews_v1_"
     private const val MAX_AVATAR_STORED_CHARS = 24_000
+    private const val MAX_CACHED_MESSAGES = 50
+    private const val MAX_CACHED_ATTACHMENT_CHARS = 12_000
+
+    /** Нормализованный ключ диалога для кэша сообщений/превью. */
+    fun dialogKey(raw: String): String =
+        raw.trim().removePrefix("@").trim().lowercase().ifBlank { "default" }
+
+    private val TECH_KEY_REGEX = Regex("^(u_[a-z0-9_-]+|pa-[a-z0-9]{4}|guest[a-z0-9_-]*)$", RegexOption.IGNORE_CASE)
+
+    /** Технический идентификатор (U_..., PA-XXXX, guest, чистые цифры) нельзя показывать пользователю. */
+    fun isTechnicalKeyText(raw: String?): Boolean {
+        val s = (raw ?: "").trim().removePrefix("@").trim()
+        if (s.isEmpty()) return true
+        if (TECH_KEY_REGEX.matches(s)) return true
+        if (s.all { it.isDigit() }) return true
+        return false
+    }
+
+    /** Человеческое имя для отображения: никогда не технический ключ и не e2ee-строка. */
+    fun cleanDisplayName(raw: String?, fallback: String = "Пользователь"): String {
+        val s = (raw ?: "").trim().removePrefix("@").trim()
+        if (s.isEmpty()) return fallback
+        if (s.startsWith("e2ee:", ignoreCase = true)) return fallback
+        if (isTechnicalKeyText(s)) return fallback
+        return s
+    }
+
+    /** Безопасный текст сообщения/превью: сырой шифртекст e2ee:… никогда не показывается. */
+    fun safeMessageText(raw: String): String {
+        val trimmed = raw.trimStart()
+        if (trimmed.startsWith("e2ee:", ignoreCase = true)) return "🔒 Зашифрованное сообщение"
+        if (trimmed.isNotEmpty() && trimmed.length <= 48 && isTechnicalKeyText(trimmed)) return ""
+        return raw
+    }
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun msgsKey(userKey: String, chatKey: String): String =
+        KEY_MSGS_PREFIX + userKey.ifBlank { "default" }.trim() + "_" + dialogKey(chatKey)
+
+    private fun previewsKey(userKey: String): String =
+        KEY_PREVIEWS_PREFIX + userKey.ifBlank { "default" }.trim()
 
     private fun chatsKey(userKey: String): String =
         KEY_CHATS_PREFIX + userKey.ifBlank { "default" }.trim()
@@ -135,6 +177,8 @@ object LocalStore {
                         hasConversation = o.optBoolean("hasConversation", true),
                         verified = o.optBoolean("verified", false),
                         publicKey = o.optString("publicKey", ""),
+                        lastMessage = o.optString("lastMessage", ""),
+                        unreadCount = o.optInt("unreadCount", 0),
                     )
                 )
             }
@@ -164,6 +208,8 @@ object LocalStore {
                 o.put("hasConversation", p.hasConversation)
                 o.put("verified", p.verified)
                 o.put("publicKey", p.publicKey)
+                o.put("lastMessage", p.lastMessage)
+                o.put("unreadCount", p.unreadCount)
                 arr.put(o)
             }
             prefs(context).edit().putString(chatsKey(userKey), arr.toString()).apply()
@@ -218,6 +264,8 @@ object LocalStore {
                     hasConversation = r.hasConversation || c.hasConversation,
                     verified = r.verified || c.verified,
                     publicKey = r.publicKey.ifBlank { c.publicKey },
+                    lastMessage = r.lastMessage.ifBlank { c.lastMessage },
+                    unreadCount = r.unreadCount,
                 )
             } else {
                 r
@@ -231,4 +279,116 @@ object LocalStore {
         }
         return result
     }
+
+    // ---------- Кэш последних сообщений диалога (мгновенное открытие чата) ----------
+
+    /** Загружает последние сохранённые сообщения диалога (до 50) для показа за 0 мс. */
+    fun loadMessages(context: Context, userKey: String, chatKey: String): List<Message> {
+        val raw = try {
+            prefs(context).getString(msgsKey(userKey, chatKey), "") ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<Message>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optLong("id", 0L)
+                if (id == 0L) continue
+                out.add(
+                    Message(
+                        id = id,
+                        text = safeMessageText(o.optString("text", "")),
+                        mine = o.optBoolean("mine", false),
+                        senderNick = o.optString("nick", ""),
+                        created = o.optString("created", ""),
+                        attachmentB64 = o.optString("attachment_b64", ""),
+                        attachmentType = o.optString("attachment_type", "text").ifEmpty { "text" },
+                        durationMs = o.optInt("duration_ms", 0),
+                        ttlSec = o.optInt("ttl_sec", 0),
+                        expiresAt = o.optDouble("expires_at", 0.0),
+                        reaction = o.optString("reaction", ""),
+                        reactionBy = o.optString("reaction_by", ""),
+                    )
+                )
+            }
+            out.sortedBy { it.id }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Сохраняет последние 50 сообщений диалога (уже расшифрованный для показа текст). */
+    fun saveMessages(context: Context, userKey: String, chatKey: String, messages: List<Message>) {
+        try {
+            val arr = JSONArray()
+            messages.filter { it.id > 0L }.sortedBy { it.id }.takeLast(MAX_CACHED_MESSAGES).forEach { m ->
+                val o = JSONObject()
+                o.put("id", m.id)
+                o.put("text", safeMessageText(m.text))
+                o.put("mine", m.mine)
+                o.put("nick", cleanDisplayName(m.senderNick, ""))
+                o.put("created", m.created)
+                // Крупные вложения не раздуваем в SharedPreferences.
+                o.put(
+                    "attachment_b64",
+                    if (m.attachmentB64.length <= MAX_CACHED_ATTACHMENT_CHARS) m.attachmentB64 else "",
+                )
+                o.put("attachment_type", if (m.attachmentB64.length <= MAX_CACHED_ATTACHMENT_CHARS) m.attachmentType else "text")
+                o.put("duration_ms", m.durationMs)
+                o.put("ttl_sec", m.ttlSec)
+                o.put("expires_at", m.expiresAt)
+                o.put("reaction", m.reaction)
+                o.put("reaction_by", m.reactionBy)
+                arr.put(o)
+            }
+            prefs(context).edit().putString(msgsKey(userKey, chatKey), arr.toString()).apply()
+        } catch (_: Exception) {
+            // Кэш — best-effort.
+        }
+    }
+
+    /** Превью последнего сообщения для списка чатов: chatKey -> текст. */
+    fun loadPreviews(context: Context, userKey: String): Map<String, String> {
+        val raw = try {
+            prefs(context).getString(previewsKey(userKey), "") ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+        if (raw.isBlank()) return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val out = HashMap<String, String>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = safeMessageText(o.optString(k, ""))
+                if (v.isNotBlank()) out[k] = v
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** Обновляет превью диалога для списка чатов. */
+    fun savePreview(context: Context, userKey: String, chatKey: String, text: String) {
+        try {
+            val p = prefs(context)
+            val dict = try { JSONObject(p.getString(previewsKey(userKey), "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+            val cleaned = safeMessageText(text).trim()
+            if (cleaned.isNotEmpty()) dict.put(dialogKey(chatKey), cleaned.take(160))
+            p.edit().putString(previewsKey(userKey), dict.toString()).apply()
+        } catch (_: Exception) {
+            // Кэш — best-effort.
+        }
+    }
 }
+
+/** Короткие псевдонимы для импорта из UI-экранов. */
+fun cleanDisplayName(raw: String?, fallback: String = "Пользователь"): String =
+    LocalStore.cleanDisplayName(raw, fallback)
+
+fun safeMessageText(raw: String): String = LocalStore.safeMessageText(raw)
