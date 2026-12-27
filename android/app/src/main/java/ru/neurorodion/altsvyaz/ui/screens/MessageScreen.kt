@@ -611,7 +611,14 @@ fun MessageScreen(
                         if (!ok) {
                             dropOptimistic(optimisticId)
                             val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось отправить сообщение"
-                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            // Никогда не показываем пользователю «слишком много попыток»
+                            // при обычной отправке сообщения — молча возвращаем текст в поле.
+                            val low = err.lowercase()
+                            if (!low.contains("слишком много") && !low.contains("too many") && !low.contains("429")) {
+                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            } else {
+                                input = trimmed
+                            }
                         } else {
                             if (msgTtl > 0) ttlSec = 0
                             val serverMsg = resp?.optJSONObject("message")
@@ -1180,24 +1187,22 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «печатает...»: сразу шлём событие в открытый WebSocket (<50 мс),
-    // без задержек и HTTP; HTTP-запрос остаётся только резервом при разрыве WS.
+    // Живой индикатор «печатает...»: только через открытый WebSocket
+    // (RealtimeClient.sendJson), не чаще одного раза в 2 секунды.
+    // HTTP-резерв убран, ошибки/тосты при наборе никогда не показываются.
     var lastTypingSentAt by remember { mutableStateOf(0L) }
     LaunchedEffect(input) {
         if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastTypingSentAt >= 400L) {
+            if (nowMs - lastTypingSentAt >= 2000L) {
                 lastTypingSentAt = nowMs
                 val target = peerUserKey.ifBlank { code }
-                val sent = try {
+                try {
                     RealtimeClient.sendJson(org.json.JSONObject().apply {
                         put("type", "typing")
                         put("to", target)
                     })
-                } catch (_: Exception) { false }
-                if (!sent) {
-                    try { repository.sendTyping(code) } catch (_: Exception) { }
-                }
+                } catch (_: Exception) { }
             }
         }
     }

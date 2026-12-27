@@ -173,15 +173,16 @@ fun CallScreen(
         }
     }
 
-    // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
-    // каждые 2 секунды (обновляет TTL 35 с на сервере и WS-событие у получателя,
-    // если первый запрос потерялся при плохой сети). Останавливается при ответе/сбросе.
+    // Дозвон без спама: POST /api/calls/invite один раз при старте звонка
+    // и максимум один повтор через 4 секунды, если ответа всё ещё нет
+    // (на случай потери первого запроса при плохой сети). Без цикла каждые 2 сек.
     // Медиа-соединение (connected) тоже считается ответом — даже если WS-событие
     // call_answer потерялось, звонок не зависает на «Вызов...».
     val callActive = answered || connected
     LaunchedEffect(roomId, isCaller, callActive, peerKey) {
         if (!isCaller || callActive) return@LaunchedEffect
-        while (!answered && !connected && remoteEnded == null && callError == null) {
+        if (answered || connected || remoteEnded != null || callError != null) return@LaunchedEffect
+        suspend fun sendInviteOnce() {
             try {
                 repository.callInvite(
                     peer = peerKey,
@@ -192,7 +193,11 @@ fun CallScreen(
                     callType = if (audioOnly) "audio" else "video",
                 )
             } catch (_: Throwable) { }
-            delay(2000)
+        }
+        sendInviteOnce()
+        delay(4000)
+        if (!answered && !connected && remoteEnded == null && callError == null) {
+            sendInviteOnce()
         }
     }
 
