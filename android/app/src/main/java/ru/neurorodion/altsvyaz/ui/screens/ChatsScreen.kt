@@ -534,13 +534,20 @@ fun ChatsScreen(
                                     // и не затирается фоновым обновлением списка чатов.
                                     val nowMs = typingNow
                                     val peerTypingNow = p.isTyping || run {
+                                        val uname = p.username.trim().lowercase().removePrefix("@")
                                         val keys = listOf(
                                             p.userKey,
-                                            p.username.lowercase(),
-                                            p.code.lowercase(),
-                                            "@" + p.username.lowercase(),
+                                            p.userKey.trim().lowercase(),
+                                            uname,
+                                            "@$uname",
+                                            p.code.trim().lowercase(),
                                         )
-                                        keys.any { k -> k.isNotBlank() && (typingPeers[k] ?: 0L) > nowMs }
+                                        keys.any { k ->
+                                            k.isNotBlank() && (
+                                                ((typingPeers[k] ?: 0L) > nowMs) ||
+                                                    ((typingPeers[k.lowercase()] ?: 0L) > nowMs)
+                                                )
+                                        }
                                     }
                                     // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим
                                     // Medium, офлайн — короткая серая подпись без слова «в сети»

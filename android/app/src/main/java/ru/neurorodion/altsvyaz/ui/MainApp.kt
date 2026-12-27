@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import ru.neurorodion.altsvyaz.BuildConfig
 import ru.neurorodion.altsvyaz.call.CallSignalBus
 import ru.neurorodion.altsvyaz.data.LoginAlert
 import ru.neurorodion.altsvyaz.net.RealtimeClient
@@ -449,19 +450,26 @@ fun MainApp() {
         if (!onboarded) return@LaunchedEffect
         try {
             RealtimeClient.events.collect { ev ->
+                try {
                 when (ev.type) {
                     "typing" -> {
-                        val fromKey = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromKey = fromRaw.lowercase().removePrefix("@")
                         val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
                         val myUsername = session.username.trim().lowercase().removePrefix("@")
                         val nowMs = System.currentTimeMillis()
                         val until = nowMs + 4000L
                         val updated = typingPeers.toMutableMap()
-                        if (fromKey.isNotEmpty() && fromKey != session.userKey) updated[fromKey] = until
+                        if (fromRaw.isNotEmpty() && fromRaw != session.userKey) {
+                            updated[fromRaw] = until
+                            if (fromKey.isNotEmpty()) updated[fromKey] = until
+                        }
                         if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
                             updated[fromUsername] = until
                             updated["@$fromUsername"] = until
                         }
+                        if (peerId.isNotEmpty()) updated[peerId] = until
                         if (updated.keys != typingPeers.keys || fromKey.isNotEmpty() || fromUsername.isNotEmpty()) {
                             typingPeers = updated
                         }
@@ -510,8 +518,13 @@ fun MainApp() {
                         CallSignalBus.emit(ev.type, ev.json)
                     }
                 }
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
             }
-        } catch (_: Exception) { }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
     }
 
     // Звук входящего сообщения по WebSocket в любой части приложения (список чатов и т.д.).
@@ -521,22 +534,30 @@ fun MainApp() {
         var lastPlayedId = 0L
         try {
             RealtimeClient.events.collect { ev ->
-                if (ev.type == "new_message" || ev.type == "message") {
-                    val m = ev.json.optJSONObject("message") ?: return@collect
-                    val sender = m.optString("user_key", "")
-                    val mid = m.optLong("id", 0L)
-                    if (sender.isNotEmpty() && sender != session.userKey && mid != lastPlayedId) {
-                        if (mid > 0L) lastPlayedId = mid
-                        if (chatOpen == null) {
-                            val peerField = ev.json.optString("peer", "")
-                            try {
-                                MessageSoundPlayer.playIncoming(context, session, peerField)
-                            } catch (_: Exception) { }
+                try {
+                    if (ev.type == "new_message" || ev.type == "message") {
+                        val m = ev.json.optJSONObject("message") ?: return@collect
+                        val sender = m.optString("user_key", "")
+                        val mid = m.optLong("id", 0L)
+                        if (sender.isNotEmpty() && sender != session.userKey && mid != lastPlayedId) {
+                            if (mid > 0L) lastPlayedId = mid
+                            if (chatOpen == null) {
+                                val peerField = ev.json.optString("peer", "")
+                                try {
+                                    MessageSoundPlayer.playIncoming(context, session, peerField)
+                                } catch (t: Throwable) {
+                                    t.printStackTrace()
+                                }
+                            }
                         }
                     }
+                } catch (t: Throwable) {
+                    t.printStackTrace()
                 }
             }
-        } catch (_: Exception) { }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
     }
 
     // Надёжный резервный опрос входящих звонков (если WebSocket ещё переподключается):
@@ -718,7 +739,10 @@ fun MainApp() {
                                         onOpenMyProfile = { myProfileOpen = true },
                                         onOpenEditProfile = { editProfileOpen = true },
                                         onOpenPrivacy = { privacyOpen = true },
-                                        onOpenPro = { proOpen = true },
+                                        onOpenPro = {
+                                            // Экран оплаты PRO — только в site-сборке (не RuStore).
+                                            if (!BuildConfig.IS_RUSTORE) proOpen = true
+                                        },
                                         onOpenSupport = { supportOpen = true },
                                         onOpenChat = { code, title ->
                                             chatOpen = ChatTarget(code = code, title = title)
@@ -875,12 +899,14 @@ fun MainApp() {
                     },
                 )
             }
-            NestedSlideScreen(visible = proOpen, label = "pro-transition") {
-                ProSubscriptionScreen(
-                    session = session,
-                    repository = repository,
-                    onClose = { proOpen = false },
-                )
+            if (!BuildConfig.IS_RUSTORE) {
+                NestedSlideScreen(visible = proOpen, label = "pro-transition") {
+                    ProSubscriptionScreen(
+                        session = session,
+                        repository = repository,
+                        onClose = { proOpen = false },
+                    )
+                }
             }
             NestedSlideScreen(visible = supportOpen, label = "support-transition") {
                 SupportScreen(

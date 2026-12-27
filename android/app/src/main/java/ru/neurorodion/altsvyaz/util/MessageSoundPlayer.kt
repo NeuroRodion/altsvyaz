@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.RingtoneManager
 import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import ru.neurorodion.altsvyaz.data.Session
 import kotlin.math.PI
 import kotlin.math.exp
@@ -35,8 +37,34 @@ object MessageSoundPlayer {
         return true
     }
 
-    @Synchronized
     fun playMessage(context: Context, session: Session?, chatId: String, incoming: Boolean) {
+        try {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                playMessageOnMain(context, session, chatId, incoming)
+            } else {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        playMessageOnMain(context, session, chatId, incoming)
+                    } catch (t: Throwable) {
+                        t.printStackTrace()
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
+    }
+
+    @Synchronized
+    private fun playMessageOnMain(context: Context, session: Session?, chatId: String, incoming: Boolean) {
+        try {
+            playMessageInternal(context, session, chatId, incoming)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
+    }
+
+    private fun playMessageInternal(context: Context, session: Session?, chatId: String, incoming: Boolean) {
         if (!canPlay(session, chatId)) return
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -85,7 +113,9 @@ object MessageSoundPlayer {
             t.write(pcm, 0, pcm.size)
             t.setVolume(if (incoming) 0.32f else 0.10f)
             t.play()
-        } catch (_: Exception) { }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
     }
 
     /** Мягкий двухтональный мелодичный сигнал входящего (~0.42 c). */

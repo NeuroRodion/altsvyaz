@@ -368,9 +368,14 @@ fun MessageScreen(
 
     // Расшифровка текста личного сообщения: сырой шифротекст никогда не показываем.
     fun decryptForDisplay(raw: String, pk: String): String =
-        ru.neurorodion.altsvyaz.data.CryptoManager.decryptForDisplay(
-            context, session.userKey, pk, raw,
-        )
+        try {
+            ru.neurorodion.altsvyaz.data.CryptoManager.decryptForDisplay(
+                context, session.userKey, pk, raw,
+            )
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            ru.neurorodion.altsvyaz.data.CryptoManager.LOCKED_PLACEHOLDER
+        }
 
     suspend fun loadUnpaused() {
         try {
@@ -434,7 +439,11 @@ fun MessageScreen(
                     try { repository.publishOwnKey(context) } catch (_: Exception) { }
                     val maxId = msgs.maxOfOrNull { it.id } ?: 0L
                     if (lastSoundMsgId > 0 && msgs.any { !it.mine && it.id > lastSoundMsgId }) {
-                        MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
+                        try {
+                            MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
+                        } catch (t: Throwable) {
+                            t.printStackTrace()
+                        }
                     }
                     if (lastSoundMsgId < 0) lastSoundMsgId = maxId else if (maxId > lastSoundMsgId) lastSoundMsgId = maxId
                     val pk = (peer?.get("public_key") as? String)?.ifBlank { peerPublicKey } ?: peerPublicKey
@@ -1079,6 +1088,7 @@ fun MessageScreen(
     LaunchedEffect(target.code, isChannel, isUserChannel) {
         try {
             RealtimeClient.events.collect { ev ->
+                try {
                 when (ev.type) {
                     "message_deleted" -> {
                         val mid = ev.json.optLong("message_id", ev.json.optLong("id", 0L))
@@ -1124,7 +1134,11 @@ fun MessageScreen(
                         )
                         messages = (messages + fresh).sortedBy { it.id }
                         if (!mine) {
-                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
+                            try {
+                                MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
+                            } catch (t: Throwable) {
+                                t.printStackTrace()
+                            }
                         }
                     }
                     "typing" -> {
@@ -1145,8 +1159,13 @@ fun MessageScreen(
                         }
                     }
                 }
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
             }
-        } catch (_: Exception) { }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
     }
 
     // Быстрый резервный синхрон новых сообщений открытого чата: раз в 1 секунду (since_id).
@@ -1179,7 +1198,11 @@ fun MessageScreen(
                     if (toAdd.isNotEmpty()) {
                         messages = (messages + toAdd).sortedBy { it.id }
                         if (toAdd.any { !it.mine }) {
-                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
+                            try {
+                                MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
+                            } catch (t: Throwable) {
+                                t.printStackTrace()
+                            }
                         }
                     }
                 }

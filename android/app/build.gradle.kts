@@ -12,8 +12,8 @@ android {
         applicationId = "ru.neurorodion.altsvyaz"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.1.5"
+        versionCode = 18
+        versionName = "2.1.6"
     }
 
     flavorDimensions += "edition"

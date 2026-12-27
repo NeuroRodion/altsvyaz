@@ -121,9 +121,14 @@ fun CallScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val requiredPermissions = remember(audioOnly) {
-        if (audioOnly) arrayOf(Manifest.permission.RECORD_AUDIO)
-        else arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+    val requiredPermissions = remember(audioOnly, isVideo) {
+        if (isVideo) {
+            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        } else if (audioOnly) {
+            arrayOf(Manifest.permission.RECORD_AUDIO)
+        } else {
+            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        }
     }
     fun hasAllPermissions(): Boolean = requiredPermissions.all {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
@@ -166,10 +171,14 @@ fun CallScreen(
     // Видеозвонок: сразу включаем громкую связь, чтобы собеседник и гудки шли через динамик.
     LaunchedEffect(roomId, isVideo) {
         if (isVideo) {
-            try { audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION } catch (_: Throwable) { }
-            try { audioManager?.isSpeakerphoneOn = true } catch (_: Throwable) { }
-            speakerOn = true
-            try { audioRouter.setSpeakerOn(true) } catch (_: Throwable) { }
+            try {
+                audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+                audioManager?.isSpeakerphoneOn = true
+                speakerOn = true
+                audioRouter.setSpeakerOn(true)
+            } catch (t: Throwable) {
+                t.printStackTrace()
+            }
         }
     }
 
@@ -212,10 +221,11 @@ fun CallScreen(
                 try { tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1200) } catch (_: Throwable) { }
                 delay(3000)
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            t.printStackTrace()
         } finally {
-            try { tone?.stopTone() } catch (_: Throwable) { }
-            try { tone?.release() } catch (_: Throwable) { }
+            try { tone?.stopTone() } catch (t: Throwable) { t.printStackTrace() }
+            try { tone?.release() } catch (t: Throwable) { t.printStackTrace() }
         }
     }
 
@@ -316,6 +326,12 @@ fun CallScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
                 setBackgroundColor(0xFF000000.toInt())
+                // Программный слой рендеринга: WebView с видео не падает на MIUI/слабых GPU.
+                try {
+                    setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -331,7 +347,9 @@ fun CallScreen(
                         try {
                             if (permissionsGranted) request.grant(request.resources)
                             else request.deny()
-                        } catch (_: Throwable) { }
+                        } catch (t: Throwable) {
+                            t.printStackTrace()
+                        }
                     }
 
                     override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
@@ -385,7 +403,11 @@ fun CallScreen(
                         }
                     }
                 }, "AltSvyazBridge")
-                loadUrl(url)
+                try {
+                    loadUrl(url)
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
             }
             webView = wv
         } catch (t: Throwable) {

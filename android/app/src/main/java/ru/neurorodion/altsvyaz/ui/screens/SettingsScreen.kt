@@ -220,9 +220,12 @@ fun SettingsScreen(
     fun onProPrivacyRequested(featureTitle: String) {
         if (proUnlocked) return
         if (BuildConfig.IS_RUSTORE) {
+            // RuStore-сборка: экран оплаты ProScreen строго не открываем —
+            // только информационная шторка о подписке.
             proSheetTitle = featureTitle
         } else {
-            onOpenPro()
+            // Оплата PRO доступна только в site-сборке.
+            if (!BuildConfig.IS_RUSTORE) onOpenPro()
         }
     }
 
@@ -1379,7 +1382,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Доступно с подпиской АльтСвязь PRO (активируется в профиле на сайте)",
+                    "Функция доступна с подпиской АльтСвязь PRO (активируется в профиле на сайте)",
                     style = AltType.Body,
                     color = InkSecondary,
                     textAlign = TextAlign.Center,
@@ -1631,9 +1634,16 @@ fun SettingsScreen(
                             enabled = !linkBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
                         ) {
-                            Text("📷 Сканировать QR-код камерой", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "📷 Сканировать QR-код камерой",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         // 2) Скриншот QR из галереи
@@ -1642,9 +1652,15 @@ fun SettingsScreen(
                             enabled = !linkBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = SearchBg, contentColor = InkMain),
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
                         ) {
-                            Text("🖼 Выбрать скриншот QR из галереи", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "🖼 Выбрать скриншот QR из галереи",
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         // 3) Ручной ввод 6-значного кода

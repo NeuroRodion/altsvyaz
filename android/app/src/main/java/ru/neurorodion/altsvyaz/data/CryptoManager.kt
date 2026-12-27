@@ -23,10 +23,20 @@ object CryptoManager {
     fun isEncrypted(text: String): Boolean = CryptoE2EE.isE2ee(text)
 
     fun ensureKeys(context: Context, userKey: String): String =
-        CryptoE2EE.ensureKeys(context, userKey)
+        try {
+            CryptoE2EE.ensureKeys(context, userKey)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            ""
+        }
 
     fun ownPublicKey(context: Context, userKey: String): String =
-        CryptoE2EE.ownPublicKey(context, userKey)
+        try {
+            CryptoE2EE.ownPublicKey(context, userKey)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            ""
+        }
 
     /** Шифрует текст открытым ключом собеседника (формат e2ee:v2:). */
     fun encrypt(
@@ -34,7 +44,12 @@ object CryptoManager {
         userKey: String,
         peerPublicKeyB64: String,
         plaintext: String,
-    ): String? = CryptoE2EE.encrypt(context, userKey, peerPublicKeyB64, plaintext)
+    ): String? = try {
+        CryptoE2EE.encrypt(context, userKey, peerPublicKeyB64, plaintext)
+    } catch (t: Throwable) {
+        t.printStackTrace()
+        null
+    }
 
     /** Расшифровывает e2ee:v2:/e2ee:v1:; обычный текст возвращает как есть. */
     fun decrypt(
@@ -42,7 +57,12 @@ object CryptoManager {
         userKey: String,
         peerPublicKeyB64: String,
         text: String,
-    ): String? = CryptoE2EE.decrypt(context, userKey, peerPublicKeyB64, text)
+    ): String? = try {
+        CryptoE2EE.decrypt(context, userKey, peerPublicKeyB64, text)
+    } catch (t: Throwable) {
+        t.printStackTrace()
+        null
+    }
 
     /**
      * Безопасный текст для UI: расшифровывает шифротекст, а при неудаче возвращает
@@ -53,27 +73,60 @@ object CryptoManager {
         userKey: String,
         peerPublicKeyB64: String,
         text: String,
-    ): String {
-        if (!isEncrypted(text)) return text
-        if (peerPublicKeyB64.isBlank()) return LOCKED_PLACEHOLDER
-        return decrypt(context, userKey, peerPublicKeyB64, text) ?: LOCKED_PLACEHOLDER
+    ): String = try {
+        if (!isEncrypted(text)) text
+        else if (peerPublicKeyB64.isBlank()) LOCKED_PLACEHOLDER
+        else decrypt(context, userKey, peerPublicKeyB64, text) ?: LOCKED_PLACEHOLDER
+    } catch (t: Throwable) {
+        t.printStackTrace()
+        LOCKED_PLACEHOLDER
     }
 
     fun isPeerKeyChanged(context: Context, peerId: String, peerPublicKeyB64: String): Boolean =
-        CryptoE2EE.isPeerKeyChanged(context, peerId, peerPublicKeyB64)
+        try {
+            CryptoE2EE.isPeerKeyChanged(context, peerId, peerPublicKeyB64)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            false
+        }
 
-    fun rememberPeerKey(context: Context, peerId: String, peerPublicKeyB64: String) =
-        CryptoE2EE.rememberPeerKey(context, peerId, peerPublicKeyB64)
+    fun rememberPeerKey(context: Context, peerId: String, peerPublicKeyB64: String) {
+        try {
+            CryptoE2EE.rememberPeerKey(context, peerId, peerPublicKeyB64)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
+    }
 
-    fun trustPeerKey(context: Context, peerId: String, peerPublicKeyB64: String) =
-        CryptoE2EE.trustPeerKey(context, peerId, peerPublicKeyB64)
+    fun trustPeerKey(context: Context, peerId: String, peerPublicKeyB64: String) {
+        try {
+            CryptoE2EE.trustPeerKey(context, peerId, peerPublicKeyB64)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+        }
+    }
 
     fun fingerprint(context: Context, userKey: String, peerPublicKeyB64: String): String =
-        CryptoE2EE.fingerprint(context, userKey, peerPublicKeyB64)
+        try {
+            CryptoE2EE.fingerprint(context, userKey, peerPublicKeyB64)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            ""
+        }
 
     fun verificationSymbols(context: Context, userKey: String, peerPublicKeyB64: String): List<String> =
-        CryptoE2EE.verificationSymbols(context, userKey, peerPublicKeyB64)
+        try {
+            CryptoE2EE.verificationSymbols(context, userKey, peerPublicKeyB64)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            emptyList()
+        }
 
     fun deviceFingerprint(context: Context, userKey: String): String =
-        CryptoE2EE.deviceFingerprint(context, userKey)
+        try {
+            CryptoE2EE.deviceFingerprint(context, userKey)
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            ""
+        }
 }
