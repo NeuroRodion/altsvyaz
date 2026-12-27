@@ -157,18 +157,22 @@ fun CallScreen(
     // Итог звонка от собеседника: "rejected" → «Звонок отклонён», "ended" → «Звонок завершён».
     var remoteEnded by remember(roomId) { mutableStateOf<String?>(null) }
 
-    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val audioRouter = remember(roomId) { CallAudioRouter(context) }
 
-    // Со старта аудиозвонка — обычный разговорный динамик у уха:
-    // режим IN_COMMUNICATION и громкая связь выключена.
+    // Со старта аудиозвонка — обычный разговорный динамик у уха.
     LaunchedEffect(roomId) {
         speakerOn = false
-        try {
-            audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager?.isSpeakerphoneOn = false
-            audioRouter.startVoiceCall()
-        } catch (_: Throwable) { }
+        try { audioRouter.startVoiceCall() } catch (_: Throwable) { }
+    }
+
+    // Chromium WebView на Android 12+ сам назначает аудиомаршрут (часто на громкую),
+    // поэтому пока экран звонка открыт — удерживаем выбранный пользователем режим:
+    // «ухо» по умолчанию или «громкая связь» после нажатия кнопки.
+    LaunchedEffect(roomId, speakerOn) {
+        while (true) {
+            try { audioRouter.enforceRouting() } catch (_: Throwable) { }
+            delay(500)
+        }
     }
 
     // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
@@ -265,10 +269,6 @@ fun CallScreen(
 
     DisposableEffect(roomId) {
         onDispose {
-            try {
-                audioManager?.isSpeakerphoneOn = false
-                audioManager?.mode = AudioManager.MODE_NORMAL
-            } catch (_: Throwable) { }
             try { audioRouter.release() } catch (_: Throwable) { }
             try {
                 webView?.let { wv ->
@@ -366,7 +366,12 @@ fun CallScreen(
                 addJavascriptInterface(object {
                     @JavascriptInterface
                     fun onConnected() {
-                        mainHandler.post { connected = true }
+                        mainHandler.post {
+                            connected = true
+                            // WebRTC стартовал и мог перебить маршрут — сразу возвращаем
+                            // выбранный режим (ухо или громкая связь).
+                            try { audioRouter.enforceRouting() } catch (_: Throwable) { }
+                        }
                     }
 
                     @JavascriptInterface
@@ -541,11 +546,7 @@ fun CallScreen(
                         onClick = {
                             val next = !speakerOn
                             speakerOn = next
-                            try {
-                                audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
-                                audioManager?.isSpeakerphoneOn = next
-                                audioRouter.setSpeakerOn(next)
-                            } catch (_: Throwable) { }
+                            try { audioRouter.setSpeakerOn(next) } catch (_: Throwable) { }
                         },
                     )
                 }
