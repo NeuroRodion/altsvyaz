@@ -220,12 +220,9 @@ fun SettingsScreen(
     fun onProPrivacyRequested(featureTitle: String) {
         if (proUnlocked) return
         if (BuildConfig.IS_RUSTORE) {
-            // RuStore-сборка: экран оплаты ProScreen строго не открываем —
-            // только информационная шторка о подписке.
             proSheetTitle = featureTitle
         } else {
-            // Оплата PRO доступна только в site-сборке.
-            if (!BuildConfig.IS_RUSTORE) onOpenPro()
+            onOpenPro()
         }
     }
 
@@ -675,55 +672,6 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Shield,
                         title = "Конфиденциальность",
                         onClick = onOpenPrivacy,
-                    )
-                    SettingsDivider()
-                    // ----- АльтСвязь PRO: расширенная приватность -----
-                    ProPrivacyToggleRow(
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = "Скрыть статус «в сети» и время захода (Режим невидимки)",
-                        subtitle = "Другие видят вас офлайн и не видят время последнего визита",
-                        checked = invisible && proUnlocked,
-                        proBadge = !proUnlocked,
-                        accent = palette.accent,
-                        onToggle = {
-                            if (!proUnlocked) {
-                                onProPrivacyRequested("Режим невидимки")
-                            } else {
-                                saveProPrivacy(!invisible, hidePhotoFromStrangers, denyStrangersCalls)
-                            }
-                        },
-                    )
-                    SettingsDivider()
-                    ProPrivacyToggleRow(
-                        icon = Icons.Rounded.CameraAlt,
-                        title = "Скрыть фотографию профиля от посторонних",
-                        subtitle = "Фото профиля видят только собеседники и контакты",
-                        checked = hidePhotoFromStrangers && proUnlocked,
-                        proBadge = !proUnlocked,
-                        accent = palette.accent,
-                        onToggle = {
-                            if (!proUnlocked) {
-                                onProPrivacyRequested("Скрытие фото профиля")
-                            } else {
-                                saveProPrivacy(invisible, !hidePhotoFromStrangers, denyStrangersCalls)
-                            }
-                        },
-                    )
-                    SettingsDivider()
-                    ProPrivacyToggleRow(
-                        icon = Icons.Rounded.PhoneDisabled,
-                        title = "Запретить звонки от незнакомцев",
-                        subtitle = "Звонки смогут совершать только собеседники из ваших чатов",
-                        checked = denyStrangersCalls && proUnlocked,
-                        proBadge = !proUnlocked,
-                        accent = palette.accent,
-                        onToggle = {
-                            if (!proUnlocked) {
-                                onProPrivacyRequested("Запрет звонков от незнакомцев")
-                            } else {
-                                saveProPrivacy(invisible, hidePhotoFromStrangers, !denyStrangersCalls)
-                            }
-                        },
                     )
                     SettingsDivider()
                     SettingsRow(
@@ -1382,7 +1330,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Функция доступна с подпиской АльтСвязь PRO (активируется в профиле на сайте)",
+                    "Доступно с подпиской АльтСвязь PRO (активируется в профиле на сайте)",
                     style = AltType.Body,
                     color = InkSecondary,
                     textAlign = TextAlign.Center,
@@ -1634,16 +1582,9 @@ fun SettingsScreen(
                             enabled = !linkBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) {
-                            Text(
-                                "📷 Сканировать QR-код камерой",
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                            )
+                            Text("📷 Сканировать QR-код камерой", color = Color.White, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(8.dp))
                         // 2) Скриншот QR из галереи
@@ -1652,15 +1593,9 @@ fun SettingsScreen(
                             enabled = !linkBusy,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = SearchBg, contentColor = InkMain),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
-                            Text(
-                                "🖼 Выбрать скриншот QR из галереи",
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                            )
+                            Text("🖼 Выбрать скриншот QR из галереи", fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(12.dp))
                         // 3) Ручной ввод 6-значного кода

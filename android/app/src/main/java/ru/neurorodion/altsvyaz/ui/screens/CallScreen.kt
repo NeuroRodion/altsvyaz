@@ -98,9 +98,9 @@ private const val TAG = "AltSvyaz.CallWeb"
  *  • Никаких нативных WebRTC-библиотек (stream-webrtc-android удалён): крашей .so нет.
  *  • Голос и видео передаёт RTCPeerConnection + getUserMedia внутри WebView на нашу
  *    страницу /call.html, сигнализация offer/answer/ICE идёт через наш сервер.
- *  • Аудиозвонок: скрытый WebView 1.dp (alpha 0) + красивый тёмный экран #0F172A.
- *  • Видеозвонок: полноэкранный WebView с видео собеседника/своим превью.
- *  • Разрешения RECORD_AUDIO/CAMERA запрашиваются до запуска, WebChromeClient
+ *  • Только аудиозвонок: скрытый WebView 1.dp (alpha 0) + тёмный экран #0F172A.
+ *  • Видеорежим полностью отключён: камера не запрашивается, видеопотока нет.
+ *  • Разрешение RECORD_AUDIO запрашивается до запуска, WebChromeClient
  *    автоматически выдаёт PermissionRequest страницы.
  */
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
@@ -121,15 +121,8 @@ fun CallScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val requiredPermissions = remember(audioOnly, isVideo) {
-        if (isVideo) {
-            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        } else if (audioOnly) {
-            arrayOf(Manifest.permission.RECORD_AUDIO)
-        } else {
-            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        }
-    }
+    // Только аудиорежим: камера не запрашивается никогда, видеопоток в WebView не идёт.
+    val requiredPermissions = remember { arrayOf(Manifest.permission.RECORD_AUDIO) }
     fun hasAllPermissions(): Boolean = requiredPermissions.all {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
@@ -156,10 +149,9 @@ fun CallScreen(
     }
 
     var micOn by remember { mutableStateOf(true) }
-    var speakerOn by remember(roomId, isVideo) { mutableStateOf(isVideo) }
+    var speakerOn by remember(roomId) { mutableStateOf(false) }
     var seconds by remember { mutableStateOf(0) }
     var connected by remember { mutableStateOf(false) }
-    var remoteVideo by remember { mutableStateOf(false) }
     var callError by remember(roomId) { mutableStateOf<String?>(null) }
     var webView by remember(roomId) { mutableStateOf<WebView?>(null) }
     // Итог звонка от собеседника: "rejected" → «Звонок отклонён», "ended" → «Звонок завершён».
@@ -168,45 +160,26 @@ fun CallScreen(
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val audioRouter = remember(roomId) { CallAudioRouter(context) }
 
-    // Видеозвонок: сразу включаем громкую связь, чтобы собеседник и гудки шли через динамик.
-    LaunchedEffect(roomId, isVideo) {
-        if (isVideo) {
-            try {
-                audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
-                audioManager?.isSpeakerphoneOn = true
-                speakerOn = true
-                audioRouter.setSpeakerOn(true)
-            } catch (t: Throwable) {
-                t.printStackTrace()
-            }
-        }
-    }
-
-    // Дозвон без спама: POST /api/calls/invite один раз при старте звонка
-    // и максимум один повтор через 4 секунды, если ответа всё ещё нет
-    // (на случай потери первого запроса при плохой сети). Без цикла каждые 2 сек.
+    // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
+    // каждые 2 секунды (обновляет TTL 35 с на сервере и WS-событие у получателя,
+    // если первый запрос потерялся при плохой сети). Останавливается при ответе/сбросе.
     // Медиа-соединение (connected) тоже считается ответом — даже если WS-событие
     // call_answer потерялось, звонок не зависает на «Вызов...».
     val callActive = answered || connected
     LaunchedEffect(roomId, isCaller, callActive, peerKey) {
         if (!isCaller || callActive) return@LaunchedEffect
-        if (answered || connected || remoteEnded != null || callError != null) return@LaunchedEffect
-        suspend fun sendInviteOnce() {
+        while (!answered && !connected && remoteEnded == null && callError == null) {
             try {
                 repository.callInvite(
                     peer = peerKey,
                     room = roomId,
-                    audioOnly = audioOnly,
+                    audioOnly = true,
                     peerKey = peerKey,
                     roomId = roomId,
-                    callType = if (audioOnly) "audio" else "video",
+                    callType = "audio",
                 )
             } catch (_: Throwable) { }
-        }
-        sendInviteOnce()
-        delay(4000)
-        if (!answered && !connected && remoteEnded == null && callError == null) {
-            sendInviteOnce()
+            delay(2000)
         }
     }
 
@@ -221,11 +194,10 @@ fun CallScreen(
                 try { tone.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1200) } catch (_: Throwable) { }
                 delay(3000)
             }
-        } catch (t: Throwable) {
-            t.printStackTrace()
+        } catch (_: Throwable) {
         } finally {
-            try { tone?.stopTone() } catch (t: Throwable) { t.printStackTrace() }
-            try { tone?.release() } catch (t: Throwable) { t.printStackTrace() }
+            try { tone?.stopTone() } catch (_: Throwable) { }
+            try { tone?.release() } catch (_: Throwable) { }
         }
     }
 
@@ -317,7 +289,7 @@ fun CallScreen(
             val url = repository.callPageUrl(
                 room = roomId,
                 peer = peerKey,
-                audioOnly = audioOnly,
+                audioOnly = true,
                 isCaller = isCaller,
             )
             val wv = WebView(context).apply {
@@ -326,12 +298,6 @@ fun CallScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
                 setBackgroundColor(0xFF000000.toInt())
-                // Программный слой рендеринга: WebView с видео не падает на MIUI/слабых GPU.
-                try {
-                    setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-                } catch (t: Throwable) {
-                    t.printStackTrace()
-                }
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
@@ -347,9 +313,7 @@ fun CallScreen(
                         try {
                             if (permissionsGranted) request.grant(request.resources)
                             else request.deny()
-                        } catch (t: Throwable) {
-                            t.printStackTrace()
-                        }
+                        } catch (_: Throwable) { }
                     }
 
                     override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
@@ -393,7 +357,7 @@ fun CallScreen(
 
                     @JavascriptInterface
                     fun onRemoteVideo(on: Boolean) {
-                        mainHandler.post { remoteVideo = on }
+                        // Видеорежим отключён: событие игнорируем.
                     }
 
                     @JavascriptInterface
@@ -403,11 +367,7 @@ fun CallScreen(
                         }
                     }
                 }, "AltSvyazBridge")
-                try {
-                    loadUrl(url)
-                } catch (t: Throwable) {
-                    t.printStackTrace()
-                }
+                loadUrl(url)
             }
             webView = wv
         } catch (t: Throwable) {
@@ -424,9 +384,8 @@ fun CallScreen(
         remoteEnded == "rejected" -> "Звонок отклонён"
         remoteEnded == "ended" -> "Звонок завершён"
         !permissionsGranted ->
-            if (permissionDenied) {
-                if (audioOnly) "Нужно разрешение на микрофон" else "Нужно разрешение на микрофон и камеру"
-            } else "Запрос разрешений…"
+            if (permissionDenied) "Нужно разрешение на микрофон"
+            else "Запрос разрешений…"
         callError != null -> "Звонок недоступен"
         webView == null -> "Подготовка…"
         !callActive -> "Вызов..."
@@ -439,15 +398,11 @@ fun CallScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = CallBg) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // ===== WebView: видео на весь экран, аудио — скрытый 1.dp =====
+            // ===== WebView: только аудио — скрытый 1.dp, без видеопотока =====
             val wv = webView
             if (wv != null) {
                 AndroidView(
-                    modifier = if (audioOnly) {
-                        Modifier.size(1.dp).alpha(0.02f)
-                    } else {
-                        Modifier.fillMaxSize()
-                    },
+                    modifier = Modifier.size(1.dp).alpha(0.02f),
                     factory = {
                         try { (wv.parent as? ViewGroup)?.removeView(wv) } catch (_: Throwable) { }
                         wv
@@ -455,57 +410,24 @@ fun CallScreen(
                 )
             }
 
-            // ===== ВИДЕОЗВОНОК: пока нет видео собеседника — аватарка и имя =====
-            if (!audioOnly && !remoteVideo) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(132.dp)
-                            .clip(CircleShape)
-                            .background(RoyalBlue.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AvatarCircle(
-                            seed = title.ifBlank { "АльтСвязь" },
-                            size = 124,
-                            bitmap = bmp,
-                            modifier = Modifier.size(124.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        title.ifBlank { "АльтСвязь" },
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-
             // ===== АУДИОЗВОНОК: чистый тёмный экран #0F172A + крупная аватарка =====
-            if (audioOnly) {
+            Box(
+                modifier = Modifier.align(Alignment.Center),
+                contentAlignment = Alignment.Center,
+            ) {
                 Box(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .size(150.dp)
+                        .clip(CircleShape)
+                        .background(RoyalBlue.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(150.dp)
-                            .clip(CircleShape)
-                            .background(RoyalBlue.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AvatarCircle(
-                            seed = title.ifBlank { "АльтСвязь" },
-                            size = 140,
-                            bitmap = bmp,
-                            modifier = Modifier.size(140.dp),
-                        )
-                    }
+                    AvatarCircle(
+                        seed = title.ifBlank { "АльтСвязь" },
+                        size = 140,
+                        bitmap = bmp,
+                        modifier = Modifier.size(140.dp),
+                    )
                 }
             }
 
@@ -532,7 +454,7 @@ fun CallScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    if (audioOnly) "Аудиозвонок" else "Видеозвонок",
+                    "Аудиозвонок",
                     color = Color(0xFFB8C4D9),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -567,7 +489,7 @@ fun CallScreen(
                 if (callError != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Проверьте доступ к микрофону/камере и попробуйте ещё раз",
+                        text = "Проверьте доступ к микрофону и попробуйте ещё раз",
                         color = Color(0xFFB8C4D9),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -607,16 +529,6 @@ fun CallScreen(
                             try { audioRouter.setSpeakerOn(speakerOn) } catch (_: Throwable) { }
                         },
                     )
-                    if (!audioOnly) {
-                        CallControlButton(
-                            icon = Icons.Rounded.Cameraswitch,
-                            label = "Камера",
-                            active = true,
-                            onClick = {
-                                runJs("window.AltSvyazCall&&window.AltSvyazCall.switchCamera()")
-                            },
-                        )
-                    }
                 }
                 Spacer(Modifier.height(26.dp))
                 // Красная кнопка завершения вызова

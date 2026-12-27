@@ -261,7 +261,7 @@ fun ChatsScreen(
         } catch (_: Exception) { }
     }
 
-    // Тик для индикатора «печатает...» (WS-метка живёт 4 секунды).
+    // Тик для индикатора «печатает...» (WS-метка живёт 4.5 секунды).
     var typingNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -534,19 +534,15 @@ fun ChatsScreen(
                                     // и не затирается фоновым обновлением списка чатов.
                                     val nowMs = typingNow
                                     val peerTypingNow = p.isTyping || run {
-                                        val uname = p.username.trim().lowercase().removePrefix("@")
-                                        val keys = listOf(
+                                        val peerKeys = listOf(
                                             p.userKey,
-                                            p.userKey.trim().lowercase(),
-                                            uname,
-                                            "@$uname",
-                                            p.code.trim().lowercase(),
-                                        )
-                                        keys.any { k ->
-                                            k.isNotBlank() && (
-                                                ((typingPeers[k] ?: 0L) > nowMs) ||
-                                                    ((typingPeers[k.lowercase()] ?: 0L) > nowMs)
-                                                )
+                                            p.code,
+                                            p.username,
+                                        ).map { it.trim().trimStart('@').lowercase() }
+                                            .filter { it.isNotEmpty() }
+                                            .toSet()
+                                        typingPeers.any { (k, until) ->
+                                            until > nowMs && k.trim().trimStart('@').lowercase() in peerKeys
                                         }
                                     }
                                     // Живой статус в стиле Telegram/Truba: в сети — «в сети» синим

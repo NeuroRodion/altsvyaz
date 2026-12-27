@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -512,16 +511,9 @@ fun ChatProfileScreen(
                 if (!isChannelProfile && !isSelfProfile) {
                     ActionCard(
                         icon = Icons.Rounded.Call,
-                        label = "Аудио",
+                        label = "Звонок",
                         enabled = canCall,
                         onClick = { if (canCall) onStartCall(true) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    ActionCard(
-                        icon = Icons.Rounded.Videocam,
-                        label = "Видео",
-                        enabled = canCall,
-                        onClick = { if (canCall) onStartCall(false) },
                         modifier = Modifier.weight(1f),
                     )
                 }

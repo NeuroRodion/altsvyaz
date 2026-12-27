@@ -167,6 +167,7 @@ fun MessageScreen(
     channelAuthorMode: Boolean = session.channelAuthorMode,
     initialCallAudioOnly: Boolean? = null,
     onInitialCallConsumed: () -> Unit = {},
+    typingPeers: Map<String, Long> = emptyMap(),
     /** Запуск нативного P2P WebRTC-звонка (экран звонка открывает MainApp). */
     onStartCall: (room: String, peerCode: String, title: String, avatarUrl: String, audioOnly: Boolean) -> Unit =
         { _, _, _, _, _ -> },
@@ -263,6 +264,20 @@ fun MessageScreen(
             val n = normPeerId(raw)
             if (n.isEmpty()) false else n in keys || n in names || "@$n" in keys
         }
+    }
+    // Мгновенный индикатор «печатает...» из общего WebSocket-состояния MainApp:
+    // ключ собеседника ищем и по peerKey, и по username без @ в нижнем регистре.
+    LaunchedEffect(typingPeers, peerUserKey, peerUsername, code, peerKey) {
+        if (isChannel || isUserChannel || isSelf) return@LaunchedEffect
+        val nowMs = System.currentTimeMillis()
+        val myKeys = listOf(code, peerUserKey, peerKey, target.peerKey, target.code, peerUsername, target.peerUsername)
+            .map { normPeerId(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val active = typingPeers.any { (k, until) ->
+            until > nowMs && normPeerId(k) in myKeys
+        }
+        if (active) markPeerTyping()
     }
     var e2eeCardOpen by remember { mutableStateOf(false) }
     // «Щит от мошенников»: локальный анализ входящих от незнакомцев (после расшифровки).
@@ -368,14 +383,9 @@ fun MessageScreen(
 
     // Расшифровка текста личного сообщения: сырой шифротекст никогда не показываем.
     fun decryptForDisplay(raw: String, pk: String): String =
-        try {
-            ru.neurorodion.altsvyaz.data.CryptoManager.decryptForDisplay(
-                context, session.userKey, pk, raw,
-            )
-        } catch (t: Throwable) {
-            t.printStackTrace()
-            ru.neurorodion.altsvyaz.data.CryptoManager.LOCKED_PLACEHOLDER
-        }
+        ru.neurorodion.altsvyaz.data.CryptoManager.decryptForDisplay(
+            context, session.userKey, pk, raw,
+        )
 
     suspend fun loadUnpaused() {
         try {
@@ -439,11 +449,7 @@ fun MessageScreen(
                     try { repository.publishOwnKey(context) } catch (_: Exception) { }
                     val maxId = msgs.maxOfOrNull { it.id } ?: 0L
                     if (lastSoundMsgId > 0 && msgs.any { !it.mine && it.id > lastSoundMsgId }) {
-                        try {
-                            MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
-                        } catch (t: Throwable) {
-                            t.printStackTrace()
-                        }
+                        MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
                     }
                     if (lastSoundMsgId < 0) lastSoundMsgId = maxId else if (maxId > lastSoundMsgId) lastSoundMsgId = maxId
                     val pk = (peer?.get("public_key") as? String)?.ifBlank { peerPublicKey } ?: peerPublicKey
@@ -620,14 +626,7 @@ fun MessageScreen(
                         if (!ok) {
                             dropOptimistic(optimisticId)
                             val err = resp?.optString("error", "")?.ifBlank { null } ?: "Не удалось отправить сообщение"
-                            // Никогда не показываем пользователю «слишком много попыток»
-                            // при обычной отправке сообщения — молча возвращаем текст в поле.
-                            val low = err.lowercase()
-                            if (!low.contains("слишком много") && !low.contains("too many") && !low.contains("429")) {
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                            } else {
-                                input = trimmed
-                            }
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                         } else {
                             if (msgTtl > 0) ttlSec = 0
                             val serverMsg = resp?.optJSONObject("message")
@@ -775,43 +774,40 @@ fun MessageScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { perms ->
         val micOk = perms[android.Manifest.permission.RECORD_AUDIO] == true
-        val camOk = pendingCallAudioOnly || perms[android.Manifest.permission.CAMERA] == true
-        if (micOk && camOk) {
+        if (micOk) {
             val joinRoom = pendingJoinRoom
             pendingJoinRoom = ""
-            val audioOnly = pendingCallAudioOnly
+            val audioOnly = true
             val room = joinRoom.ifBlank {
                 "AltSvyaz_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
             }
             if (!isSelf) {
-                // Обязательный сигнал входящего звонка собеседнику: POST /api/calls/invite
-                // с peer_username, peer_key, room_id и call_type = "audio" | "video".
+                // Обязательный сигнал входящего аудиозвонка собеседнику: POST /api/calls/invite.
                 val callPeerKey = peerUserKey.ifBlank { code }
                 val callPeerUsername = peerUsername.trim().removePrefix("@")
-                val callType = if (audioOnly) "audio" else "video"
                 scope.launch {
                     try {
                         repository.callInvite(
                             peer = code,
                             room = room,
-                            audioOnly = audioOnly,
+                            audioOnly = true,
                             peerUsername = callPeerUsername,
                             peerKey = callPeerKey,
                             roomId = room,
-                            callType = callType,
+                            callType = "audio",
                         )
                     } catch (_: Exception) { }
                 }
                 // Компактный баббл звонка в переписке: «📞 Аудиозвонок · время».
-                sendMessage(callInviteText(audioOnly, room))
+                sendMessage(callInviteText(true, room))
                 // Открываем нативный экран звонка поверх приложения.
-                onStartCall(room, callPeerKey, chatTitle, peerAvatarUrl, audioOnly)
+                onStartCall(room, callPeerKey, chatTitle, peerAvatarUrl, true)
             }
         } else {
             pendingJoinRoom = ""
             Toast.makeText(
                 context,
-                if (pendingCallAudioOnly) "Нужно разрешение на микрофон" else "Нужны разрешения на камеру и микрофон",
+                "Нужно разрешение на микрофон",
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -820,33 +816,22 @@ fun MessageScreen(
     fun startCall(audioOnly: Boolean) {
         if (!isPersonalChat || isSelf) return
         pendingJoinRoom = ""
-        pendingCallAudioOnly = audioOnly
-        val needed = if (audioOnly) {
-            arrayOf(android.Manifest.permission.RECORD_AUDIO)
-        } else {
-            arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
-        }
-        callPermissionLauncher.launch(needed)
+        pendingCallAudioOnly = true
+        callPermissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
     }
 
     fun joinCallInvite(audioOnly: Boolean, room: String) {
         if (room.isBlank()) return
         pendingJoinRoom = room
-        pendingCallAudioOnly = audioOnly
-        val needed = if (audioOnly) {
-            arrayOf(android.Manifest.permission.RECORD_AUDIO)
-        } else {
-            arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
-        }
-        callPermissionLauncher.launch(needed)
+        pendingCallAudioOnly = true
+        callPermissionLauncher.launch(arrayOf(android.Manifest.permission.RECORD_AUDIO))
     }
 
-    // Звонок, инициированный из профиля собеседника («Аудио» / «Видео»).
+    // Звонок, инициированный из профиля собеседника: только аудиорежим.
     LaunchedEffect(initialCallAudioOnly) {
-        val audioOnly = initialCallAudioOnly
-        if (audioOnly != null) {
+        if (initialCallAudioOnly != null) {
             onInitialCallConsumed()
-            if (isPersonalChat) startCall(audioOnly)
+            if (isPersonalChat) startCall(true)
         }
     }
 
@@ -1088,7 +1073,6 @@ fun MessageScreen(
     LaunchedEffect(target.code, isChannel, isUserChannel) {
         try {
             RealtimeClient.events.collect { ev ->
-                try {
                 when (ev.type) {
                     "message_deleted" -> {
                         val mid = ev.json.optLong("message_id", ev.json.optLong("id", 0L))
@@ -1134,11 +1118,7 @@ fun MessageScreen(
                         )
                         messages = (messages + fresh).sortedBy { it.id }
                         if (!mine) {
-                            try {
-                                MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
-                            } catch (t: Throwable) {
-                                t.printStackTrace()
-                            }
+                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
                         }
                     }
                     "typing" -> {
@@ -1159,13 +1139,8 @@ fun MessageScreen(
                         }
                     }
                 }
-                } catch (t: Throwable) {
-                    t.printStackTrace()
-                }
             }
-        } catch (t: Throwable) {
-            t.printStackTrace()
-        }
+        } catch (_: Exception) { }
     }
 
     // Быстрый резервный синхрон новых сообщений открытого чата: раз в 1 секунду (since_id).
@@ -1198,11 +1173,7 @@ fun MessageScreen(
                     if (toAdd.isNotEmpty()) {
                         messages = (messages + toAdd).sortedBy { it.id }
                         if (toAdd.any { !it.mine }) {
-                            try {
-                                MessageSoundPlayer.playIncoming(context, session, chatIdForMute)
-                            } catch (t: Throwable) {
-                                t.printStackTrace()
-                            }
+                            try { MessageSoundPlayer.playIncoming(context, session, chatIdForMute) } catch (_: Exception) { }
                         }
                     }
                 }
@@ -1210,22 +1181,29 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «печатает...»: только через открытый WebSocket
-    // (RealtimeClient.sendJson), не чаще одного раза в 2 секунды.
-    // HTTP-резерв убран, ошибки/тосты при наборе никогда не показываются.
+    // Живой индикатор «печатает...»: при каждом изменении текста шлём событие
+    // в открытый WebSocket (не чаще раза в 1.5 сек), HTTP — только резерв при разрыве WS.
     var lastTypingSentAt by remember { mutableStateOf(0L) }
     LaunchedEffect(input) {
         if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
             val nowMs = System.currentTimeMillis()
-            if (nowMs - lastTypingSentAt >= 2000L) {
+            if (nowMs - lastTypingSentAt >= 1500L) {
                 lastTypingSentAt = nowMs
-                val target = peerUserKey.ifBlank { code }
-                try {
+                val targetKey = peerUserKey.ifBlank { code }
+                val targetUsername = peerUsername.trim().removePrefix("@")
+                val sent = try {
                     RealtimeClient.sendJson(org.json.JSONObject().apply {
                         put("type", "typing")
-                        put("to", target)
+                        put("to", targetKey)
+                        put("to_username", targetUsername)
                     })
-                } catch (_: Exception) { }
+                } catch (_: Exception) { false }
+                if (!sent) {
+                    try { repository.sendTyping(code) } catch (_: Exception) { }
+                    if (targetUsername.isNotBlank()) {
+                        try { repository.sendTyping(targetUsername) } catch (_: Exception) { }
+                    }
+                }
             }
         }
     }
@@ -1605,14 +1583,6 @@ fun MessageScreen(
                                 contentDescription = "Аудиозвонок",
                                 tint = RoyalBlue,
                                 modifier = Modifier.size(21.dp),
-                            )
-                        }
-                        IconButton(onClick = { startCall(false) }, modifier = Modifier.size(40.dp)) {
-                            Icon(
-                                Icons.Rounded.Videocam,
-                                contentDescription = "Видеозвонок",
-                                tint = RoyalBlue,
-                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -2933,12 +2903,12 @@ private fun CallInviteBubbleContent(mine: Boolean, audioOnly: Boolean, timeText:
                 .background(if (mine) Color.White.copy(alpha = 0.22f) else RoyalBlue.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (audioOnly) "📞" else "📹", fontSize = 18.sp)
+            Text("📞", fontSize = 18.sp)
         }
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
-                if (audioOnly) "Аудиозвонок" else "Видеозвонок",
+                "Аудиозвонок",
                 style = AltType.Body.copy(fontWeight = FontWeight.SemiBold),
                 color = if (mine) Color.White else InkMain,
                 maxLines = 1,

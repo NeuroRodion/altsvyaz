@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import ru.neurorodion.altsvyaz.BuildConfig
 import ru.neurorodion.altsvyaz.call.CallSignalBus
 import ru.neurorodion.altsvyaz.data.LoginAlert
 import ru.neurorodion.altsvyaz.net.RealtimeClient
@@ -224,18 +223,18 @@ fun MainApp() {
             title = inc.fromName,
             peerKey = inc.fromKey,
             room = inc.room,
-            audioOnly = inc.audioOnly,
+            audioOnly = true,
             isCaller = false,
             avatarUrl = "",
         )
         scope.launch {
             try {
-                repository.callAnswer(inc.fromKey, inc.room, inc.audioOnly)
+                repository.callAnswer(inc.fromKey, inc.room, true)
             } catch (_: Exception) { }
         }
     }
 
-    // Разрешения на микрофон/камеру при принятии входящего звонка (нативный WebRTC).
+    // Разрешение на микрофон при принятии входящего звонка (только аудиорежим).
     val callPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
@@ -243,14 +242,12 @@ fun MainApp() {
         pendingAcceptCall = null
         if (inc != null) {
             val micOk = perms[android.Manifest.permission.RECORD_AUDIO] == true
-            val camOk = inc.audioOnly || perms[android.Manifest.permission.CAMERA] == true
-            if (micOk && camOk) {
+            if (micOk) {
                 acceptIncomingCall(inc)
             } else {
                 Toast.makeText(
                     context,
-                    if (inc.audioOnly) "Нужно разрешение на микрофон"
-                    else "Нужны разрешения на камеру и микрофон",
+                    "Нужно разрешение на микрофон",
                     Toast.LENGTH_LONG,
                 ).show()
                 incomingCall = null
@@ -450,27 +447,19 @@ fun MainApp() {
         if (!onboarded) return@LaunchedEffect
         try {
             RealtimeClient.events.collect { ev ->
-                try {
                 when (ev.type) {
                     "typing" -> {
-                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
-                        val fromKey = fromRaw.lowercase().removePrefix("@")
-                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
-                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
-                        val myUsername = session.username.trim().lowercase().removePrefix("@")
+                        val fromKey = ev.json.optString("from_key", ev.json.optString("from", "")).trim().lowercase()
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().trimStart('@')
+                        val myUsername = session.username.trim().lowercase().trimStart('@')
                         val nowMs = System.currentTimeMillis()
-                        val until = nowMs + 4000L
+                        val until = nowMs + 4500L
                         val updated = typingPeers.toMutableMap()
-                        if (fromRaw.isNotEmpty() && fromRaw != session.userKey) {
-                            updated[fromRaw] = until
-                            if (fromKey.isNotEmpty()) updated[fromKey] = until
-                        }
+                        if (fromKey.isNotEmpty() && fromKey != session.userKey.lowercase()) updated[fromKey] = until
                         if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
                             updated[fromUsername] = until
-                            updated["@$fromUsername"] = until
                         }
-                        if (peerId.isNotEmpty()) updated[peerId] = until
-                        if (updated.keys != typingPeers.keys || fromKey.isNotEmpty() || fromUsername.isNotEmpty()) {
+                        if (updated.isNotEmpty()) {
                             typingPeers = updated
                         }
                     }
@@ -487,10 +476,7 @@ fun MainApp() {
                                 fromKey = fromKey,
                                 fromName = ev.json.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
                                 room = room,
-                                audioOnly = ev.json.optBoolean(
-                                    "audio_only",
-                                    callType != "video",
-                                ),
+                                audioOnly = true,
                             )
                         }
                     }
@@ -518,13 +504,8 @@ fun MainApp() {
                         CallSignalBus.emit(ev.type, ev.json)
                     }
                 }
-                } catch (t: Throwable) {
-                    t.printStackTrace()
-                }
             }
-        } catch (t: Throwable) {
-            t.printStackTrace()
-        }
+        } catch (_: Exception) { }
     }
 
     // Звук входящего сообщения по WebSocket в любой части приложения (список чатов и т.д.).
@@ -534,30 +515,22 @@ fun MainApp() {
         var lastPlayedId = 0L
         try {
             RealtimeClient.events.collect { ev ->
-                try {
-                    if (ev.type == "new_message" || ev.type == "message") {
-                        val m = ev.json.optJSONObject("message") ?: return@collect
-                        val sender = m.optString("user_key", "")
-                        val mid = m.optLong("id", 0L)
-                        if (sender.isNotEmpty() && sender != session.userKey && mid != lastPlayedId) {
-                            if (mid > 0L) lastPlayedId = mid
-                            if (chatOpen == null) {
-                                val peerField = ev.json.optString("peer", "")
-                                try {
-                                    MessageSoundPlayer.playIncoming(context, session, peerField)
-                                } catch (t: Throwable) {
-                                    t.printStackTrace()
-                                }
-                            }
+                if (ev.type == "new_message" || ev.type == "message") {
+                    val m = ev.json.optJSONObject("message") ?: return@collect
+                    val sender = m.optString("user_key", "")
+                    val mid = m.optLong("id", 0L)
+                    if (sender.isNotEmpty() && sender != session.userKey && mid != lastPlayedId) {
+                        if (mid > 0L) lastPlayedId = mid
+                        if (chatOpen == null) {
+                            val peerField = ev.json.optString("peer", "")
+                            try {
+                                MessageSoundPlayer.playIncoming(context, session, peerField)
+                            } catch (_: Exception) { }
                         }
                     }
-                } catch (t: Throwable) {
-                    t.printStackTrace()
                 }
             }
-        } catch (t: Throwable) {
-            t.printStackTrace()
-        }
+        } catch (_: Exception) { }
     }
 
     // Надёжный резервный опрос входящих звонков (если WebSocket ещё переподключается):
@@ -579,7 +552,7 @@ fun MainApp() {
                                 fromKey = fromKey,
                                 fromName = call.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
                                 room = room,
-                                audioOnly = call.optBoolean("audio_only", callType != "video"),
+                                audioOnly = true,
                             )
                         }
                     }
@@ -676,17 +649,18 @@ fun MainApp() {
                         channelAuthorMode = channelAuthorMode,
                         initialCallAudioOnly = pendingCallAudioOnly,
                         onInitialCallConsumed = { pendingCallAudioOnly = null },
-                        onStartCall = { room, peerCode, title, avatarUrl, audioOnly ->
+                        onStartCall = { room, peerCode, title, avatarUrl, _ ->
                             callAnswered = false
                             activeCall = ActiveCallInfo(
                                 title = title.ifBlank { "АльтСвязь" },
                                 peerKey = peerCode,
                                 room = room,
-                                audioOnly = audioOnly,
+                                audioOnly = true,
                                 isCaller = true,
                                 avatarUrl = avatarUrl,
                             )
                         },
+                        typingPeers = typingPeers,
                     )
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -739,10 +713,7 @@ fun MainApp() {
                                         onOpenMyProfile = { myProfileOpen = true },
                                         onOpenEditProfile = { editProfileOpen = true },
                                         onOpenPrivacy = { privacyOpen = true },
-                                        onOpenPro = {
-                                            // Экран оплаты PRO — только в site-сборке (не RuStore).
-                                            if (!BuildConfig.IS_RUSTORE) proOpen = true
-                                        },
+                                        onOpenPro = { proOpen = true },
                                         onOpenSupport = { supportOpen = true },
                                         onOpenChat = { code, title ->
                                             chatOpen = ChatTarget(code = code, title = title)
@@ -899,14 +870,12 @@ fun MainApp() {
                     },
                 )
             }
-            if (!BuildConfig.IS_RUSTORE) {
-                NestedSlideScreen(visible = proOpen, label = "pro-transition") {
-                    ProSubscriptionScreen(
-                        session = session,
-                        repository = repository,
-                        onClose = { proOpen = false },
-                    )
-                }
+            NestedSlideScreen(visible = proOpen, label = "pro-transition") {
+                ProSubscriptionScreen(
+                    session = session,
+                    repository = repository,
+                    onClose = { proOpen = false },
+                )
             }
             NestedSlideScreen(visible = supportOpen, label = "support-transition") {
                 SupportScreen(
@@ -992,7 +961,7 @@ fun MainApp() {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                if (inc.audioOnly) "📞 Входящий звонок" else "📹 Входящий видеозвонок",
+                                "📞 Входящий звонок",
                                 color = InkMain,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
@@ -1019,14 +988,7 @@ fun MainApp() {
                     confirmButton = {
                         Button(
                             onClick = {
-                                val needed = if (inc.audioOnly) {
-                                    arrayOf(android.Manifest.permission.RECORD_AUDIO)
-                                } else {
-                                    arrayOf(
-                                        android.Manifest.permission.RECORD_AUDIO,
-                                        android.Manifest.permission.CAMERA,
-                                    )
-                                }
+                                val needed = arrayOf(android.Manifest.permission.RECORD_AUDIO)
                                 // Если разрешения уже выданы, не ждём диалог — принимаем сразу,
                                 // и callAnswer уходит на сервер немедленно.
                                 val alreadyGranted = needed.all { perm ->
@@ -1066,8 +1028,8 @@ fun MainApp() {
                     title = act.title,
                     roomId = act.room,
                     peerKey = act.peerKey,
-                    audioOnly = act.audioOnly,
-                    isVideo = !act.audioOnly,
+                    audioOnly = true,
+                    isVideo = false,
                     isCaller = act.isCaller,
                     answered = callAnswered,
                     avatarUrl = act.avatarUrl,
