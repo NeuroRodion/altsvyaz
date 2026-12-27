@@ -278,11 +278,13 @@ fun ChatsScreen(
                             fromUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
                             peerId.takeIf { it.isNotEmpty() },
                         ).toSet()
-                        if (stopKeys.isNotEmpty()) {
+                        val normStop = stopKeys.map { it.trim().lowercase().removePrefix("@") }.toSet()
+                        if (normStop.isNotEmpty()) {
                             withContext(Dispatchers.Main.immediate) {
-                                if (liveTypingPeers.keys.any { it in stopKeys }) {
-                                    liveTypingPeers = liveTypingPeers.filterKeys { it !in stopKeys }
+                                val cleaned = liveTypingPeers.filterKeys {
+                                    it.trim().lowercase().removePrefix("@") !in normStop
                                 }
+                                if (cleaned.size != liveTypingPeers.size) liveTypingPeers = cleaned
                             }
                         }
                     }
@@ -302,12 +304,16 @@ fun ChatsScreen(
                                 senderKey.takeIf { it.isNotEmpty() }?.lowercase(),
                                 senderUsername.takeIf { it.isNotEmpty() },
                                 senderUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
+                                ev.json.optString("from_key", ev.json.optString("from", "")).trim().takeIf { it.isNotEmpty() },
+                                m?.optString("code", "")?.takeIf { it.isNotEmpty() },
                             ).toSet()
-                            if (stopKeys.isNotEmpty()) {
+                            val normStop = stopKeys.map { it.trim().lowercase().removePrefix("@") }.toSet()
+                            if (normStop.isNotEmpty()) {
                                 withContext(Dispatchers.Main.immediate) {
-                                    if (liveTypingPeers.keys.any { it in stopKeys }) {
-                                        liveTypingPeers = liveTypingPeers.filterKeys { it !in stopKeys }
+                                    val cleaned = liveTypingPeers.filterKeys {
+                                        it.trim().lowercase().removePrefix("@") !in normStop
                                     }
+                                    if (cleaned.size != liveTypingPeers.size) liveTypingPeers = cleaned
                                 }
                             }
                             // Новое входящее сообщение возвращает удалённый чат обратно в список:

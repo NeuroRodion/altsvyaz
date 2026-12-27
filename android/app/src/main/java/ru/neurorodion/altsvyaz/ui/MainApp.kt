@@ -546,11 +546,13 @@ fun MainApp() {
                             fromUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
                             peerId.takeIf { it.isNotEmpty() },
                         ).toSet()
-                        if (stopKeys.isNotEmpty()) {
+                        val normStop = stopKeys.map { it.trim().lowercase().removePrefix("@") }.toSet()
+                        if (normStop.isNotEmpty()) {
                             withContext(Dispatchers.Main.immediate) {
-                                if (typingPeers.keys.any { it in stopKeys }) {
-                                    typingPeers = typingPeers.filterKeys { it !in stopKeys }
+                                val cleaned = typingPeers.filterKeys {
+                                    it.trim().lowercase().removePrefix("@") !in normStop
                                 }
+                                if (cleaned.size != typingPeers.size) typingPeers = cleaned
                             }
                         }
                     }
@@ -563,18 +565,23 @@ fun MainApp() {
                             .ifBlank { ev.json.optString("from_username", "").trim() }
                             .lowercase().removePrefix("@")
                         val peerField = ev.json.optString("peer", "").trim()
+                        val stopFromKey = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
                         val stopKeys = listOfNotNull(
                             senderKey.takeIf { it.isNotEmpty() },
                             senderKey.takeIf { it.isNotEmpty() }?.lowercase(),
                             senderUsername.takeIf { it.isNotEmpty() },
                             senderUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
                             peerField.takeIf { it.isNotEmpty() }?.lowercase(),
+                            stopFromKey.takeIf { it.isNotEmpty() },
+                            m?.optString("code", "")?.takeIf { it.isNotEmpty() },
                         ).toSet()
-                        if (stopKeys.isNotEmpty()) {
+                        val normStop = stopKeys.map { it.trim().lowercase().removePrefix("@") }.toSet()
+                        if (normStop.isNotEmpty()) {
                             withContext(Dispatchers.Main.immediate) {
-                                if (typingPeers.keys.any { it in stopKeys }) {
-                                    typingPeers = typingPeers.filterKeys { it !in stopKeys }
+                                val cleaned = typingPeers.filterKeys {
+                                    it.trim().lowercase().removePrefix("@") !in normStop
                                 }
+                                if (cleaned.size != typingPeers.size) typingPeers = cleaned
                             }
                         }
                     }

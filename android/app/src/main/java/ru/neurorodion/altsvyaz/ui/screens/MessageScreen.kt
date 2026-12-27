@@ -273,6 +273,8 @@ fun MessageScreen(
     }
     // Мгновенный индикатор «печатает...» из общего WebSocket-состояния MainApp:
     // ключ собеседника ищем и по peerKey, и по username без @ в нижнем регистре.
+    // Как только собеседник удалён из typingPeers (пришёл typing_stop/new_message) —
+    // индикатор гаснет в тот же кадр на Main.immediate.
     LaunchedEffect(typingPeers, peerUserKey, peerUsername, code, peerKey) {
         if (isChannel || isUserChannel || isSelf) return@LaunchedEffect
         val nowMs = System.currentTimeMillis()
@@ -283,7 +285,10 @@ fun MessageScreen(
         val active = typingPeers.any { (k, until) ->
             until > nowMs && normPeerId(k) in myKeys
         }
-        if (active) markPeerTyping()
+        withContext(Dispatchers.Main.immediate) {
+            if (active) markPeerTyping()
+            else if (peerTypingState.value) peerTypingState.value = false
+        }
     }
     var e2eeCardOpen by remember { mutableStateOf(false) }
     // «Щит от мошенников»: локальный анализ входящих от незнакомцев (после расшифровки).
@@ -424,6 +429,57 @@ fun MessageScreen(
             context, session.userKey, pk, raw,
         )
 
+    // Если публичный ключ собеседника только что обновился (переустановка/новый
+    // телефон), локальная расшифровка не сойдётся по тегу GCM — автоматически
+    // запрашиваем свежий ключ с GET /api/user/profile и расшифровываем заново.
+    var peerKeyRefreshBusy by remember { mutableStateOf(false) }
+    suspend fun refreshPeerPublicKey(): String {
+        if (peerKeyRefreshBusy) return peerPublicKey
+        peerKeyRefreshBusy = true
+        return try {
+            val lookupKey = peerUserKey.ifBlank { code }
+            val prof = repository.userProfile(
+                userKey = lookupKey,
+                username = peerUsername,
+            )
+            val fresh = prof?.optString("public_key", "")?.trim().orEmpty()
+            if (fresh.isNotBlank() && fresh != peerPublicKey) {
+                val pid = peerUserKey.ifBlank { code }
+                if (!isSelf && pid.isNotBlank()) {
+                    if (CryptoE2EE.isPeerKeyChanged(context, pid, fresh)) {
+                        peerKeyWarning = true
+                    } else {
+                        CryptoE2EE.rememberPeerKey(context, pid, fresh)
+                    }
+                }
+                peerPublicKey = fresh
+            }
+            fresh
+        } catch (_: Exception) {
+            ""
+        } finally {
+            peerKeyRefreshBusy = false
+        }
+    }
+
+    // Расшифровка входящего с автоматическим обновлением ключа собеседника:
+    // проверка тега GCM происходит локально (CryptoManager), при неудаче —
+    // один запрос свежего public_key с /api/user/profile и повторная расшифровка.
+    suspend fun decryptIncoming(raw: String, keyHint: String = peerPublicKey): String {
+        if (raw.isBlank()) return ""
+        if (!ru.neurorodion.altsvyaz.data.CryptoManager.isEncrypted(raw)) return raw
+        val key = keyHint.ifBlank { peerPublicKey }
+        val first = if (key.isNotBlank()) {
+            decryptForDisplay(raw, key)
+        } else {
+            ru.neurorodion.altsvyaz.data.CryptoManager.LOCKED_PLACEHOLDER
+        }
+        if (first != ru.neurorodion.altsvyaz.data.CryptoManager.LOCKED_PLACEHOLDER) return first
+        val fresh = refreshPeerPublicKey()
+        if (fresh.isBlank() || fresh == key) return first
+        return decryptForDisplay(raw, fresh)
+    }
+
     suspend fun loadUnpaused() {
         try {
             when {
@@ -490,10 +546,11 @@ fun MessageScreen(
                     }
                     if (lastSoundMsgId < 0) lastSoundMsgId = maxId else if (maxId > lastSoundMsgId) lastSoundMsgId = maxId
                     val pk = (peer?.get("public_key") as? String)?.ifBlank { peerPublicKey } ?: peerPublicKey
+                    if (pk.isNotBlank()) peerPublicKey = pk
                     messages = msgs.map {
                         UiMessage(
                             it.id,
-                            decryptForDisplay(it.text, pk),
+                            decryptIncoming(it.text, pk),
                             it.mine,
                             it.senderNick,
                             it.created,
@@ -1138,14 +1195,19 @@ fun MessageScreen(
                             isPeerIdentifier(peerField, senderKey, senderUsername, m.optString("code", ""))
                         }
                         if (!relevant) return@collect
-                        // Пришло сообщение — «печатает...» сразу снимаем в том же кадре.
-                        if (!mineMsg) peerTypingState.value = false
+                        // Пришло сообщение — «печатает...» сразу снимаем в том же кадре
+                        // на Main.immediate (индикатор исчезает < 16 мс).
+                        if (!mineMsg) {
+                            withContext(Dispatchers.Main.immediate) {
+                                peerTypingState.value = false
+                            }
+                        }
                         val mid = m.optLong("id", 0L)
                         if (mid <= 0L || messages.any { it.id == mid }) return@collect
                         val mine = senderKey == myKey
                         val fresh = UiMessage(
                             id = mid,
-                            text = decryptForDisplay(m.optString("text", ""), peerPublicKey),
+                            text = decryptIncoming(m.optString("text", "")),
                             mine = mine,
                             nick = m.optString("sender_nick", ""),
                             created = m.optString("created", ""),
@@ -1192,7 +1254,9 @@ fun MessageScreen(
                         if (!isSelfEvent &&
                             isPeerIdentifier(from, fromKey, fromUsername, fromCode)
                         ) {
-                            peerTypingState.value = false
+                            withContext(Dispatchers.Main.immediate) {
+                                peerTypingState.value = false
+                            }
                         }
                     }
                 }
@@ -1211,20 +1275,24 @@ fun MessageScreen(
                 val fresh = repository.dmMessagesSince(code, since)
                 if (fresh.isNotEmpty()) {
                     val existing = messages.map { it.id }.toSet()
-                    val toAdd = fresh.filter { it.id !in existing }.map { m ->
-                        UiMessage(
-                            id = m.id,
-                            text = decryptForDisplay(m.text, peerPublicKey),
-                            mine = m.mine,
-                            nick = m.senderNick,
-                            created = m.created,
-                            attachmentB64 = m.attachmentB64,
-                            attachmentType = m.attachmentType,
-                            durationMs = m.durationMs,
-                            ttlSec = m.ttlSec,
-                            expiresAt = m.expiresAt,
-                            reaction = m.reaction,
-                            reactionBy = m.reactionBy,
+                    val toAdd = mutableListOf<UiMessage>()
+                    for (m in fresh) {
+                        if (m.id in existing) continue
+                        toAdd.add(
+                            UiMessage(
+                                id = m.id,
+                                text = decryptIncoming(m.text),
+                                mine = m.mine,
+                                nick = m.senderNick,
+                                created = m.created,
+                                attachmentB64 = m.attachmentB64,
+                                attachmentType = m.attachmentType,
+                                durationMs = m.durationMs,
+                                ttlSec = m.ttlSec,
+                                expiresAt = m.expiresAt,
+                                reaction = m.reaction,
+                                reactionBy = m.reactionBy,
+                            )
                         )
                     }
                     if (toAdd.isNotEmpty()) {
