@@ -633,6 +633,12 @@ fun MainApp() {
                         session = session,
                         repository = repository,
                         target = target,
+                        peerKey = target.peerKey,
+                        peerUsername = target.peerUsername,
+                        peerTitle = target.title,
+                        peerAvatarUrl = target.peerAvatarUrl,
+                        peerIsOnline = target.peerIsOnline,
+                        peerLastSeenTs = target.peerLastSeenTs,
                         onClose = { chatOpen = null },
                         onOpenProfile = { profile = it },
                         channelAuthorMode = channelAuthorMode,
@@ -660,11 +666,19 @@ fun MainApp() {
                                     chatTab -> ChatsScreen(
                                         session = session,
                                         repository = repository,
-                                        onOpenChat = { code, title ->
+                                        onOpenChat = { code, title, peer ->
                                             // «Избранное» открывается как личный чат с самим собой
                                             // по собственному userKey (как из Настроек и app.html).
                                             val targetCode = code.ifBlank { session.userKey }
-                                            chatOpen = ChatTarget(code = targetCode, title = title)
+                                            chatOpen = ChatTarget(
+                                                code = targetCode,
+                                                title = title,
+                                                peerKey = peer?.userKey ?: "",
+                                                peerUsername = peer?.username ?: "",
+                                                peerAvatarUrl = peer?.avatarUrl ?: "",
+                                                peerIsOnline = peer?.isOnline ?: false,
+                                                peerLastSeenTs = peer?.lastSeenAt ?: 0L,
+                                            )
                                         },
                                         onOpenSupport = { supportOpen = true },
                                         typingPeers = typingPeers,
@@ -1083,7 +1097,16 @@ private fun NestedSlideScreen(
     }
 }
 
-data class ChatTarget(val code: String, val title: String)
+data class ChatTarget(
+    val code: String,
+    val title: String,
+    /** Единый точный идентификатор собеседника из списка чатов / поиска. */
+    val peerKey: String = "",
+    val peerUsername: String = "",
+    val peerAvatarUrl: String = "",
+    val peerIsOnline: Boolean = false,
+    val peerLastSeenTs: Long = 0L,
+)
 
 private data class TabSpec(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 

@@ -138,7 +138,7 @@ fun ChannelSearchScreen(
     onOpenOfficial: (String) -> Unit,
     onOpenUserChannel: (Channel) -> Unit,
     onSubscriptionChanged: (Boolean) -> Unit = {},
-    onOpenChat: (String, String) -> Unit = { _, _ -> },
+    onOpenChat: (Person) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -350,7 +350,7 @@ fun ChannelSearchScreen(
                                     PersonRow(
                                         person = p,
                                         query = "",
-                                        onClick = { onOpenChat(p.code.ifBlank { p.userKey }, p.nick.ifEmpty { p.username }) },
+                                        onClick = { onOpenChat(p) },
                                         onAvatar = { viewerFor = p },
                                     )
                                     RowDivider(index < recent.lastIndex)
@@ -420,7 +420,7 @@ fun ChannelSearchScreen(
                                     PersonRow(
                                         person = u,
                                         query = query,
-                                        onClick = { onOpenChat(u.code.ifBlank { u.userKey }, u.nick.ifEmpty { u.username }) },
+                                        onClick = { onOpenChat(u) },
                                         onAvatar = { viewerFor = u },
                                     )
                                     RowDivider(index < filteredPeople.lastIndex)
@@ -669,14 +669,39 @@ private fun PersonRow(
                 }
             }
             if (sub.isNotBlank()) {
-                Text(
-                    highlightMatch(sub, query),
-                    style = AltType.Caption,
-                    color = if (person.isOnline) Color(0xFF1A6DFF) else InkSecondary,
-                    fontWeight = if (person.isOnline) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (person.username.isNotBlank()) {
+                        Text(
+                            highlightMatch("@${person.username}", query),
+                            style = AltType.Caption,
+                            color = if (person.isOnline) Color(0xFF1A6DFF) else InkSecondary,
+                            fontWeight = if (person.isOnline) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                    if (person.isOnline) {
+                        if (person.username.isNotBlank()) {
+                            Spacer(Modifier.width(4.dp))
+                            Text("·", style = AltType.Caption, color = InkSecondary)
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E)),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "в сети",
+                            style = AltType.Caption,
+                            color = Color(0xFF1A6DFF),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkTertiary, modifier = Modifier.size(20.dp))

@@ -156,6 +156,12 @@ fun MessageScreen(
     session: Session,
     repository: NetworkRepository,
     target: ChatTarget,
+    peerKey: String = target.peerKey,
+    peerUsername: String = target.peerUsername,
+    peerTitle: String = target.title,
+    peerAvatarUrl: String = target.peerAvatarUrl,
+    peerIsOnline: Boolean = target.peerIsOnline,
+    peerLastSeenTs: Long = target.peerLastSeenTs,
     onClose: () -> Unit,
     onOpenProfile: (ProfileData) -> Unit,
     channelAuthorMode: Boolean = session.channelAuthorMode,
@@ -173,8 +179,10 @@ fun MessageScreen(
     // Чат с самим собой — «Избранное» (Заметки и файлы): открывается по своему userKey.
     val isSelf = !isChannel && !isUserChannel &&
         session.userKey.isNotBlank() && target.code == session.userKey
-    val chatTitle = if (isSelf) "Избранное" else target.title
+    val chatTitle = if (isSelf) "Избранное" else target.title.ifBlank { peerTitle }
     val code = if (target.code.startsWith("userchannel:")) "" else target.code
+    // Единый нормализатор идентификатора собеседника: без @, в нижнем регистре.
+    fun normPeerId(raw: String?): String = (raw ?: "").trim().removePrefix("@").trim().lowercase()
 
     // Какой чат сейчас открыт на экране — чтобы фоновая доставка не дублировала
     // уведомление по сообщению, которое пользователь и так читает.
@@ -213,7 +221,9 @@ fun MessageScreen(
     var userChannelOwnerKey by remember { mutableStateOf("") }
     val actionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboardManager = LocalClipboardManager.current
-    var peerOnline by remember { mutableStateOf(false) }
+    // Начальные значения — полный объект собеседника из списка чатов / поиска,
+    // чтобы фото, ● в сети и «печатает...» были верными с первого кадра.
+    var peerOnline by remember { mutableStateOf(peerIsOnline) }
     var peerOnlineLabel by remember { mutableStateOf("") }
     var peerGender by remember { mutableStateOf("") }
     // «печатает...» изолировано: состояние читает только шапка чата (ChatPeerStatusLine),
@@ -225,13 +235,35 @@ fun MessageScreen(
         peerTypingTickState.value += 1
     }
     var peerBattery by remember { mutableStateOf(-1) }
-    var peerLastSeen by remember { mutableStateOf(0L) }
-    var peerAvatarUrl by remember { mutableStateOf("") }
+    var peerLastSeen by remember { mutableStateOf(peerLastSeenTs) }
+    var peerAvatarUrl by remember { mutableStateOf(peerAvatarUrl) }
     var peerVerified by remember { mutableStateOf(false) }
     var peerPublicKey by remember { mutableStateOf("") }
-    var peerUserKey by remember { mutableStateOf("") }
-    var peerUsername by remember { mutableStateOf("") }
+    var peerUserKey by remember { mutableStateOf(peerKey) }
+    var peerUsername by remember { mutableStateOf(peerUsername.trim().removePrefix("@")) }
     var peerKeyWarning by remember { mutableStateOf(false) }
+    // Собеседник определяется по ЛЮБОМУ идентификатору: peerKey (user_key/code)
+    // ИЛИ @username без @ в нижнем регистре.
+    val peerUsernameInitial = normPeerId(peerUsername)
+    fun isPeerIdentifier(vararg candidates: String): Boolean {
+        val keys = LinkedHashSet<String>()
+        listOf(code, peerUserKey, peerKey, target.peerKey, target.code).forEach { raw ->
+            val n = normPeerId(raw)
+            if (n.isNotEmpty()) {
+                keys.add(n)
+                keys.add("@$n")
+            }
+        }
+        val names = LinkedHashSet<String>()
+        listOf(peerUsername, peerUsernameInitial, target.peerUsername).forEach { raw ->
+            val n = normPeerId(raw)
+            if (n.isNotEmpty()) names.add(n)
+        }
+        return candidates.any { raw ->
+            val n = normPeerId(raw)
+            if (n.isEmpty()) false else n in keys || n in names || "@$n" in keys
+        }
+    }
     var e2eeCardOpen by remember { mutableStateOf(false) }
     // «Щит от мошенников»: локальный анализ входящих от незнакомцев (после расшифровки).
     val antiScamPeerId = code
@@ -433,11 +465,16 @@ fun MessageScreen(
                         // Единый числовой UTC timestamp в секундах: last_seen_ts, иначе last_seen_at.
                         peerLastSeen = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
                             ?: (peer["last_seen_at"] as? Number)?.toLong() ?: 0L
-                        peerAvatarUrl = peer["avatar_url"] as? String ?: ""
+                        // Пустой ответ сервера не затирает фото/username/ключ,
+                        // уже переданные из списка чатов или поиска.
+                        val av = peer["avatar_url"] as? String ?: ""
+                        if (av.isNotBlank()) peerAvatarUrl = av
                         peerVerified = (peer["verified"] as? Boolean ?: false) || (peer["is_verified"] as? Boolean ?: false)
                         peerPublicKey = (peer["public_key"] as? String) ?: ""
-                        peerUserKey = (peer["user_key"] as? String) ?: ""
-                        peerUsername = (peer["username"] as? String) ?: ""
+                        val uk = peer["user_key"] as? String ?: ""
+                        if (uk.isNotBlank()) peerUserKey = uk
+                        val un = (peer["username"] as? String ?: "").trim().removePrefix("@")
+                        if (un.isNotBlank()) peerUsername = un
                     }
                     if (isSelf) {
                         peerUserKey = session.userKey
@@ -947,6 +984,13 @@ fun MessageScreen(
                     val ts = (peer["last_seen_ts"] as? Number)?.toLong()?.takeIf { it > 0L }
                         ?: (peer["last_seen_at"] as? Number)?.toLong()
                     if (ts != null && ts > 0L) peerLastSeen = ts
+                    // Фото и @username подтягиваем из статуса, если они ещё не заданы.
+                    val av = peer["avatar_url"] as? String ?: ""
+                    if (av.isNotBlank()) peerAvatarUrl = av
+                    val uk = peer["user_key"] as? String ?: ""
+                    if (uk.isNotBlank()) peerUserKey = uk
+                    val un = (peer["username"] as? String ?: "").trim().removePrefix("@")
+                    if (un.isNotBlank()) peerUsername = un
                 }
             } catch (_: Exception) { }
             presenceTick++
@@ -1012,9 +1056,17 @@ fun MessageScreen(
                         val m = ev.json.optJSONObject("message") ?: return@collect
                         val peerField = ev.json.optString("peer", "")
                         val senderKey = m.optString("user_key", "")
+                        val senderUsername = m.optString("username", "")
+                            .ifBlank { m.optString("sender_username", "") }
+                            .ifBlank { ev.json.optString("from_username", "") }
                         val myKey = session.userKey
-                        val relevant = peerField == code || peerField == peerUserKey ||
-                            senderKey == code || (peerUserKey.isNotBlank() && senderKey == peerUserKey)
+                        val mineMsg = senderKey == myKey
+                        // Сравниваем собеседника по любому идентификатору: peerKey ИЛИ @username.
+                        val relevant = if (mineMsg) {
+                            isPeerIdentifier(peerField, code)
+                        } else {
+                            isPeerIdentifier(peerField, senderKey, senderUsername, m.optString("code", ""))
+                        }
                         if (!relevant) return@collect
                         val mid = m.optLong("id", 0L)
                         if (mid <= 0L || messages.any { it.id == mid }) return@collect
@@ -1041,8 +1093,15 @@ fun MessageScreen(
                     "typing" -> {
                         if (isChannel || isUserChannel) return@collect
                         val from = ev.json.optString("from", "")
-                        if (from.isNotEmpty() && from != session.userKey &&
-                            (from == code || (peerUserKey.isNotBlank() && from == peerUserKey))
+                        val fromKey = ev.json.optString("from_key", from)
+                        val fromUsername = ev.json.optString("from_username", "")
+                        val fromCode = ev.json.optString("from_code", "")
+                        val myKey = session.userKey
+                        val myUsername = normPeerId(session.username)
+                        val isSelfEvent = fromKey == myKey || from == myKey ||
+                            (fromUsername.isNotBlank() && normPeerId(fromUsername) == myUsername)
+                        if (!isSelfEvent && !isChannel &&
+                            isPeerIdentifier(from, fromKey, fromUsername, fromCode)
                         ) {
                             // «печатает...» держится 4 секунды и не затирается опросом онлайна.
                             markPeerTyping()
@@ -3516,12 +3575,32 @@ private fun ChatPeerStatusLine(
     val status = remember(isTyping, peerOnline, peerLastSeen, peerGender, presenceTick) {
         if (isTyping) "печатает..." else formatPresenceStatus(peerOnline, peerLastSeen, peerGender)
     }
-    Text(
-        status,
-        style = AltType.Caption,
-        color = if (peerOnline || isTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
-        fontWeight = if (peerOnline || isTyping) FontWeight.Medium else FontWeight.Normal,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (peerOnline && !isTyping && status == "в сети") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22C55E)),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "в сети",
+                style = AltType.Caption,
+                color = Color(0xFF1A6DFF),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Text(
+            status,
+            style = AltType.Caption,
+            color = if (peerOnline || isTyping) Color(0xFF1A6DFF) else Color(0xFF64748B),
+            fontWeight = if (peerOnline || isTyping) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }

@@ -436,12 +436,30 @@ fun ChatProfileScreen(
                 }
                 if (statusLine.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        statusLine,
-                        fontSize = 14.sp,
-                        color = if (presenceOnline) StatusBlue else StatusGrey,
-                        fontWeight = if (presenceOnline) FontWeight.Medium else FontWeight.Normal,
-                    )
+                    if (isPersonal && !isSelfProfile && presenceOnline && statusLine == "в сети") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF22C55E)),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "в сети",
+                                fontSize = 14.sp,
+                                color = StatusBlue,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    } else {
+                        Text(
+                            statusLine,
+                            fontSize = 14.sp,
+                            color = if (presenceOnline) StatusBlue else StatusGrey,
+                            fontWeight = if (presenceOnline) FontWeight.Medium else FontWeight.Normal,
+                        )
+                    }
                 }
                 // Кнопка «Подписаться / Отписаться» — только для подписчиков канала.
                 // Владелец канала на себя не подписывается, поэтому её не видит.

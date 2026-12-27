@@ -140,7 +140,7 @@ object ChatsMemoryCache {
 fun ChatsScreen(
     session: Session,
     repository: NetworkRepository,
-    onOpenChat: (code: String, title: String) -> Unit,
+    onOpenChat: (code: String, title: String, peer: Person?) -> Unit,
     onOpenSupport: () -> Unit = {},
     typingPeers: Map<String, Long> = emptyMap(),
 ) {
@@ -199,13 +199,14 @@ fun ChatsScreen(
         // не затирают существующие диалоги — всегда объединяем (merge) локально
         // кэшированные диалоги с серверными.
         val cached = try { LocalStore.loadChats(context, session.userKey) } catch (_: Exception) { emptyList() }
+        val deletedPeers = try { LocalStore.loadDeletedPeers(context, session.userKey) } catch (_: Exception) { emptySet() }
         val base = if (cached.isNotEmpty()) cached else activePeople
         val remote = try { repository.chats() } catch (_: Exception) { emptyList() }
         val merged = try {
-            LocalStore.mergeChats(base, remote)
+            LocalStore.mergeChats(base, remote, deletedPeers)
                 .distinctBy { it.username.lowercase().ifBlank { it.userKey } }
         } catch (_: Exception) {
-            base
+            base.filterNot { p -> LocalStore.peerIdentifiers(p).any { it in deletedPeers } }
         }
         if (merged.isNotEmpty() || (remote.isEmpty() && base.isEmpty() && activePeople.isEmpty())) {
             activePeople = merged
@@ -235,6 +236,25 @@ fun ChatsScreen(
         try {
             RealtimeClient.events.collect { ev ->
                 if (ev.type == "new_message" || ev.type == "message") {
+                    // Новое входящее сообщение возвращает удалённый чат обратно в список:
+                    // убираем собеседника из deletedPeers (только для входящих, не своих).
+                    try {
+                        val m = ev.json.optJSONObject("message")
+                        val senderKey = m?.optString("user_key", "") ?: ""
+                        val myKey = session.userKey
+                        val myUsername = session.username.trim().lowercase().removePrefix("@")
+                        val incoming = senderKey.isNotBlank() && senderKey != myKey
+                        if (incoming) {
+                            val ids = mutableListOf<String>()
+                            ids.add(senderKey)
+                            m?.optString("username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                            m?.optString("sender_username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                            ev.json.optString("from_username", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                            ev.json.optString("peer", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                            ids.removeAll { it.trim().lowercase().removePrefix("@") == myUsername }
+                            LocalStore.removeDeletedPeer(context, session.userKey, ids)
+                        }
+                    } catch (_: Exception) { }
                     refresh()
                 }
             }
@@ -419,6 +439,9 @@ fun ChatsScreen(
                         TextButton(
                             onClick = {
                                 if (selectedKeys.isNotEmpty()) {
+                                    val removed = activePeople.filter { selectedKeys.contains(it.userKey) }
+                                    val ids = removed.flatMap { LocalStore.peerIdentifiers(it) }
+                                    LocalStore.addDeletedPeers(context, session.userKey, ids)
                                     activePeople = activePeople.filterNot { selectedKeys.contains(it.userKey) }
                                 }
                                 selectedKeys = emptySet()
@@ -476,7 +499,7 @@ fun ChatsScreen(
                                     SupportRow(unread = supportUnread, isCreator = isCreatorUser, onClick = onOpenSupport)
                                 }
                                 is RowItem.Favorites -> FavoritesRow(
-                                    onClick = { onOpenChat(session.userKey, "Избранное") },
+                                    onClick = { onOpenChat(session.userKey, "Избранное", null) },
                                 )
                                 is RowItem.OfficialChannel -> ChatRow(
                                     title = "АльтСвязь · Новости",
@@ -488,7 +511,7 @@ fun ChatsScreen(
                                     online = false,
                                     selected = false,
                                     deleteMode = false,
-                                    onClick = { onOpenChat("channel", "АльтСвязь · Новости") },
+                                    onClick = { onOpenChat("channel", "АльтСвязь · Новости", null) },
                                     onToggleSelect = {},
                                 )
                                 is RowItem.UserChannel -> ChatRow(
@@ -501,7 +524,7 @@ fun ChatsScreen(
                                     online = false,
                                     selected = false,
                                     deleteMode = false,
-                                    onClick = { onOpenChat("userchannel:${item.channel.id}", item.channel.title) },
+                                    onClick = { onOpenChat("userchannel:${item.channel.id}", item.channel.title, null) },
                                     onToggleSelect = {},
                                 )
                                 is RowItem.PersonItem -> {
@@ -547,6 +570,7 @@ fun ChatsScreen(
                                         isChannel = false,
                                         showVerified = p.verified || isCreatorPerson,
                                         online = p.isOnline,
+                                        onlineDot = p.isOnline && !peerTypingNow,
                                         time = chatTime(p.lastSeenAt),
                                         selected = selectedKeys.contains(p.userKey),
                                         deleteMode = deleteMode,
@@ -554,7 +578,7 @@ fun ChatsScreen(
                                             if (deleteMode) {
                                                 selectedKeys = if (selectedKeys.contains(p.userKey)) selectedKeys - p.userKey else selectedKeys + p.userKey
                                             } else {
-                                                onOpenChat(p.code, name)
+                                                onOpenChat(p.code.ifBlank { p.userKey }, name, p)
                                             }
                                         },
                                         onToggleSelect = {
@@ -688,9 +712,9 @@ fun ChatsScreen(
             query = searchQuery,
             onQueryChange = { searchQuery = it },
             onDismiss = { searchOpen = false },
-            onOpenChat = { code, title ->
+            onOpenChat = { code, title, peer ->
                 searchOpen = false
-                onOpenChat(code, title)
+                onOpenChat(code, title, peer)
             },
             onOpenChannelCatalog = {
                 searchOpen = false
@@ -717,11 +741,15 @@ fun ChatsScreen(
             onDismiss = { channelCatalogOpen = false },
             onOpenOfficial = { title ->
                 channelCatalogOpen = false
-                onOpenChat("channel", title)
+                onOpenChat("channel", title, null)
             },
             onOpenUserChannel = { ch ->
                 channelCatalogOpen = false
-                onOpenChat("userchannel:${ch.id}", ch.title)
+                onOpenChat("userchannel:${ch.id}", ch.title, null)
+            },
+            onOpenChat = { p ->
+                channelCatalogOpen = false
+                onOpenChat(p.code.ifBlank { p.userKey }, p.nick.ifEmpty { p.username.ifEmpty { p.code } }, p)
             },
             onSubscriptionChanged = { subscribed ->
                 officialSubscribed = subscribed
@@ -780,7 +808,7 @@ private fun SearchOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onOpenChat: (code: String, title: String) -> Unit,
+    onOpenChat: (code: String, title: String, peer: Person?) -> Unit,
     onOpenChannelCatalog: () -> Unit = {},
 ) {
     val q = query.trim().lowercase().removePrefix("@")
@@ -912,7 +940,7 @@ private fun SearchOverlay(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onOpenChat("channel", officialTitle) }
+                                            .clickable { onOpenChat("channel", officialTitle, null) }
                                             .padding(horizontal = 16.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -959,7 +987,7 @@ private fun SearchOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onOpenChat("userchannel:${ch.id}", ch.title) }
+                                        .clickable { onOpenChat("userchannel:${ch.id}", ch.title, null) }
                                         .padding(horizontal = 16.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -998,7 +1026,7 @@ private fun SearchOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onOpenChat(p.code, name) }
+                                        .clickable { onOpenChat(p.code.ifBlank { p.userKey }, name, p) }
                                         .padding(horizontal = 16.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1034,14 +1062,35 @@ private fun SearchOverlay(
                                             if (p.isTyping) "✍️ печатает…"
                                             else formatPresenceStatus(p.isOnline, p.lastSeenAt, p.gender)
                                         }
-                                        Text(
-                                            if (p.username.isNotBlank()) "@${p.username} · $preview" else preview,
-                                            style = AltType.Caption,
-                                            color = if (p.isTyping || p.isOnline) Color(0xFF1A6DFF) else Color(0xFF64748B),
-                                            fontWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        val previewOnline = p.isOnline && !p.isTyping && preview == "в сети"
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (p.username.isNotBlank()) {
+                                                Text(
+                                                    "@${p.username} · ",
+                                                    style = AltType.Caption,
+                                                    color = if (p.isTyping || p.isOnline) Color(0xFF1A6DFF) else Color(0xFF64748B),
+                                                    fontWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            if (previewOnline) {
+                                                Box(
+                                                    Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFF22C55E)),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                preview,
+                                                style = AltType.Caption,
+                                                color = if (p.isTyping || p.isOnline) Color(0xFF1A6DFF) else Color(0xFF64748B),
+                                                fontWeight = if (p.isTyping || p.isOnline) FontWeight.Medium else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                     val t = chatTime(p.lastSeenAt)
                                     if (t.isNotEmpty()) {
@@ -1449,6 +1498,7 @@ private fun ChatRow(
     showVerified: Boolean,
     brandKind: BrandKind? = null,
     online: Boolean,
+    onlineDot: Boolean = false,
     time: String = "",
     selected: Boolean,
     deleteMode: Boolean,
@@ -1519,14 +1569,47 @@ private fun ChatRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = AltType.Caption,
-                color = subtitleColor,
-                fontWeight = subtitleWeight,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (onlineDot && subtitle.contains("в сети")) {
+                // Точка 7.dp #22C55E прямо перед «в сети»; сам статус — #1A6DFF.
+                val prefix = subtitle.substringBefore("в сети").trimEnd(' ', '·')
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (prefix.isNotEmpty()) {
+                        Text(
+                            "$prefix · ",
+                            style = AltType.Caption,
+                            color = Color(0xFF64748B),
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF22C55E)),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "в сети",
+                        style = AltType.Caption,
+                        color = Color(0xFF1A6DFF),
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    subtitle,
+                    style = AltType.Caption,
+                    color = subtitleColor,
+                    fontWeight = subtitleWeight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
