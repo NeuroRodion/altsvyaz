@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.call.CallSignalBus
+import ru.neurorodion.altsvyaz.data.LocalStore
 import ru.neurorodion.altsvyaz.data.LoginAlert
 import ru.neurorodion.altsvyaz.net.RealtimeClient
 import ru.neurorodion.altsvyaz.push.AltSvyazPushService
@@ -121,6 +122,65 @@ import ru.neurorodion.altsvyaz.ui.theme.InkSecondary
 import ru.neurorodion.altsvyaz.ui.theme.Paper
 import ru.neurorodion.altsvyaz.ui.theme.RoyalBlue
 import ru.neurorodion.altsvyaz.util.MessageSoundPlayer
+
+/**
+ * Технический идентификатор (U_..., PA-XXXX, guest, чистые цифры) —
+ * его нельзя показывать пользователю как имя звонящего.
+ */
+private fun isTechnicalCallerText(raw: String, keys: Collection<String> = emptyList()): Boolean {
+    val s = raw.trim().removePrefix("@")
+    if (s.isEmpty()) return true
+    val low = s.lowercase()
+    if (low.startsWith("u_") || low.startsWith("pa-") || low.startsWith("guest")) return true
+    if (s.all { it.isDigit() }) return true
+    return keys.any { it.trim().removePrefix("@").lowercase() == low }
+}
+
+/** Достаёт человеческое имя и @username звонящего из данных сервера/локального кэша чатов. */
+private fun resolveCallerIdentity(
+    context: Context,
+    sessionUserKey: String,
+    fromKey: String,
+    rawName: String,
+    rawUsername: String,
+    rawCode: String = "",
+): Pair<String, String> {
+    val keyNorm = fromKey.trim().lowercase()
+    val rawU = rawUsername.trim().removePrefix("@")
+    var username = if (isTechnicalCallerText(rawU, listOf(fromKey))) "" else rawU
+    val rawN = rawName.trim()
+    var name = if (isTechnicalCallerText(rawN, listOf(fromKey, username))) "" else rawN
+
+    var local = ChatsMemoryCache.activePeople + ChatsMemoryCache.catalog
+    if (local.isEmpty()) {
+        try { local = LocalStore.loadChats(context, sessionUserKey) } catch (_: Exception) { }
+    }
+    val ids = listOf(fromKey, rawUsername, rawCode, username)
+        .map { it.trim().lowercase().removePrefix("@") }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    val match = local.firstOrNull { p ->
+        val pids = try { LocalStore.peerIdentifiers(p) } catch (_: Exception) { emptyList() }
+        pids.any { it in ids } || p.userKey.trim().lowercase() == keyNorm
+    }
+    if (match != null) {
+        if (username.isEmpty()) {
+            val localUser = match.username.trim().removePrefix("@")
+            if (!isTechnicalCallerText(localUser, ids)) username = localUser
+        }
+        if (name.isEmpty()) {
+            val localNick = match.nick.trim()
+            val localKeys = ids + listOf(match.userKey, match.username, match.code)
+            if (!isTechnicalCallerText(localNick, localKeys)) name = localNick
+        }
+    }
+    if (username.isNotEmpty() && isTechnicalCallerText(username, ids)) username = ""
+    if (name.isEmpty()) name = username.ifBlank { "Входящий звонок" }
+    if (isTechnicalCallerText(name, ids + username)) {
+        name = username.ifBlank { "Входящий звонок" }
+    }
+    return name to username
+}
 
 /** Показывает push-уведомление Android о входе с нового устройства. */
 private fun pushLoginAlert(context: Context, alert: LoginAlert) {
@@ -521,17 +581,25 @@ fun MainApp() {
                     "call_invite" -> {
                         val room = ev.json.optString("room_id", "").ifBlank { ev.json.optString("room", "") }
                         if (room.isNotEmpty() && activeCall == null && incomingCall?.room != room) {
-                            val callType = ev.json.optString("call_type", "")
-                            val fromUsername = ev.json.optString("from_username", "").trim().removePrefix("@")
+                            val rawName = ev.json.optString("from_name", "").ifBlank { ev.json.optString("caller_name", "") }
+                            val rawUsername = ev.json.optString("from_username", "").ifBlank { ev.json.optString("caller_username", "") }
                             val fromKey = ev.json.optString(
                                 "from_key",
-                                ev.json.optString("from", fromUsername),
-                            ).ifBlank { fromUsername }
+                                ev.json.optString("from", rawUsername),
+                            ).ifBlank { rawUsername }
+                            val (callerName, callerUsername) = resolveCallerIdentity(
+                                context = context,
+                                sessionUserKey = session.userKey,
+                                fromKey = fromKey,
+                                rawName = rawName,
+                                rawUsername = rawUsername,
+                            )
                             incomingCall = IncomingCallInfo(
                                 fromKey = fromKey,
-                                fromName = ev.json.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
+                                fromName = callerName,
                                 room = room,
                                 audioOnly = true,
+                                fromUsername = callerUsername,
                             )
                         }
                     }
@@ -600,14 +668,22 @@ fun MainApp() {
                     if (call != null) {
                         val room = call.optString("room_id", "").ifBlank { call.optString("room", "") }
                         if (room.isNotEmpty() && incomingCall?.room != room) {
-                            val callType = call.optString("call_type", "")
-                            val fromUsername = call.optString("from_username", "").trim().removePrefix("@")
-                            val fromKey = call.optString("from_key", "").ifBlank { fromUsername }
+                            val rawName = call.optString("from_name", "").ifBlank { call.optString("caller_name", "") }
+                            val rawUsername = call.optString("from_username", "").ifBlank { call.optString("caller_username", "") }
+                            val fromKey = call.optString("from_key", "").ifBlank { rawUsername }
+                            val (callerName, callerUsername) = resolveCallerIdentity(
+                                context = context,
+                                sessionUserKey = session.userKey,
+                                fromKey = fromKey,
+                                rawName = rawName,
+                                rawUsername = rawUsername,
+                            )
                             incomingCall = IncomingCallInfo(
                                 fromKey = fromKey,
-                                fromName = call.optString("from_name", "").ifBlank { fromUsername }.ifBlank { "Входящий звонок" },
+                                fromName = callerName,
                                 room = room,
                                 audioOnly = true,
+                                fromUsername = callerUsername,
                             )
                         }
                     }
@@ -1029,6 +1105,15 @@ fun MainApp() {
                                 fontSize = 15.sp,
                                 textAlign = TextAlign.Center,
                             )
+                            if (inc.fromUsername.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "@${inc.fromUsername}",
+                                    color = InkSecondary,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     },
                     text = {
@@ -1111,6 +1196,7 @@ private data class IncomingCallInfo(
     val fromName: String,
     val room: String,
     val audioOnly: Boolean,
+    val fromUsername: String = "",
 )
 
 private data class ActiveCallInfo(

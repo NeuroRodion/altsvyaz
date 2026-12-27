@@ -27,17 +27,30 @@ class CallAudioRouter(context: Context) {
     }
 
     init {
+        startVoiceCall()
+    }
+
+    /** Обычный разговорный динамик у уха: режим связи, громкая связь выключена. */
+    fun startVoiceCall() {
         try {
             audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager?.isSpeakerphoneOn = false
         } catch (_: Throwable) { }
     }
 
+    /** Реальный переключатель громкой связи: isSpeakerphoneOn = on. */
     fun setSpeakerOn(on: Boolean) {
         try {
             audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager?.isSpeakerphoneOn = on
         } catch (_: Throwable) { }
+    }
+
+    /** Текущее состояние громкой связи. */
+    fun isSpeakerOn(): Boolean = try {
+        audioManager?.isSpeakerphoneOn ?: false
+    } catch (_: Throwable) {
+        false
     }
 
     fun release() {

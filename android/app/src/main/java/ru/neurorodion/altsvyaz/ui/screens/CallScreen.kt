@@ -160,6 +160,17 @@ fun CallScreen(
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     val audioRouter = remember(roomId) { CallAudioRouter(context) }
 
+    // Со старта аудиозвонка — обычный разговорный динамик у уха:
+    // режим IN_COMMUNICATION и громкая связь выключена.
+    LaunchedEffect(roomId) {
+        speakerOn = false
+        try {
+            audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+            audioManager?.isSpeakerphoneOn = false
+            audioRouter.startVoiceCall()
+        } catch (_: Throwable) { }
+    }
+
     // Надёжный дозвон: пока звонящий ждёт ответа, повторяем POST /api/calls/invite
     // каждые 2 секунды (обновляет TTL 35 с на сервере и WS-событие у получателя,
     // если первый запрос потерялся при плохой сети). Останавливается при ответе/сбросе.
@@ -254,7 +265,10 @@ fun CallScreen(
 
     DisposableEffect(roomId) {
         onDispose {
-            try { audioManager?.isSpeakerphoneOn = false } catch (_: Throwable) { }
+            try {
+                audioManager?.isSpeakerphoneOn = false
+                audioManager?.mode = AudioManager.MODE_NORMAL
+            } catch (_: Throwable) { }
             try { audioRouter.release() } catch (_: Throwable) { }
             try {
                 webView?.let { wv ->
@@ -525,8 +539,13 @@ fun CallScreen(
                         label = "Громкая связь",
                         active = speakerOn,
                         onClick = {
-                            speakerOn = !speakerOn
-                            try { audioRouter.setSpeakerOn(speakerOn) } catch (_: Throwable) { }
+                            val next = !speakerOn
+                            speakerOn = next
+                            try {
+                                audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+                                audioManager?.isSpeakerphoneOn = next
+                                audioRouter.setSpeakerOn(next)
+                            } catch (_: Throwable) { }
                         },
                     )
                 }
