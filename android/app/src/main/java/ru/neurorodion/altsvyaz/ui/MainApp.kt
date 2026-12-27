@@ -85,9 +85,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.neurorodion.altsvyaz.call.CallSignalBus
 import ru.neurorodion.altsvyaz.data.LoginAlert
 import ru.neurorodion.altsvyaz.net.RealtimeClient
@@ -449,18 +451,71 @@ fun MainApp() {
             RealtimeClient.events.collect { ev ->
                 when (ev.type) {
                     "typing" -> {
-                        val fromKey = ev.json.optString("from_key", ev.json.optString("from", "")).trim().lowercase()
-                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().trimStart('@')
-                        val myUsername = session.username.trim().lowercase().trimStart('@')
-                        val nowMs = System.currentTimeMillis()
-                        val until = nowMs + 4500L
-                        val updated = typingPeers.toMutableMap()
-                        if (fromKey.isNotEmpty() && fromKey != session.userKey.lowercase()) updated[fromKey] = until
-                        if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
-                            updated[fromUsername] = until
+                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromKey = fromRaw.lowercase().removePrefix("@")
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
+                        val myUsername = session.username.trim().lowercase().removePrefix("@")
+                        val until = System.currentTimeMillis() + 4500L
+                        // Обновляем состояние на Main.immediate — Compose перерисует
+                        // «печатает...» в шапке и списке чатов в тот же кадр.
+                        withContext(Dispatchers.Main.immediate) {
+                            val updated = typingPeers.toMutableMap()
+                            if (fromKey.isNotEmpty() && fromKey != session.userKey.lowercase()) {
+                                updated[fromKey] = until
+                                updated[fromRaw] = until
+                            }
+                            if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
+                                updated[fromUsername] = until
+                                updated["@$fromUsername"] = until
+                            }
+                            if (peerId.isNotEmpty()) updated[peerId] = until
+                            if (updated.isNotEmpty()) typingPeers = updated
                         }
-                        if (updated.isNotEmpty()) {
-                            typingPeers = updated
+                    }
+                    "typing_stop" -> {
+                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromKey = fromRaw.lowercase().removePrefix("@")
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
+                        val stopKeys = listOfNotNull(
+                            fromRaw.takeIf { it.isNotEmpty() },
+                            fromRaw.takeIf { it.isNotEmpty() }?.lowercase(),
+                            fromKey.takeIf { it.isNotEmpty() },
+                            fromUsername.takeIf { it.isNotEmpty() },
+                            fromUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
+                            peerId.takeIf { it.isNotEmpty() },
+                        ).toSet()
+                        if (stopKeys.isNotEmpty()) {
+                            withContext(Dispatchers.Main.immediate) {
+                                if (typingPeers.keys.any { it in stopKeys }) {
+                                    typingPeers = typingPeers.filterKeys { it !in stopKeys }
+                                }
+                            }
+                        }
+                    }
+                    "new_message", "message" -> {
+                        // Пришло сообщение — статус набора отправителя снимаем сразу.
+                        val m = ev.json.optJSONObject("message")
+                        val senderKey = m?.optString("user_key", "")?.trim() ?: ""
+                        val senderUsername = (m?.optString("username", "")?.trim() ?: "")
+                            .ifBlank { m?.optString("sender_username", "")?.trim() ?: "" }
+                            .ifBlank { ev.json.optString("from_username", "").trim() }
+                            .lowercase().removePrefix("@")
+                        val peerField = ev.json.optString("peer", "").trim()
+                        val stopKeys = listOfNotNull(
+                            senderKey.takeIf { it.isNotEmpty() },
+                            senderKey.takeIf { it.isNotEmpty() }?.lowercase(),
+                            senderUsername.takeIf { it.isNotEmpty() },
+                            senderUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
+                            peerField.takeIf { it.isNotEmpty() }?.lowercase(),
+                        ).toSet()
+                        if (stopKeys.isNotEmpty()) {
+                            withContext(Dispatchers.Main.immediate) {
+                                if (typingPeers.keys.any { it in stopKeys }) {
+                                    typingPeers = typingPeers.filterKeys { it !in stopKeys }
+                                }
+                            }
                         }
                     }
                     "call_invite" -> {

@@ -291,6 +291,37 @@ fun MessageScreen(
     var lastSoundMsgId by remember { mutableStateOf(-1L) }
     val chatIdForMute = target.code
 
+    // Мгновенный индикатор «печатает...» по открытому WebSocket:
+    // первая буква → отправка за 0 мс, далее повтор каждые 1200 мс,
+    // очистка поля или отправка сообщения → сразу typing_stop.
+    var lastTypingSentAtMs by remember { mutableStateOf(0L) }
+    fun canSendTypingNow(): Boolean =
+        !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()
+    fun sendTypingEvent(type: String) {
+        if (!canSendTypingNow()) return
+        try {
+            val targetKey = peerKey.ifBlank { peerUserKey.ifBlank { code } }
+            val targetUsername = peerUsername.trim().removePrefix("@")
+            val sent = RealtimeClient.sendJson(org.json.JSONObject().apply {
+                put("type", type)
+                put("to", targetKey)
+                put("to_username", targetUsername)
+            })
+            if (type == "typing") lastTypingSentAtMs = System.currentTimeMillis()
+            // HTTP-резерв только при разрыве WebSocket — чтобы индикатор не пропал.
+            if (!sent && type == "typing") {
+                scope.launch {
+                    try { repository.sendTyping(targetKey) } catch (_: Exception) { }
+                    if (targetUsername.isNotBlank()) {
+                        try { repository.sendTyping(targetUsername) } catch (_: Exception) { }
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+    }
+    fun sendTypingNow() = sendTypingEvent("typing")
+    fun sendTypingStop() = sendTypingEvent("typing_stop")
+
     // Фото-вложение
     var pendingImageB64 by remember { mutableStateOf("") }
 
@@ -520,6 +551,8 @@ fun MessageScreen(
         if (scamBlocked && !isChannel && !isUserChannel && !isSelf) return
         val trimmed = text.trim()
         if (trimmed.isBlank() && imageB64.isEmpty() && audioB64.isEmpty() && videoB64.isEmpty()) return
+        // Сообщение отправлено — мгновенно снимаем «печатает...» у собеседника.
+        sendTypingStop()
         val attachType = when {
             imageB64.isNotEmpty() -> "image"
             audioB64.isNotEmpty() -> "audio"
@@ -1099,6 +1132,8 @@ fun MessageScreen(
                             isPeerIdentifier(peerField, senderKey, senderUsername, m.optString("code", ""))
                         }
                         if (!relevant) return@collect
+                        // Пришло сообщение — «печатает...» сразу снимаем в том же кадре.
+                        if (!mineMsg) peerTypingState.value = false
                         val mid = m.optLong("id", 0L)
                         if (mid <= 0L || messages.any { it.id == mid }) return@collect
                         val mine = senderKey == myKey
@@ -1136,6 +1171,22 @@ fun MessageScreen(
                         ) {
                             // «печатает...» держится 4 секунды и не затирается опросом онлайна.
                             markPeerTyping()
+                        }
+                    }
+                    "typing_stop" -> {
+                        if (isChannel || isUserChannel) return@collect
+                        val from = ev.json.optString("from", "")
+                        val fromKey = ev.json.optString("from_key", from)
+                        val fromUsername = ev.json.optString("from_username", "")
+                        val fromCode = ev.json.optString("from_code", "")
+                        val myKey = session.userKey
+                        val myUsername = normPeerId(session.username)
+                        val isSelfEvent = fromKey == myKey || from == myKey ||
+                            (fromUsername.isNotBlank() && normPeerId(fromUsername) == myUsername)
+                        if (!isSelfEvent &&
+                            isPeerIdentifier(from, fromKey, fromUsername, fromCode)
+                        ) {
+                            peerTypingState.value = false
                         }
                     }
                 }
@@ -1181,30 +1232,22 @@ fun MessageScreen(
         }
     }
 
-    // Живой индикатор «печатает...»: при каждом изменении текста шлём событие
-    // в открытый WebSocket (не чаще раза в 1.5 сек), HTTP — только резерв при разрыве WS.
-    var lastTypingSentAt by remember { mutableStateOf(0L) }
-    LaunchedEffect(input) {
-        if (input.isNotBlank() && !isChannel && !isUserChannel && !isSelf && code.isNotEmpty()) {
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastTypingSentAt >= 1500L) {
-                lastTypingSentAt = nowMs
-                val targetKey = peerUserKey.ifBlank { code }
-                val targetUsername = peerUsername.trim().removePrefix("@")
-                val sent = try {
-                    RealtimeClient.sendJson(org.json.JSONObject().apply {
-                        put("type", "typing")
-                        put("to", targetKey)
-                        put("to_username", targetUsername)
-                    })
-                } catch (_: Exception) { false }
-                if (!sent) {
-                    try { repository.sendTyping(code) } catch (_: Exception) { }
-                    if (targetUsername.isNotBlank()) {
-                        try { repository.sendTyping(targetUsername) } catch (_: Exception) { }
-                    }
-                }
-            }
+    // Живой индикатор «печатает...»: только через открытый WebSocket.
+    // Первый сигнал уходит мгновенно из onValueChange (0 мс), здесь —
+    // повтор каждые 1200 мс, пока поле непустое.
+    LaunchedEffect(input.isNotBlank()) {
+        if (input.isBlank() || !canSendTypingNow()) return@LaunchedEffect
+        // Программная вставка текста (например, подсказка ИИ) тоже сигналит сразу.
+        if (System.currentTimeMillis() - lastTypingSentAtMs > 200L) sendTypingNow()
+        while (true) {
+            delay(1200)
+            sendTypingNow()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Ушли из чата во время набора — сразу снимаем индикатор у собеседника.
+            if (canSendTypingNow()) sendTypingStop()
         }
     }
 
@@ -2041,7 +2084,20 @@ fun MessageScreen(
                             Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                                 BasicTextField(
                                     value = input,
-                                    onValueChange = { input = it },
+                                    onValueChange = { next ->
+                                        val wasBlank = input.isBlank()
+                                        val nowBlank = next.isBlank()
+                                        input = next
+                                        if (canSendTypingNow()) {
+                                            if (wasBlank && !nowBlank) {
+                                                // Первая буква — отправляем typing за 0 мс.
+                                                sendTypingNow()
+                                            } else if (!wasBlank && nowBlank) {
+                                                // Поле очищено — сразу typing_stop.
+                                                sendTypingStop()
+                                            }
+                                        }
+                                    },
                                     textStyle = AltType.Body.copy(color = InkMain),
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
@@ -2073,6 +2129,7 @@ fun MessageScreen(
                                                 val text = input
                                                 val photo = pendingImageB64
                                                 pendingImageB64 = ""
+                                                sendTypingStop()
                                                 sendMessage(withReply(text), photo)
                                                 replyTarget = null
                                                 input = ""

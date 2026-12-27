@@ -231,31 +231,99 @@ fun ChatsScreen(
         applyCache()
     }
 
-    // WebSocket: мгновенно обновляем список чатов при новом сообщении.
+    // Мгновенный локальный слой «печатает...» в списке чатов: обновляется
+    // на Dispatchers.Main.immediate прямо из WebSocket, без ожидания тика.
+    var liveTypingPeers by remember { mutableStateOf(typingPeers) }
+    LaunchedEffect(typingPeers) { liveTypingPeers = typingPeers }
+
+    // WebSocket: мгновенно обновляем список чатов при новом сообщении,
+    // а также статус «печатает...» / его снятие.
     LaunchedEffect(Unit) {
         try {
             RealtimeClient.events.collect { ev ->
-                if (ev.type == "new_message" || ev.type == "message") {
-                    // Новое входящее сообщение возвращает удалённый чат обратно в список:
-                    // убираем собеседника из deletedPeers (только для входящих, не своих).
-                    try {
-                        val m = ev.json.optJSONObject("message")
-                        val senderKey = m?.optString("user_key", "") ?: ""
-                        val myKey = session.userKey
+                when (ev.type) {
+                    "typing" -> {
+                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromKey = fromRaw.lowercase().removePrefix("@")
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
                         val myUsername = session.username.trim().lowercase().removePrefix("@")
-                        val incoming = senderKey.isNotBlank() && senderKey != myKey
-                        if (incoming) {
-                            val ids = mutableListOf<String>()
-                            ids.add(senderKey)
-                            m?.optString("username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
-                            m?.optString("sender_username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
-                            ev.json.optString("from_username", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
-                            ev.json.optString("peer", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
-                            ids.removeAll { it.trim().lowercase().removePrefix("@") == myUsername }
-                            LocalStore.removeDeletedPeer(context, session.userKey, ids)
+                        val until = System.currentTimeMillis() + 4000L
+                        withContext(Dispatchers.Main.immediate) {
+                            val updated = liveTypingPeers.toMutableMap()
+                            if (fromRaw.isNotEmpty() && fromRaw != session.userKey) {
+                                updated[fromRaw] = until
+                                if (fromKey.isNotEmpty()) updated[fromKey] = until
+                            }
+                            if (fromUsername.isNotEmpty() && fromUsername != myUsername) {
+                                updated[fromUsername] = until
+                                updated["@$fromUsername"] = until
+                            }
+                            if (peerId.isNotEmpty()) updated[peerId] = until
+                            liveTypingPeers = updated
                         }
-                    } catch (_: Exception) { }
-                    refresh()
+                    }
+                    "typing_stop" -> {
+                        val fromRaw = ev.json.optString("from_key", ev.json.optString("from", "")).trim()
+                        val fromKey = fromRaw.lowercase().removePrefix("@")
+                        val fromUsername = ev.json.optString("from_username", "").trim().lowercase().removePrefix("@")
+                        val peerId = ev.json.optString("id", ev.json.optString("from_id", "")).trim().lowercase()
+                        val stopKeys = listOfNotNull(
+                            fromRaw.takeIf { it.isNotEmpty() },
+                            fromRaw.takeIf { it.isNotEmpty() }?.lowercase(),
+                            fromKey.takeIf { it.isNotEmpty() },
+                            fromUsername.takeIf { it.isNotEmpty() },
+                            fromUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
+                            peerId.takeIf { it.isNotEmpty() },
+                        ).toSet()
+                        if (stopKeys.isNotEmpty()) {
+                            withContext(Dispatchers.Main.immediate) {
+                                if (liveTypingPeers.keys.any { it in stopKeys }) {
+                                    liveTypingPeers = liveTypingPeers.filterKeys { it !in stopKeys }
+                                }
+                            }
+                        }
+                    }
+                    "new_message", "message" -> {
+                        // Пришло новое сообщение — сразу убираем «печатает...» у отправителя.
+                        try {
+                            val m = ev.json.optJSONObject("message")
+                            val senderKey = m?.optString("user_key", "")?.trim() ?: ""
+                            val senderUsername = (m?.optString("username", "")?.trim() ?: "")
+                                .ifBlank { m?.optString("sender_username", "")?.trim() ?: "" }
+                                .ifBlank { ev.json.optString("from_username", "").trim() }
+                                .lowercase().removePrefix("@")
+                            val myKey = session.userKey
+                            val myUsername = session.username.trim().lowercase().removePrefix("@")
+                            val stopKeys = listOfNotNull(
+                                senderKey.takeIf { it.isNotEmpty() },
+                                senderKey.takeIf { it.isNotEmpty() }?.lowercase(),
+                                senderUsername.takeIf { it.isNotEmpty() },
+                                senderUsername.takeIf { it.isNotEmpty() }?.let { "@$it" },
+                            ).toSet()
+                            if (stopKeys.isNotEmpty()) {
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (liveTypingPeers.keys.any { it in stopKeys }) {
+                                        liveTypingPeers = liveTypingPeers.filterKeys { it !in stopKeys }
+                                    }
+                                }
+                            }
+                            // Новое входящее сообщение возвращает удалённый чат обратно в список:
+                            // убираем собеседника из deletedPeers (только для входящих, не своих).
+                            val incoming = senderKey.isNotBlank() && senderKey != myKey
+                            if (incoming) {
+                                val ids = mutableListOf<String>()
+                                ids.add(senderKey)
+                                m?.optString("username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                                m?.optString("sender_username", "")?.takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                                ev.json.optString("from_username", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                                ev.json.optString("peer", "").takeIf { it.isNotBlank() }?.let { ids.add(it) }
+                                ids.removeAll { it.trim().lowercase().removePrefix("@") == myUsername }
+                                LocalStore.removeDeletedPeer(context, session.userKey, ids)
+                            }
+                        } catch (_: Exception) { }
+                        refresh()
+                    }
                 }
             }
         } catch (_: Exception) { }
@@ -541,7 +609,7 @@ fun ChatsScreen(
                                         ).map { it.trim().trimStart('@').lowercase() }
                                             .filter { it.isNotEmpty() }
                                             .toSet()
-                                        typingPeers.any { (k, until) ->
+                                        liveTypingPeers.any { (k, until) ->
                                             until > nowMs && k.trim().trimStart('@').lowercase() in peerKeys
                                         }
                                     }

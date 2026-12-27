@@ -1,5 +1,7 @@
 package ru.neurorodion.altsvyaz.net
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,8 +23,12 @@ import javax.net.ssl.SSLSocket
 object RealtimeClient {
     data class Event(val type: String, val json: JSONObject)
 
-    private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 64)
+    private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 128)
     val events: SharedFlow<Event> = _events
+
+    // Чат-события доставляем на главный поток сразу, без ожидания кадра,
+    // чтобы «печатает...» и новые сообщения перерисовывались менее чем за 50 мс.
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     var connected: Boolean = false
@@ -175,7 +181,16 @@ object RealtimeClient {
                     try {
                         val json = JSONObject(String(payload, Charsets.UTF_8))
                         val type = json.optString("type", "")
-                        if (type.isNotEmpty()) _events.tryEmit(Event(type, json))
+                        if (type.isNotEmpty()) {
+                            val ev = Event(type, json)
+                            if (type == "typing" || type == "typing_stop" ||
+                                type == "new_message" || type == "message"
+                            ) {
+                                mainHandler.post { _events.tryEmit(ev) }
+                            } else {
+                                _events.tryEmit(ev)
+                            }
+                        }
                     } catch (_: Exception) { }
                 }
                 0x9 -> { // ping → pong

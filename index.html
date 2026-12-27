@@ -4,186 +4,168 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>АльтСвязь — настоящий мессенджер с ИИ</title>
-<meta name="description" content="АльтСвязь — быстрый нативный Android-мессенджер 18+: общение по @username, сквозное шифрование E2EE, видеозвонки, «Избранное», ИИ-Напарник, знакомства 18+ и вход по QR-коду без номера телефона.">
-<link rel="icon" href="favicon.png?v=5" type="image/png"><link rel="apple-touch-icon" href="icon.png?v=5"><link rel="manifest" href="manifest.json">
+<meta name="description" content="АльтСвязь — быстрый нативный Android-мессенджер 18+: общение по @username, сквозное шифрование E2EE, аудио- и видеозвонки, каналы, «Избранное», ИИ-Напарник, знакомства 18+ и вход по QR-коду без номера телефона.">
+<link rel="icon" href="favicon.png?v=6" type="image/png"><link rel="apple-touch-icon" href="icon.png?v=6"><link rel="manifest" href="manifest.json">
 <style>
 :root{
-  --blue:#1A6DFF; --azure:#0099FF; --grad:linear-gradient(135deg,#1A6DFF 0%,#0099FF 100%);
-  --ink:#0B1530; --ink2:#46536E; --muted:#7482A0; --line:rgba(15,40,90,.09);
-  --paper:#FFFFFF; --bg:#F4F8FF; --glass:rgba(255,255,255,.72);
-  --shadow:0 24px 70px rgba(19,62,140,.14); --shadow-sm:0 10px 30px rgba(19,62,140,.10);
-  --radius:28px;
+  --blue:#1A6DFF; --blue-soft:rgba(26,109,255,.08); --blue-line:rgba(26,109,255,.2);
+  --ink:#0B1530; --ink2:#4B5975; --muted:#7C8AA5; --line:rgba(15,40,90,.08);
+  --white:#FFFFFF; --bg:#F4F7FB;
+  --shadow:0 18px 48px rgba(19,62,140,.10); --shadow-sm:0 6px 20px rgba(19,62,140,.07);
+  --radius:22px;
 }
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{
-  font-family:'Inter','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Inter','Segoe UI',Roboto,Arial,sans-serif;
   color:var(--ink); background:var(--bg); overflow-x:hidden;
   -webkit-font-smoothing:antialiased; line-height:1.5;
 }
-body::before{
-  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
-  background:
-    radial-gradient(ellipse 55% 42% at 82% -6%, rgba(0,153,255,.18), transparent 62%),
-    radial-gradient(ellipse 45% 38% at 6% 12%, rgba(26,109,255,.15), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 50% 108%, rgba(0,153,255,.12), transparent 62%);
-}
 a{color:var(--blue);text-decoration:none}
-.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
-.grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
 
-/* Reveal (GPU only) */
-.reveal{opacity:0;transform:translate3d(0,26px,0)}
-.reveal.show{opacity:1;transform:translate3d(0,0,0);transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .7s}
+/* Reveal */
+.reveal{opacity:0;transform:translate3d(0,20px,0)}
+.reveal.show{opacity:1;transform:translate3d(0,0,0);transition:transform .6s cubic-bezier(.2,.7,.2,1),opacity .6s}
 @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none}.phone-float{animation:none!important}}
 
 /* Header */
-header{position:sticky;top:0;z-index:50;background:rgba(244,248,255,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
-.logo{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
-.logo img{width:38px;height:38px;border-radius:11px;box-shadow:0 6px 16px rgba(26,109,255,.22)}
-.logo b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.nav-links{display:flex;gap:26px;align-items:center;font-size:14.5px;font-weight:600;color:var(--ink2)}
+header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.82);backdrop-filter:saturate(180%) blur(18px);-webkit-backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:13px 0}
+.logo{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:800;color:var(--ink);letter-spacing:-.02em}
+.logo img{width:36px;height:36px;border-radius:10px;box-shadow:0 4px 12px rgba(26,109,255,.18)}
+.logo b{color:var(--blue)}
+.nav-links{display:flex;gap:26px;align-items:center;font-size:14px;font-weight:600;color:var(--ink2)}
 .nav-links a{color:var(--ink2);transition:color .15s}
 .nav-links a:hover{color:var(--blue)}
-.nav-cta{padding:9px 18px;border-radius:999px;background:var(--grad);color:#fff!important;box-shadow:0 8px 22px rgba(26,109,255,.28)}
+.nav-cta{padding:9px 18px;border-radius:999px;background:var(--blue);color:#fff!important;box-shadow:0 6px 16px rgba(26,109,255,.25)}
 
 /* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:15px 26px;border-radius:16px;font-size:15.5px;font-weight:700;cursor:pointer;border:none;transition:transform .15s ease,box-shadow .2s ease,background .2s ease;font-family:inherit;line-height:1.2}
-.btn:active{transform:translateY(2px)}
-.btn-primary{background:var(--grad);color:#fff;box-shadow:0 14px 34px rgba(26,109,255,.34)}
-.btn-primary:hover{box-shadow:0 18px 44px rgba(26,109,255,.46)}
-.btn-soft{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
-.btn-soft:hover{border-color:rgba(26,109,255,.35);color:var(--blue)}
-.btn-ghost{background:rgba(26,109,255,.08);color:var(--blue);border:1px solid rgba(26,109,255,.22)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 24px;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;border:none;transition:transform .15s ease,box-shadow .2s ease,background .2s ease,color .2s ease;font-family:inherit;line-height:1.2}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--blue);color:#fff;box-shadow:0 10px 24px rgba(26,109,255,.28)}
+.btn-primary:hover{box-shadow:0 14px 32px rgba(26,109,255,.38)}
+.btn-soft{background:var(--white);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.btn-soft:hover{border-color:var(--blue-line);color:var(--blue)}
+.btn-ghost{background:var(--blue-soft);color:var(--blue);border:1px solid transparent}
 .btn-ghost:hover{background:rgba(26,109,255,.14)}
 .btn-block{width:100%}
 
 /* Hero */
-.hero{position:relative;padding:72px 0 56px}
-.hero-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:44px;align-items:center}
-.badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:#fff;border:1px solid rgba(26,109,255,.2);color:var(--blue);font-size:13px;font-weight:700;box-shadow:var(--shadow-sm);margin-bottom:18px}
+.hero{position:relative;padding:70px 0 54px}
+.hero-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:48px;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--white);border:1px solid var(--line);color:var(--blue);font-size:12.5px;font-weight:700;box-shadow:var(--shadow-sm);margin-bottom:16px}
 .age-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
-.age-pill{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;border-radius:10px;background:var(--grad);color:#fff;font-weight:900;font-size:14px;padding:0 9px;box-shadow:0 8px 18px rgba(26,109,255,.28)}
+.age-pill{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;border-radius:9px;background:var(--blue);color:#fff;font-weight:800;font-size:13px;padding:0 9px}
 .age-row span{color:var(--muted);font-size:13px;font-weight:500}
-h1{font-size:clamp(40px,5.6vw,68px);line-height:1.03;font-weight:900;letter-spacing:-.035em;margin-bottom:20px}
-.hero-sub{font-size:18px;color:var(--ink2);max-width:560px;line-height:1.62;margin-bottom:28px}
-.cta{display:flex;gap:12px;flex-wrap:wrap}
-.cta .btn{animation:none}
+h1{font-size:clamp(38px,5.2vw,62px);line-height:1.05;font-weight:800;letter-spacing:-.035em;margin-bottom:18px}
+h1 .accent{color:var(--blue)}
+.hero-sub{font-size:17.5px;color:var(--ink2);max-width:540px;line-height:1.6;margin-bottom:26px}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
 .hero-note{margin-top:12px;color:var(--muted);font-size:13px}
-.hero-stats{display:flex;gap:14px;margin-top:34px;flex-wrap:wrap}
-.stat{flex:1;min-width:120px;padding:16px 18px;border-radius:18px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow-sm)}
-.stat b{display:block;font-size:24px;font-weight:900;letter-spacing:-.02em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.stat span{font-size:12.5px;color:var(--muted);font-weight:600}
+.hero-stats{display:flex;gap:12px;margin-top:32px;flex-wrap:wrap}
+.stat{flex:1;min-width:116px;padding:14px 16px;border-radius:16px;background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.stat b{display:block;font-size:22px;font-weight:800;letter-spacing:-.02em;color:var(--blue)}
+.stat span{font-size:12px;color:var(--muted);font-weight:600}
 
 /* Phone mockup */
 .phone-wrap{position:relative;display:flex;justify-content:center}
-.phone-glow{position:absolute;inset:6% 8% auto 8%;height:78%;border-radius:50%;background:radial-gradient(circle,rgba(26,109,255,.32),transparent 68%);filter:blur(30px);z-index:0}
 .phone-float{position:relative;z-index:1;animation:float 6s ease-in-out infinite}
-@keyframes float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-14px,0)}}
-.phone{width:330px;max-width:100%;border-radius:46px;padding:12px;background:linear-gradient(160deg,#13254D,#1A3D8F 55%,#0F1E3F);box-shadow:0 44px 90px rgba(15,40,100,.35),0 0 0 1px rgba(255,255,255,.14) inset,0 20px 50px rgba(26,109,255,.30)}
-.phone-screen{position:relative;border-radius:36px;background:#F7FAFF;overflow:hidden;min-height:620px;display:flex;flex-direction:column}
-.phone-notch{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:104px;height:26px;border-radius:999px;background:#0F1E3F;z-index:5}
+@keyframes float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-12px,0)}}
+.phone{width:320px;max-width:100%;border-radius:44px;padding:11px;background:#0B1530;box-shadow:0 36px 80px rgba(15,40,100,.22),0 8px 24px rgba(15,40,100,.10);border:1px solid rgba(255,255,255,.08)}
+.phone-screen{position:relative;border-radius:34px;background:#F4F7FB;overflow:hidden;min-height:600px;display:flex;flex-direction:column}
+.phone-notch{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:96px;height:24px;border-radius:999px;background:#0B1530;z-index:5}
 .statusbar{display:flex;justify-content:space-between;padding:14px 22px 4px;font-size:12px;font-weight:700;color:var(--ink)}
 .app-header{display:flex;align-items:center;gap:10px;padding:12px 18px 8px}
-.app-av{width:34px;height:34px;border-radius:12px;background:var(--grad);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;box-shadow:0 6px 14px rgba(26,109,255,.32)}
-.app-header h3{font-size:18px;font-weight:900;letter-spacing:-.02em}
-.app-search{margin:4px 16px 8px;padding:10px 14px;border-radius:14px;background:#E9F1FF;color:var(--muted);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px}
-.chat-list{padding:4px 12px 14px;display:flex;flex-direction:column;gap:8px}
-.chat-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:18px;background:#fff;box-shadow:0 6px 18px rgba(19,62,140,.07)}
-.chat-item.fav{background:linear-gradient(135deg,#EEF4FF,#F7FAFF);border:1px solid rgba(26,109,255,.18)}
-.chat-av{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:15px;flex-shrink:0;position:relative}
-.chat-av.blue{background:var(--grad);box-shadow:0 8px 18px rgba(26,109,255,.32)}
-.chat-av.green{background:linear-gradient(135deg,#10B981,#34D399)}
-.chat-av.violet{background:linear-gradient(135deg,#7C3AED,#A78BFA)}
-.chat-av .online-dot{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#22C55E;border:2px solid #fff}
+.app-av{width:34px;height:34px;border-radius:11px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+.app-header h3{font-size:18px;font-weight:800;letter-spacing:-.02em}
+.app-search{margin:4px 16px 8px;padding:9px 13px;border-radius:12px;background:var(--white);color:var(--muted);font-size:12px;font-weight:500;display:flex;align-items:center;gap:8px;border:1px solid var(--line)}
+.chat-list{padding:4px 12px 12px;display:flex;flex-direction:column;gap:7px}
+.chat-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:16px;background:var(--white);border:1px solid var(--line)}
+.chat-item.fav{background:#EFF5FF;border-color:var(--blue-line)}
+.chat-av{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0;position:relative;background:var(--blue)}
+.chat-av.green{background:#10B981}
+.chat-av.violet{background:#7C3AED}
+.chat-av .online-dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:#22C55E;border:2px solid #fff}
 .chat-txt{min-width:0;flex:1}
-.chat-name{font-size:13.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
-.chat-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.chat-time{font-size:10.5px;color:#9AA7C2;font-weight:700;flex-shrink:0}
-.chat-tag{font-size:9.5px;font-weight:800;color:var(--blue);background:rgba(26,109,255,.1);padding:2px 7px;border-radius:999px}
+.chat-name{font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
+.chat-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.chat-sub.typing{color:var(--blue);font-weight:600}
+.chat-time{font-size:10px;color:#9AA7C2;font-weight:600;flex-shrink:0}
+.chat-tag{font-size:9px;font-weight:700;color:var(--blue);background:var(--blue-soft);padding:2px 6px;border-radius:999px}
+.chat-tag.pro{background:var(--blue);color:#fff}
 .bubble-row{display:flex;padding:2px 16px}
-.bubble{max-width:82%;padding:10px 14px;border-radius:16px 16px 16px 6px;background:#fff;font-size:12.5px;color:var(--ink);box-shadow:0 6px 16px rgba(19,62,140,.08);font-weight:500}
-.bubble.me{margin-left:auto;border-radius:16px 16px 6px 16px;background:var(--grad);color:#fff;box-shadow:0 8px 20px rgba(26,109,255,.28)}
-.bubble.ai{margin:6px 16px 0;border-radius:16px;background:linear-gradient(135deg,#F0F6FF,#E6F1FF);border:1px solid rgba(26,109,255,.18);color:#1847A8;font-size:12px;font-weight:600;padding:10px 13px;display:flex;gap:8px;align-items:center}
-.phone-nav{display:flex;justify-content:space-around;padding:10px 10px 16px;border-top:1px solid var(--line);margin-top:auto;background:rgba(255,255,255,.9)}
-.phone-nav span{font-size:10px;color:var(--muted);font-weight:700;text-align:center;display:flex;flex-direction:column;gap:3px;align-items:center}
-.phone-nav span i{font-style:normal;font-size:16px;opacity:.7}
+.bubble{max-width:82%;padding:9px 13px;border-radius:15px 15px 15px 5px;background:var(--white);font-size:12px;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.bubble.me{margin-left:auto;border-radius:15px 15px 5px 15px;background:var(--blue);color:#fff;border-color:transparent}
+.bubble.ai{margin:6px 16px 0;border-radius:14px;background:#EAF2FF;border:1px solid var(--blue-line);color:#1847A8;font-size:11.5px;font-weight:600;padding:9px 12px;display:flex;gap:8px;align-items:center}
+.phone-nav{display:flex;justify-content:space-around;padding:10px 10px 15px;border-top:1px solid var(--line);margin-top:auto;background:var(--white)}
+.phone-nav span{font-size:9.5px;color:var(--muted);font-weight:600;text-align:center;display:flex;flex-direction:column;gap:3px;align-items:center}
+.phone-nav span i{font-style:normal;font-size:15px;opacity:.75}
 .phone-nav span.on{color:var(--blue)}
 
 /* Sections */
-.section{padding:76px 0}
-.sec-head{max-width:720px;margin-bottom:40px}
-.sec-kicker{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(26,109,255,.09);color:var(--blue);font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px}
-.sec-head h2{font-size:clamp(30px,4vw,48px);font-weight:900;letter-spacing:-.03em;line-height:1.08;margin-bottom:12px}
-.sec-head p{font-size:17px;color:var(--ink2);line-height:1.6}
+.section{padding:72px 0}
+.sec-head{max-width:680px;margin-bottom:36px}
+.sec-kicker{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:var(--blue-soft);color:var(--blue);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px}
+.sec-head h2{font-size:clamp(28px,3.8vw,44px);font-weight:800;letter-spacing:-.03em;line-height:1.1;margin-bottom:10px}
+.sec-head p{font-size:16.5px;color:var(--ink2);line-height:1.6}
 
-/* Glass feature cards */
-.features{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.feature{position:relative;padding:26px 24px;border-radius:24px;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.95);box-shadow:var(--shadow-sm);transition:transform .2s ease,box-shadow .2s ease}
-.feature:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
-.feature .ico{width:50px;height:50px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:24px;background:linear-gradient(135deg,rgba(26,109,255,.14),rgba(0,153,255,.10));margin-bottom:16px;border:1px solid rgba(26,109,255,.14)}
-.feature h3{font-size:18px;font-weight:800;letter-spacing:-.01em;margin-bottom:8px}
+/* Feature cards */
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.feature{position:relative;padding:24px 22px;border-radius:20px;background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);transition:transform .2s ease,box-shadow .2s ease}
+.feature:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.feature .ico{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--blue-soft);margin-bottom:14px}
+.feature h3{font-size:17px;font-weight:700;letter-spacing:-.01em;margin-bottom:7px}
 .feature p{font-size:14px;color:var(--ink2);line-height:1.6}
-.feature .pill{position:absolute;top:20px;right:20px;font-size:10.5px;font-weight:800;color:var(--blue);background:rgba(26,109,255,.1);padding:4px 9px;border-radius:999px}
-.feature.wide{grid-column:span 3;display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center}
-.feature.wide .ico{margin-bottom:0;width:58px;height:58px;font-size:28px}
-.feature.wide p{max-width:820px}
+.feature .pill{position:absolute;top:18px;right:18px;font-size:10px;font-weight:700;color:var(--blue);background:var(--blue-soft);padding:4px 9px;border-radius:999px}
+.feature.wide{grid-column:span 3;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.feature.wide .ico{margin-bottom:0;width:54px;height:54px;font-size:26px}
+.feature.wide p{max-width:800px}
 
-/* Downloads strip */
-.downloads{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}
-.dl-card{display:flex;flex-direction:column;gap:10px;padding:22px;border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-sm)}
-.dl-card b{font-size:16px;font-weight:800}
-.dl-card span{font-size:13px;color:var(--muted);line-height:1.5}
+/* Downloads */
+.downloads{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+.dl-card{display:flex;flex-direction:column;gap:9px;padding:22px;border-radius:20px;background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.dl-card b{font-size:16px;font-weight:700}
+.dl-card span{font-size:13.5px;color:var(--muted);line-height:1.5}
 .dl-card .btn{margin-top:auto}
 
-/* Premium */
-.premium-block{position:relative;border-radius:36px;padding:44px;background:linear-gradient(160deg,#0B1B3F 0%,#123979 48%,#1A6DFF 130%);color:#fff;overflow:hidden;box-shadow:0 40px 100px rgba(15,45,120,.32)}
-.premium-block::before{content:"";position:absolute;inset:-30%;background:radial-gradient(circle at 82% 8%,rgba(0,153,255,.38),transparent 46%),radial-gradient(circle at 8% 92%,rgba(251,191,36,.16),transparent 44%);pointer-events:none}
-.premium-head{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:28px}
-.premium-kicker{display:inline-block;padding:6px 13px;border-radius:999px;background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.4);color:#FCD34D;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;margin-bottom:12px}
-.premium-head h2{font-size:clamp(28px,3.6vw,42px);font-weight:900;letter-spacing:-.03em;margin-bottom:8px}
-.premium-head p{color:rgba(255,255,255,.78);font-size:15.5px;max-width:560px;line-height:1.6}
-.term-switch{position:relative;z-index:2;display:inline-flex;gap:6px;padding:5px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.16);flex-wrap:wrap}
-.term-btn{border:none;background:transparent;color:rgba(255,255,255,.82);font-family:inherit;font-size:13.5px;font-weight:700;padding:10px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background .2s,color .2s}
-.term-btn.active{background:#fff;color:#12306E;box-shadow:0 8px 20px rgba(0,0,0,.18)}
-.term-btn .save{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(34,197,94,.22);color:#86EFAC}
-.term-btn.active .save{background:rgba(34,197,94,.16);color:#15803D}
-.tiers{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
-.tier{position:relative;display:flex;flex-direction:column;padding:28px;border-radius:26px;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s,background .2s}
-.tier:hover{transform:translateY(-3px)}
-.tier.sel{background:rgba(255,255,255,.13);border-color:#FCD34D;box-shadow:0 0 0 1px rgba(252,211,77,.55),0 24px 50px rgba(0,0,0,.26)}
-.tier-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
-.tier-name{font-size:22px;font-weight:900;letter-spacing:-.02em}
-.tier-desc{font-size:13.5px;color:rgba(255,255,255,.72);margin-top:4px;line-height:1.5}
-.tier-badge{font-size:11px;font-weight:800;padding:5px 11px;border-radius:999px;background:rgba(252,211,77,.18);color:#FCD34D;border:1px solid rgba(252,211,77,.35);white-space:nowrap}
-.tier-badge.azure{background:rgba(56,189,248,.16);color:#7DD3FC;border-color:rgba(56,189,248,.4)}
-.tier-price{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.tier-price .price{font-size:40px;font-weight:900;letter-spacing:-.03em;line-height:1}
-.tier-price .old{font-size:15px;color:rgba(255,255,255,.5);text-decoration:line-through;font-weight:600;padding-bottom:5px}
-.tier-price .per{font-size:13px;color:rgba(255,255,255,.68);padding-bottom:6px;font-weight:600}
-.tier-note{font-size:12.5px;color:rgba(255,255,255,.66);margin-bottom:18px}
-.perks{list-style:none;display:flex;flex-direction:column;gap:11px;margin-bottom:24px}
-.perks li{display:flex;gap:10px;align-items:flex-start;font-size:14.2px;color:rgba(255,255,255,.92);line-height:1.45}
-.perks li .g{flex-shrink:0;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:rgba(34,197,94,.24);color:#86EFAC;margin-top:1px}
-.tier.sel .tier-pick{background:var(--grad);border-color:transparent;color:#fff}
-.tier-pick{margin-top:auto;width:100%;padding:13px 18px;border-radius:14px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.10);color:#fff;font-family:inherit;font-size:14.5px;font-weight:800;cursor:pointer;transition:background .2s}
-.premium-pay{position:relative;z-index:2;margin-top:24px;padding:24px;border-radius:24px;background:rgba(7,16,38,.52);border:1px solid rgba(255,255,255,.14);display:grid;grid-template-columns:1.1fr .9fr;gap:22px;align-items:center}
-.premium-pay .sum-label{font-size:12.5px;color:rgba(255,255,255,.65);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
-.premium-pay .sum-title{font-size:19px;font-weight:800;margin-bottom:4px}
-.premium-pay .sum-note{font-size:13px;color:rgba(255,255,255,.68);line-height:1.55}
-.premium-pay .btn-primary{box-shadow:0 14px 34px rgba(0,153,255,.36)}
-.premium-pay .btn-soft{background:rgba(255,255,255,.10);color:#fff;border-color:rgba(255,255,255,.22);box-shadow:none;margin-top:10px}
-.premium-pay .btn-soft:hover{background:rgba(255,255,255,.16);color:#fff}
-.premium-note{margin-top:14px;text-align:center;color:rgba(255,255,255,.62);font-size:12.5px;line-height:1.55;position:relative;z-index:2}
-.check-status{margin-top:10px;font-size:13.5px;text-align:center;min-height:20px;position:relative;z-index:2}
-.check-status .ok{color:#86EFAC;font-weight:700}
-.check-status .fail{color:#FCA5A5;font-weight:700}
-.check-status .busy{color:#93C5FD;font-weight:600}
-.check-status .hint{color:rgba(255,255,255,.72)}
+/* Pricing */
+.pricing-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:28px}
+.pricing-head p{max-width:620px}
+.tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
+.tier{position:relative;display:flex;flex-direction:column;padding:24px;border-radius:22px;background:var(--white);border:1.5px solid var(--line);box-shadow:var(--shadow-sm);cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
+.tier:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+.tier.sel{border-color:var(--blue);box-shadow:0 0 0 3px rgba(26,109,255,.12),var(--shadow)}
+.tier.featured{background:linear-gradient(180deg,#F8FBFF 0%,#FFFFFF 100%)}
+.tier-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
+.tier-name{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.tier-desc{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.45}
+.tier-badge{font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--blue);color:#fff;white-space:nowrap}
+.tier-badge.soft{background:var(--blue-soft);color:var(--blue)}
+.tier-badge.green{background:rgba(34,197,94,.14);color:#15803D}
+.tier-price{display:flex;flex-direction:column;gap:2px;margin-bottom:16px}
+.tier-price .price{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.05;color:var(--ink)}
+.tier-price .per{font-size:13px;color:var(--muted);font-weight:600}
+.perks{list-style:none;display:flex;flex-direction:column;gap:9px;margin-bottom:22px}
+.perks li{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;color:var(--ink2);line-height:1.45}
+.perks li .g{flex-shrink:0;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;background:var(--blue-soft);color:var(--blue);margin-top:1px}
+.tier-pick{margin-top:auto;width:100%;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--white);color:var(--ink);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.tier-pick:hover{border-color:var(--blue-line);color:var(--blue)}
+.tier.sel .tier-pick,.tier.featured .tier-pick.primary{background:var(--blue);border-color:transparent;color:#fff}
+
+.pay-panel{margin-top:22px;padding:22px 24px;border-radius:22px;background:var(--white);border:1px solid var(--line);box-shadow:var(--shadow-sm);display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:center}
+.pay-panel .sum-label{font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px}
+.pay-panel .sum-title{font-size:18px;font-weight:800;margin-bottom:4px}
+.pay-panel .sum-note{font-size:13px;color:var(--ink2);line-height:1.55}
+.pay-panel .btn-soft{margin-top:9px}
+.check-status{margin-top:12px;font-size:13.5px;text-align:center;min-height:20px}
+.check-status .ok{color:#15803D;font-weight:700}
+.check-status .fail{color:#DC2626;font-weight:700}
+.check-status .busy{color:var(--blue);font-weight:600}
+.check-status .hint{color:var(--muted)}
 
 /* Footer */
-footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,255,255,.5)}
+footer{padding:40px 0 34px;border-top:1px solid var(--line);background:var(--white)}
 .foot-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
 .foot-links{display:flex;gap:22px;flex-wrap:wrap;font-size:13.5px;font-weight:600}
 .foot-links a{color:var(--ink2);cursor:pointer}
@@ -193,35 +175,33 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
 /* Modal */
 .modal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px}
 .modal.open{display:flex}
-.modal-bg{position:absolute;inset:0;background:rgba(8,20,50,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-.modal-card{position:relative;z-index:1;width:100%;max-width:720px;max-height:84vh;overflow:auto;background:#fff;border-radius:24px;padding:30px;box-shadow:0 40px 100px rgba(8,20,50,.4)}
-.modal-card h2{font-size:22px;font-weight:900;margin-bottom:14px}
+.modal-bg{position:absolute;inset:0;background:rgba(8,20,50,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.modal-card{position:relative;z-index:1;width:100%;max-width:720px;max-height:84vh;overflow:auto;background:var(--white);border-radius:22px;padding:28px;box-shadow:0 30px 80px rgba(8,20,50,.28)}
+.modal-card h2{font-size:21px;font-weight:800;margin-bottom:13px}
 .modal-card p{font-size:14px;color:var(--ink2);margin-bottom:10px;line-height:1.65}
-.modal-close{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:none;background:#EFF4FF;color:var(--ink2);font-size:16px;font-weight:800;cursor:pointer}
-.modal-close:hover{background:#E2ECFF;color:var(--blue)}
+.modal-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:none;background:var(--bg);color:var(--ink2);font-size:15px;font-weight:700;cursor:pointer}
+.modal-close:hover{background:#E6EEFF;color:var(--blue)}
 
 /* Responsive */
-@media (max-width:1020px){
-  .hero-grid{grid-template-columns:1fr;gap:40px}
+@media (max-width:1060px){
+  .hero-grid{grid-template-columns:1fr;gap:36px}
   .phone-wrap{order:2}
   .features{grid-template-columns:repeat(2,1fr)}
   .feature.wide{grid-column:span 2}
-  .tiers{grid-template-columns:1fr}
-  .premium-pay{grid-template-columns:1fr}
+  .tiers{grid-template-columns:repeat(2,1fr)}
+  .pay-panel{grid-template-columns:1fr}
 }
 @media (max-width:680px){
   .wrap{padding:0 16px}
   .nav-links a:not(.nav-cta){display:none}
-  .hero{padding:44px 0 36px}
-  .section{padding:52px 0}
-  .features{grid-template-columns:1fr}
+  .hero{padding:42px 0 34px}
+  .section{padding:48px 0}
+  .features,.tiers,.downloads{grid-template-columns:1fr}
   .feature.wide{grid-column:span 1;grid-template-columns:1fr}
-  .downloads{grid-template-columns:1fr}
-  .premium-block{padding:24px 16px;border-radius:26px}
-  .tier{padding:22px}
-  .tier-price .price{font-size:34px}
+  .tier{padding:20px}
+  .tier-price .price{font-size:30px}
   .cta .btn{width:100%}
-  .phone{width:100%;max-width:340px}
+  .phone{width:100%;max-width:330px}
 }
 </style>
 </head>
@@ -229,11 +209,11 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
 
 <header>
   <div class="wrap nav">
-    <a class="logo" href="#" style="text-decoration:none"><img src="icon.png?v=5" alt="АльтСвязь">Альт<b>Связь</b></a>
+    <a class="logo" href="#" style="text-decoration:none"><img src="icon.png?v=6" alt="АльтСвязь">Альт<b>Связь</b></a>
     <nav class="nav-links">
       <a href="#about">Возможности</a>
       <a href="#download">Скачать</a>
-      <a href="#premium">Премиум</a>
+      <a href="#pricing">Тарифы</a>
       <a href="https://github.com/NeuroRodion/altsvyaz">GitHub</a>
       <a class="nav-cta" href="#download">Скачать</a>
     </nav>
@@ -244,19 +224,19 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <div class="badge">🚀 Нативный Android-мессенджер с ИИ · 2026</div>
+      <div class="badge">🚀 Нативный Android-мессенджер с ИИ · 2.1.8</div>
       <div class="age-row">
         <span class="age-pill">18+</span>
         <span>· Возрастной рейтинг: для пользователей от 18 лет</span>
       </div>
-      <h1>Общайтесь свободно.<br><span class="grad-text">ИИ в каждом чате.</span></h1>
-      <p class="hero-sub">АльтСвязь — быстрый и приватный мессенджер по уникальному @username: сквозное шифрование E2EE, видеозвонки 1-на-1, «Избранное», ИИ-Напарник, знакомства 18+ и вход по QR-коду — без номера телефона.</p>
+      <h1>Общайтесь свободно.<br><span class="accent">ИИ в каждом чате.</span></h1>
+      <p class="hero-sub">АльтСвязь — быстрый и приватный мессенджер по уникальному @username: сквозное шифрование E2EE, аудио- и видеозвонки 1-на-1, каналы, «Избранное», ИИ-Напарник, знакомства 18+ и вход по QR-коду — без номера телефона.</p>
       <div class="cta">
-        <a class="btn btn-primary" id="dlAndroid" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk?v=7dfbb46c">📱 Скачать для Android (.apk)</a>
+        <a class="btn btn-primary" id="dlAndroid" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk?v=2.1.8">📱 Скачать для Android (.apk)</a>
         <a class="btn btn-soft" href="app.html">🍏 Открыть веб-версию для iPhone</a>
-        <a class="btn btn-ghost" href="#premium">👑 АльтСвязь Премиум</a>
+        <a class="btn btn-ghost" href="#pricing">👑 Тарифы и PRO</a>
       </div>
-      <div class="hero-note">Версия v1.0 · E2EE · видеозвонки · ИИ-Напарник · «Избранное» · вход по QR-коду</div>
+      <div class="hero-note">Сборка 2.1.8 · E2EE · звонки · каналы · ИИ-Напарник · вход по QR-коду</div>
       <div class="hero-stats">
         <div class="stat"><b>0,1 c</b><span>старт приложения</span></div>
         <div class="stat"><b>60 FPS</b><span>плавные анимации</span></div>
@@ -265,7 +245,6 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
       </div>
     </div>
     <div class="phone-wrap">
-      <div class="phone-glow"></div>
       <div class="phone-float">
         <div class="phone">
           <div class="phone-notch"></div>
@@ -275,7 +254,7 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
             <div class="app-search">🔍 Поиск по имени или @username</div>
             <div class="chat-list">
               <div class="chat-item fav">
-                <div class="chat-av blue">🔖</div>
+                <div class="chat-av">🔖</div>
                 <div class="chat-txt">
                   <div class="chat-name">Избранное <span class="chat-tag">E2EE</span></div>
                   <div class="chat-sub">Заметки, фото и файлы</div>
@@ -293,8 +272,8 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
               <div class="chat-item">
                 <div class="chat-av green">М<span class="online-dot"></span></div>
                 <div class="chat-txt">
-                  <div class="chat-name">Мария</div>
-                  <div class="chat-sub">● в сети</div>
+                  <div class="chat-name">Мария <span class="chat-tag pro">PRO</span></div>
+                  <div class="chat-sub typing">печатает...</div>
                 </div>
                 <div class="chat-time">10:18</div>
               </div>
@@ -321,7 +300,7 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
     <div class="sec-head reveal">
       <span class="sec-kicker">Возможности</span>
       <h2>Всё для быстрого и приватного общения</h2>
-      <p>Нативные экраны Android на Jetpack Compose — молниеносно, плавно и без компромиссов.</p>
+      <p>Нативные экраны Android на Jetpack Compose — мгновенная реакция, плавные анимации и никаких компромиссов.</p>
     </div>
     <div class="features">
       <div class="feature reveal">
@@ -332,27 +311,27 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
       </div>
       <div class="feature reveal">
         <div class="ico">📹</div>
-        <h3>Видеозвонки 1-на-1</h3>
+        <h3>Звонки 1-на-1</h3>
         <p>Аудио- и видеосвязь прямо из личного чата: звоните собеседнику в один тап из переписки или профиля.</p>
         <span class="pill">Звонки</span>
       </div>
       <div class="feature reveal">
         <div class="ico">✨</div>
         <h3>ИИ-Напарник</h3>
-        <p>Карманный ИИ отвечает на вопросы, помогает писать и пересказывать, а также подсказывает ответы прямо в чате.</p>
+        <p>Карманный ИИ отвечает на вопросы, помогает писать и пересказывать, а также подсказывает готовые ответы прямо в чате.</p>
         <span class="pill">ИИ</span>
+      </div>
+      <div class="feature reveal">
+        <div class="ico">📢</div>
+        <h3>Каналы и Истории</h3>
+        <p>Читайте каналы и публикуйте Истории на 24 часа — фото с подписью для друзей. С подпиской PRO доступен значок у имени.</p>
+        <span class="pill">Каналы</span>
       </div>
       <div class="feature reveal">
         <div class="ico">🔖</div>
         <h3>«Избранное»</h3>
         <p>Личный E2EE-чат с самим собой: заметки, фото и файлы всегда под рукой — закреплён в списке чатов.</p>
         <span class="pill">Заметки</span>
-      </div>
-      <div class="feature reveal">
-        <div class="ico">💞</div>
-        <h3>Знакомства 18+</h3>
-        <p>Находите собеседников по общим интересам среди совершеннолетних пользователей: анкеты, лайки и личные диалоги.</p>
-        <span class="pill">18+</span>
       </div>
       <div class="feature reveal">
         <div class="ico">📲</div>
@@ -363,8 +342,8 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
       <div class="feature wide reveal">
         <div class="ico">🟢</div>
         <div>
-          <h3>Живой статус «в сети» и точное время визита</h3>
-          <p>В профиле собеседника сразу видно, на связи ли он: зелёная точка и «● в сети» или точное время последнего визита — «был(а) только что», «был(а) 5 минут назад», «был(а) вчера в 21:40». Плюс истории на 24 часа, реакции и сгорающие сообщения.</p>
+          <h3>Живой статус «в сети», «печатает...» и точное время визита</h3>
+          <p>Индикатор набора и новые сообщения приходят по WebSocket мгновенно. В профиле видно, на связи ли собеседник: зелёная точка и «● в сети» или точное время последнего визита. Плюс истории на 24 часа, реакции и сгорающие сообщения.</p>
         </div>
       </div>
     </div>
@@ -376,7 +355,7 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
         <div class="ico" style="font-size:26px">📱</div>
         <b>Android · RuStore-сборка</b>
         <span>Нативный APK для установки на Android-смартфон. Рекомендуется.</span>
-        <a class="btn btn-primary" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk?v=7dfbb46c">Скачать .apk</a>
+        <a class="btn btn-primary" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz_RuStore.apk?v=2.1.8">Скачать .apk</a>
       </div>
       <div class="dl-card">
         <div class="ico" style="font-size:26px">🍏</div>
@@ -387,99 +366,131 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
       <div class="dl-card">
         <div class="ico" style="font-size:26px">⬇️</div>
         <b>Android · версия для сайта</b>
-        <span>APK для прямой установки с сайта — те же возможности.</span>
-        <a class="btn btn-soft" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk?v=dc7cd68a">Скачать .apk</a>
+        <span>APK для прямой установки с сайта — те же возможности и PRO-тарифы.</span>
+        <a class="btn btn-soft" href="https://github.com/NeuroRodion/altsvyaz/releases/download/v1.0/AltSvyaz.apk?v=2.1.8">Скачать .apk</a>
       </div>
     </div>
   </div>
 </section>
 
-<!-- PREMIUM -->
-<section class="section" id="premium">
+<!-- PRICING -->
+<section class="section" id="pricing">
   <div class="wrap">
-    <div class="premium-block reveal" id="pro">
-      <div class="premium-head">
-        <div>
-          <span class="premium-kicker">Премиум-подписка</span>
-          <h2>👑 АльтСвязь Премиум и 💎 Премиум+</h2>
-          <p>Больше возможностей, ярче статус и максимум ИИ. Выберите тариф и срок — оплата через ЮKassa, статус включится в мессенджере автоматически.</p>
-        </div>
-        <div class="term-switch" role="tablist" aria-label="Срок подписки">
-          <button type="button" class="term-btn" data-period="1m" onclick="pickPeriod('1m')">1 месяц</button>
-          <button type="button" class="term-btn" data-period="3m" onclick="pickPeriod('3m')">3 месяца <span class="save">−21%</span></button>
-          <button type="button" class="term-btn active" data-period="12m" onclick="pickPeriod('12m')">12 месяцев <span class="save">−40%</span></button>
-        </div>
-      </div>
-
-      <div class="tiers">
-        <div class="tier sel" id="cardPremium" onclick="pickTier('premium')" role="button" tabindex="0">
-          <div class="tier-top">
-            <div>
-              <div class="tier-name">👑 АльтСвязь Премиум</div>
-              <div class="tier-desc">Всё важное для комфортного общения и приватности.</div>
-            </div>
-            <span class="tier-badge">Хит</span>
-          </div>
-          <div class="tier-price">
-            <span class="price" id="price_premium">1790 ₽</span>
-            <span class="old" id="old_premium">2988 ₽</span>
-            <span class="per" id="per_premium">149 ₽ / мес</span>
-          </div>
-          <div class="tier-note" id="note_premium">Все возможности Премиум на 12 месяцев — выгоднее всего</div>
-          <ul class="perks">
-            <li><span class="g">✓</span> Золотой бейдж у вашего @username в чатах</li>
-            <li><span class="g">✓</span> Истории на 24 часа — фото с подписью для друзей</li>
-            <li><span class="g">✓</span> Режим «Невидимка» для приватности</li>
-            <li><span class="g">✓</span> Доступ к мощным моделям DeepSeek / Gemini</li>
-            <li><span class="g">✓</span> Приоритетная поддержка</li>
-          </ul>
-          <button type="button" class="tier-pick" onclick="event.stopPropagation();pickTier('premium')">Выбрать Премиум</button>
-        </div>
-
-        <div class="tier" id="cardPremiumPlus" onclick="pickTier('premium_plus')" role="button" tabindex="0">
-          <div class="tier-top">
-            <div>
-              <div class="tier-name">💎 АльтСвязь Премиум+</div>
-              <div class="tier-desc">Максимум ИИ и всё из Премиума — для тех, кому нужно больше.</div>
-            </div>
-            <span class="tier-badge azure">Максимум</span>
-          </div>
-          <div class="tier-price">
-            <span class="price" id="price_premium_plus">2990 ₽</span>
-            <span class="old" id="old_premium_plus">4788 ₽</span>
-            <span class="per" id="per_premium_plus">249 ₽ / мес</span>
-          </div>
-          <div class="tier-note" id="note_premium_plus">Премиум + расширенный ИИ на 12 месяцев</div>
-          <ul class="perks">
-            <li><span class="g">✓</span> Всё из тарифа «Премиум»</li>
-            <li><span class="g">✓</span> Расширенный лимит ИИ-запросов (до 200 в месяц)</li>
-            <li><span class="g">✓</span> Расширенные ИИ-функции: пересказ и улучшение текста</li>
-            <li><span class="g">✓</span> Приоритетный доступ к новым функциям</li>
-            <li><span class="g">✓</span> Эксклюзивный бейдж Премиум+</li>
-          </ul>
-          <button type="button" class="tier-pick" onclick="event.stopPropagation();pickTier('premium_plus')">Выбрать Премиум+</button>
-        </div>
-      </div>
-
-      <div class="premium-pay">
-        <div>
-          <div class="sum-label">Ваш выбор</div>
-          <div class="sum-title" id="sumTitle">👑 АльтСвязь Премиум · 12 месяцев</div>
-          <div class="sum-note">Оплата через ЮKassa · самозанятый · безопасно.<br>Статус Премиум включается в мессенджере автоматически сразу после подтверждения платежа ЮKassa.</div>
-        </div>
-        <div>
-          <button class="btn btn-primary btn-block btn-pay" id="payBtn" onclick="pay()">👑 Оплатить через ЮKassa</button>
-          <button type="button" class="btn btn-soft btn-block" id="statusBtn" onclick="refreshStatus()">🔄 Проверить статус Премиума</button>
-        </div>
-      </div>
-      <div class="check-status" id="premStatus"></div>
+    <div class="sec-head reveal">
+      <span class="sec-kicker">Тарифы</span>
+      <h2>АльтСвязь PRO</h2>
+      <p>Базовые возможности — бесплатно навсегда. Подписка PRO открывает Истории, значок PRO, темы, закреплённые чаты, большие файлы и больше запросов к ИИ. Оплата через ЮKassa — статус включится в мессенджере автоматически.</p>
     </div>
+
+    <div class="tiers reveal">
+      <div class="tier" id="cardBasic">
+        <div class="tier-top">
+          <div>
+            <div class="tier-name">Базовый</div>
+            <div class="tier-desc">Всё главное для общения — бесплатно.</div>
+          </div>
+          <span class="tier-badge soft">0 ₽</span>
+        </div>
+        <div class="tier-price">
+          <span class="price">0 ₽</span>
+          <span class="per">навсегда</span>
+        </div>
+        <ul class="perks">
+          <li><span class="g">✓</span> Чаты и личные сообщения</li>
+          <li><span class="g">✓</span> Аудиозвонки 1-на-1</li>
+          <li><span class="g">✓</span> Каналы и подписки</li>
+          <li><span class="g">✓</span> Сквозное шифрование E2EE</li>
+          <li><span class="g">✓</span> Просмотр историй</li>
+          <li><span class="g">✓</span> 5 запросов к ИИ в день</li>
+        </ul>
+        <a class="tier-pick" href="#download" style="text-align:center;text-decoration:none;display:block">Скачать бесплатно</a>
+      </div>
+
+      <div class="tier featured sel" id="cardPro" onclick="pickTier('pro')" role="button" tabindex="0">
+        <div class="tier-top">
+          <div>
+            <div class="tier-name">АльтСвязь PRO</div>
+            <div class="tier-desc">Больше возможностей и ярче профиль.</div>
+          </div>
+          <span class="tier-badge">Хит</span>
+        </div>
+        <div class="tier-price">
+          <span class="price">299 ₽</span>
+          <span class="per">в месяц</span>
+        </div>
+        <ul class="perks">
+          <li><span class="g">✓</span> Публикация Историй 24 ч</li>
+          <li><span class="g">✓</span> Значок PRO у имени</li>
+          <li><span class="g">✓</span> Эксклюзивные темы</li>
+          <li><span class="g">✓</span> До 10 закреплённых чатов</li>
+          <li><span class="g">✓</span> Файлы до 150 МБ</li>
+          <li><span class="g">✓</span> До 80 запросов к ИИ в день</li>
+        </ul>
+        <button type="button" class="tier-pick primary" onclick="event.stopPropagation();pickTier('pro')">Выбрать PRO</button>
+      </div>
+
+      <div class="tier" id="cardProPlus" onclick="pickTier('pro_plus')" role="button" tabindex="0">
+        <div class="tier-top">
+          <div>
+            <div class="tier-name">АльтСвязь PRO+</div>
+            <div class="tier-desc">Максимум ИИ и аналитики для активных.</div>
+          </div>
+          <span class="tier-badge soft">Максимум</span>
+        </div>
+        <div class="tier-price">
+          <span class="price">499 ₽</span>
+          <span class="per">в месяц</span>
+        </div>
+        <ul class="perks">
+          <li><span class="g">✓</span> Всё из тарифа PRO</li>
+          <li><span class="g">✓</span> До 200 запросов к ИИ в день</li>
+          <li><span class="g">✓</span> Расширенная аналитика каналов</li>
+          <li><span class="g">✓</span> Приоритетная поддержка</li>
+        </ul>
+        <button type="button" class="tier-pick" onclick="event.stopPropagation();pickTier('pro_plus')">Выбрать PRO+</button>
+      </div>
+
+      <div class="tier" id="cardProYear" onclick="pickTier('pro_year')" role="button" tabindex="0">
+        <div class="tier-top">
+          <div>
+            <div class="tier-name">АльтСвязь PRO Год</div>
+            <div class="tier-desc">Все возможности PRO на 12 месяцев.</div>
+          </div>
+          <span class="tier-badge green">−30%</span>
+        </div>
+        <div class="tier-price">
+          <span class="price">2 490 ₽</span>
+          <span class="per">в год · выгода 30%</span>
+        </div>
+        <ul class="perks">
+          <li><span class="g">✓</span> Всё из тарифа PRO на 12 месяцев</li>
+          <li><span class="g">✓</span> Публикация Историй 24 ч</li>
+          <li><span class="g">✓</span> Значок PRO и эксклюзивные темы</li>
+          <li><span class="g">✓</span> До 80 запросов к ИИ в день</li>
+          <li><span class="g">✓</span> Файлы до 150 МБ и 10 закреплённых чатов</li>
+        </ul>
+        <button type="button" class="tier-pick" onclick="event.stopPropagation();pickTier('pro_year')">Выбрать PRO Год</button>
+      </div>
+    </div>
+
+    <div class="pay-panel reveal">
+      <div>
+        <div class="sum-label">Ваш выбор</div>
+        <div class="sum-title" id="sumTitle">АльтСвязь PRO · 1 месяц — 299 ₽</div>
+        <div class="sum-note">Оплата через ЮKassa · самозанятый · безопасно.<br>Статус PRO включается в мессенджере автоматически сразу после подтверждения платежа ЮKassa.</div>
+      </div>
+      <div>
+        <button class="btn btn-primary btn-block btn-pay" id="payBtn" onclick="pay()">👑 Оплатить PRO через ЮKassa</button>
+        <button type="button" class="btn btn-soft btn-block" id="statusBtn" onclick="refreshStatus()">🔄 Проверить статус PRO</button>
+      </div>
+    </div>
+    <div class="check-status" id="premStatus"></div>
   </div>
 </section>
 
 <footer>
   <div class="wrap foot-inner">
-    <div class="logo"><img src="icon.png?v=5" alt="АльтСвязь">Альт<b>Связь</b></div>
+    <div class="logo"><img src="icon.png?v=6" alt="АльтСвязь">Альт<b>Связь</b></div>
     <div class="foot-links">
       <a onclick="openModal('offer')">Публичная оферта</a>
       <a onclick="openModal('privacy')">Политика конфиденциальности</a>
@@ -501,9 +512,8 @@ footer{padding:44px 0 36px;border-top:1px solid var(--line);background:rgba(255,
 
 <script>
 var API = "https://bot-1798146787-6207-neurorodion-dev.bothost.tech";
-var selectedTier = "premium";       // premium | premium_plus
-var selectedPeriod = "12m";         // 12m | 3m | 1m
-var selectedPlan = "premium_12";
+var selectedTier = "pro";             // pro | pro_plus | pro_year
+var selectedPlan = "pro_1";
 
 // Идентификатор активного профиля из мессенджера (localStorage того же домена).
 function identityHeaders(){
@@ -517,21 +527,29 @@ function identityHeaders(){
   return h;
 }
 
-var PREMIUM_PLANS = {
-  premium: {
-    "1m":  { plan: "premium_1",  price: "249 ₽",  old: "",      per: "249 ₽ / мес", note: "Все возможности Премиум на 1 месяц" },
-    "3m":  { plan: "premium_3",  price: "590 ₽",  old: "747 ₽", per: "197 ₽ / мес", note: "Все возможности Премиум на 3 месяца" },
-    "12m": { plan: "premium_12", price: "1790 ₽", old: "2988 ₽", per: "149 ₽ / мес", note: "Все возможности Премиум на 12 месяцев — выгоднее всего" }
+var PLANS = {
+  pro: {
+    plan: "pro_1",
+    title: "АльтСвязь PRO",
+    short: "PRO",
+    price: "299 ₽ / мес",
+    sumTitle: "АльтСвязь PRO · 1 месяц — 299 ₽"
   },
-  premium_plus: {
-    "1m":  { plan: "premium_plus_1",  price: "399 ₽",  old: "",      per: "399 ₽ / мес", note: "Премиум + расширенный ИИ на 1 месяц" },
-    "3m":  { plan: "premium_plus_3",  price: "990 ₽",  old: "1197 ₽", per: "330 ₽ / мес", note: "Премиум + расширенный ИИ на 3 месяца" },
-    "12m": { plan: "premium_plus_12", price: "2990 ₽", old: "4788 ₽", per: "249 ₽ / мес", note: "Премиум + расширенный ИИ на 12 месяцев" }
+  pro_plus: {
+    plan: "pro_plus_1",
+    title: "АльтСвязь PRO+",
+    short: "PRO+",
+    price: "499 ₽ / мес",
+    sumTitle: "АльтСвязь PRO+ · 1 месяц — 499 ₽"
+  },
+  pro_year: {
+    plan: "pro_12",
+    title: "АльтСвязь PRO Год",
+    short: "PRO Год",
+    price: "2 490 ₽ / год",
+    sumTitle: "АльтСвязь PRO Год · 12 месяцев — 2 490 ₽"
   }
 };
-var PERIOD_LABELS = { "1m": "1 месяц", "3m": "3 месяца", "12m": "12 месяцев" };
-var TIER_TITLES = { premium: "👑 АльтСвязь Премиум", premium_plus: "💎 АльтСвязь Премиум+" };
-var TIER_SHORT = { premium: "👑 Премиум", premium_plus: "💎 Премиум+" };
 
 // Scroll reveal (GPU only)
 var io = new IntersectionObserver(function(es){
@@ -539,47 +557,25 @@ var io = new IntersectionObserver(function(es){
 },{threshold:.12});
 document.querySelectorAll('.reveal').forEach(function(el){io.observe(el);});
 
-function renderPremium(){
-  var plans = PREMIUM_PLANS[selectedTier] || PREMIUM_PLANS.premium;
-  // Обновляем обе карточки тарифов под выбранный срок.
-  ["premium","premium_plus"].forEach(function(tier){
-    var item = PREMIUM_PLANS[tier][selectedPeriod];
-    var priceEl = document.getElementById('price_' + tier);
-    var oldEl = document.getElementById('old_' + tier);
-    var perEl = document.getElementById('per_' + tier);
-    var noteEl = document.getElementById('note_' + tier);
-    if(priceEl) priceEl.textContent = item.price;
-    if(oldEl){ oldEl.textContent = item.old || ""; oldEl.style.display = item.old ? "" : "none"; }
-    if(perEl) perEl.textContent = item.per;
-    if(noteEl) noteEl.textContent = item.note;
+function renderPricing(){
+  ["pro","pro_plus","pro_year"].forEach(function(tier){
+    var card = document.getElementById('card' + ({pro:'Pro', pro_plus:'ProPlus', pro_year:'ProYear'}[tier]));
+    if(card) card.classList.toggle('sel', selectedTier === tier);
   });
-  var cardP = document.getElementById('cardPremium');
-  var cardPP = document.getElementById('cardPremiumPlus');
-  if(cardP && cardPP){
-    cardP.classList.toggle('sel', selectedTier === 'premium');
-    cardPP.classList.toggle('sel', selectedTier === 'premium_plus');
-  }
-  document.querySelectorAll('.term-btn').forEach(function(b){
-    b.classList.toggle('active', b.getAttribute('data-period') === selectedPeriod);
-  });
-  selectedPlan = plans[selectedPeriod].plan;
+  var item = PLANS[selectedTier] || PLANS.pro;
+  selectedPlan = item.plan;
   var sum = document.getElementById('sumTitle');
-  if(sum) sum.textContent = TIER_TITLES[selectedTier] + ' · ' + PERIOD_LABELS[selectedPeriod] + ' — ' + plans[selectedPeriod].price;
+  if(sum) sum.textContent = item.sumTitle;
   var btn = document.getElementById('payBtn');
-  if(btn && !btn.dataset.busy) btn.textContent = '👑 Оплатить ' + TIER_SHORT[selectedTier] + ' через ЮKassa';
+  if(btn && !btn.dataset.busy) btn.textContent = '👑 Оплатить ' + item.short + ' через ЮKassa';
 }
 
 function pickTier(tier){
-  selectedTier = (tier === 'premium_plus') ? 'premium_plus' : 'premium';
-  renderPremium();
+  selectedTier = (tier === 'pro_plus' || tier === 'pro_year') ? tier : 'pro';
+  renderPricing();
 }
 
-function pickPeriod(period){
-  selectedPeriod = (period === '1m' || period === '3m') ? period : '12m';
-  renderPremium();
-}
-
-renderPremium();
+renderPricing();
 
 function pay(){
   var btn=document.getElementById('payBtn');
@@ -598,7 +594,7 @@ function pay(){
   fetch(API+'/api/pro/pay',{method:'POST',headers:identityHeaders(),body:JSON.stringify(payload)})
     .then(function(r){return r.json();})
     .then(function(d){
-      btn.style.opacity=1; delete btn.dataset.busy; renderPremium();
+      btn.style.opacity=1; delete btn.dataset.busy; renderPricing();
       if(d.ok && d.url){
         try{
           if(d.payment_id) localStorage.setItem('altsvyaz_last_payment_id', d.payment_id);
@@ -608,10 +604,10 @@ function pay(){
       }
       else{ if(st) st.innerHTML='<span class="fail">'+(d.error||'Ошибка')+'</span>'; }
     })
-    .catch(function(){ btn.style.opacity=1; delete btn.dataset.busy; renderPremium(); if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
+    .catch(function(){ btn.style.opacity=1; delete btn.dataset.busy; renderPricing(); if(st) st.innerHTML='<span class="fail">Сервер недоступен</span>'; });
 }
 
-// Кнопка «Проверить статус»: смотрит статус Премиума активного профиля из сессии.
+// Кнопка «Проверить статус»: смотрит статус PRO активного профиля из сессии.
 function refreshStatus(){
   var st = document.getElementById('premStatus');
   if(st) st.innerHTML='<span class="busy">Проверяем статус…</span>';
@@ -620,9 +616,9 @@ function refreshStatus(){
     .then(function(d){
       if(!st) return;
       if(d.ok && d.pro && d.pro.is_pro){
-        st.innerHTML='<span class="ok">✓ Премиум активен'+(d.pro.until?(' до '+d.pro.until):'')+'</span>';
+        st.innerHTML='<span class="ok">✓ PRO активен'+(d.pro.until?(' до '+d.pro.until):'')+'</span>';
       } else if(d.ok){
-        st.innerHTML='<span class="hint">Премиум пока не активен. После оплаты статус включится автоматически в мессенджере.</span>';
+        st.innerHTML='<span class="hint">PRO пока не активен. После оплаты статус включится автоматически в мессенджере.</span>';
       } else {
         st.innerHTML='<span class="fail">'+(d.error||'Не удалось проверить статус')+'</span>';
       }
@@ -643,7 +639,7 @@ function refreshStatus(){
       .then(function(d){
         if(!st) return;
         if(d.ok && d.status === 'succeeded'){
-          st.innerHTML='<span class="ok">✓ Оплата подтверждена — Премиум включается в мессенджере автоматически</span>';
+          st.innerHTML='<span class="ok">✓ Оплата подтверждена — PRO включается в мессенджере автоматически</span>';
         } else if(d.ok){
           st.innerHTML='<span class="hint">Платёж ещё обрабатывается. Загляните чуть позже.</span>';
         } else {
@@ -658,9 +654,9 @@ function refreshStatus(){
 var CONTENT={
  offer:'<h2>📄 Публичная оферта</h2>'+
   '<p>Настоящий документ является официальным предложением (офертой) ИП (самозанятого) в соответствии со ст. 437 ГК РФ о заключении договора на использование сервиса «АльтСвязь».</p>'+
-  '<p><b>1. Предмет.</b> Исполнитель предоставляет Пользователю доступ к мобильному приложению АльтСвязь и облачному сервису обмена сообщениями, общения с ИИ-напарником и оформления подписки «АльтСвязь Премиум» через платёжный сервис ЮKassa.</p>'+
+  '<p><b>1. Предмет.</b> Исполнитель предоставляет Пользователю доступ к мобильному приложению АльтСвязь и облачному сервису обмена сообщениями, общения с ИИ-напарником и оформления подписки «АльтСвязь PRO» / «PRO+» через платёжный сервис ЮKassa.</p>'+
   '<p><b>2. Регистрация.</b> Для использования сервиса требуется установить уникальный @username (4–20 символов a-z, 0-9, _). Данные профиля не публикуются третьим лицам.</p>'+
-  '<p><b>3. Подписка «АльтСвязь Премиум».</b> Тарифы: «Премиум» 1 мес. — 249 ₽, 3 мес. — 590 ₽, 12 мес. — 1790 ₽; «Премиум+» 1 мес. — 399 ₽, 3 мес. — 990 ₽, 12 мес. — 2990 ₽. Оплата безналичным способом через ЮKassa. После подтверждения платежа статус Премиум автоматически активируется в мессенджере на активном профиле пользователя.</p>'+
+  '<p><b>3. Подписка «АльтСвязь PRO».</b> Базовый тариф — 0 ₽ навсегда. Платные тарифы: «АльтСвязь PRO» — 299 ₽/мес, «АльтСвязь PRO+» — 499 ₽/мес, «АльтСвязь PRO Год» — 2 490 ₽/год. Оплата безналичным способом через ЮKassa. После подтверждения платежа статус PRO автоматически активируется в мессенджере на активном профиле пользователя.</p>'+
   '<p><b>4. Права и обязанности.</b> Пользователь обязуется не размещать противоправный контент, спам и не нарушать законодательство РФ. Администрация вправе удалять сообщения и ограничивать доступ при нарушении.</p>'+
   '<p><b>5. Ответственность.</b> Сервис предоставляется «как есть». Исполнитель не несёт ответственности за технические сбои, а также за действия третьих лиц в личных диалогах, каналах и в системе знакомств.</p>'+
   '<p><b>6. Возврат средств.</b> Возврат за неиспользованную подписку рассматривается в течение 14 дней по обращению через GitHub Issues.</p>'+
